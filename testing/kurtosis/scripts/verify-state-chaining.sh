@@ -28,10 +28,10 @@ if fee_collection_enabled in || fee_collection_enabled out; then
     # Keep ordinary Forge setup transactions on the node's normal fee path.
     BURST_PRIORITY_GAS_PRICE="${EEZ_TEST_PRIORITY_GAS_PRICE_WEI:-100000000000}"
 fi
-: "${L1:=$EEZ_DEVNET_L1_RPC}"
-: "${L2:=$EEZ_DEVNET_L2_RPC}"
-: "${L1F:=$EEZ_DEVNET_L1_FRONT}"
-: "${L2F:=$EEZ_DEVNET_L2_FRONT}"
+: "${L1:=$EEZ_LOCALNET_L1_RPC}"
+: "${L2:=$EEZ_LOCALNET_L2_RPC}"
+: "${L1F:=$EEZ_LOCALNET_L1_FRONT}"
+: "${L2F:=$EEZ_LOCALNET_L2_FRONT}"
 
 NODE_LOG="${EEZ_NODE_LOG:-$LOG_DIR/state-chaining-node.log}"
 SIGNER_LOG="${EEZ_PROOF_SIGNER_LOG:-$LOG_DIR/state-chaining-proof-signer.log}"

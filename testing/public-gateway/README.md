@@ -96,8 +96,8 @@ old Docker network. Reconnect the existing gateway and monitor to the new
 network, then restart the monitor to clear cached data from the previous chain:
 
 ```bash
-docker network connect kt-eez-devnet eez-public-gateway
-docker network connect --alias eez-monitor kt-eez-devnet eez-monitor
+docker network connect kt-eez-localnet eez-public-gateway
+docker network connect --alias eez-monitor kt-eez-localnet eez-monitor
 docker restart eez-monitor
 ```
 

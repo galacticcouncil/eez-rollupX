@@ -3,6 +3,6 @@
   "BUILDER_BLS_KEY": "607a11b45a7219cc61a3d9c5fd08c7eebd602a6a19a977f8d3771d5711a550f2",
   "EXTRA_DATA": "eez-swarm-builder",
   "GENESIS_FORK": "0x10000000",
-  "RELAY_NAME": "local",
+  "RELAY_NAME": "localnet",
   "SUBSIDY": "1"
 }

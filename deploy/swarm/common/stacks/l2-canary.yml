@@ -2,7 +2,7 @@ template:
   version: '3.8'
   services:
     canary:
-      image: ${EEZ_DEVNET_DEPLOY_IMAGE:?Select the matching deployment image}
+      image: ${EEZ_LOCALNET_DEPLOY_IMAGE:?Select the matching deployment image}
       entrypoint:
       - bash
       - /canary.sh
@@ -31,7 +31,7 @@ template:
     canary_v1:
       file: ../checks/l2-canary.sh
     fixtures_v1:
-      file: ../../local/fixtures/l2-fixtures.env
+      file: ../../localnet/fixtures/l2-fixtures.env
   volumes:
     deployment:
       external: true

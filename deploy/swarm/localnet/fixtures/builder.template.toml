@@ -13,7 +13,7 @@ extra_data = "eez-swarm-builder"
 genesis_fork_version = "0x10000000"
 ignore_cancellable_orders = true
 live_builders = ["mp-ordering", "mgp-ordering"]
-enabled_relays = ["local"]
+enabled_relays = ["localnet"]
 root_hash_use_sparse_trie = true
 root_hash_compare_sparse_trie = false
 subsidy = "1"
@@ -21,7 +21,7 @@ subsidy = "1"
 slot_delta_to_start_bidding_ms = -12000
 
 [[relays]]
-name = "local"
+name = "localnet"
 url = "http://__RELAY_PUBLIC_KEY__@relay-api:9062"
 priority = 0
 use_ssz_for_submit = false

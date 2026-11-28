@@ -7,7 +7,7 @@ template:
         options:
           max-size: 20m
           max-file: '3'
-      image: ${EEZ_DEVNET_NODE_IMAGE:?Select the locally built node image}
+      image: ${EEZ_LOCALNET_NODE_IMAGE:?Select the locally built node image}
       entrypoint:
       - sh
       - /l2-start.sh
@@ -19,7 +19,7 @@ template:
       - source: fixtures_v1
         target: /l2-fixtures.env
       environment:
-        EEZ_L1_CHAIN: devnet
+        EEZ_L1_CHAIN: localnet
         EEZ_L1_CHAIN_PATH: /out/l1-genesis.json
         EEZ_L1_CHAIN_CONFIG: /out/l1-genesis.json
         EEZ_L1_JWT_SECRET: /run/secrets/engine-jwt
@@ -96,7 +96,7 @@ template:
         options:
           max-size: 20m
           max-file: '3'
-      image: ${EEZ_DEVNET_SIGNER_IMAGE:?Select the locally built signer image}
+      image: ${EEZ_LOCALNET_SIGNER_IMAGE:?Select the locally built signer image}
       entrypoint:
       - sh
       - /l2-start.sh
@@ -177,9 +177,9 @@ template:
     start_v3:
       file: ../rollup/start.sh
     fixtures_v1:
-      file: ../../local/fixtures/l2-fixtures.env
+      file: ../../localnet/fixtures/l2-fixtures.env
     beacon_start_v1:
-      file: ../../local/scripts/l2-beacon-start.sh
+      file: ../../localnet/scripts/l2-beacon-start.sh
   volumes:
     genesis:
       external: true

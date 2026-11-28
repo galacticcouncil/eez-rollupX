@@ -126,7 +126,7 @@ class L1ProfileTest(unittest.TestCase):
             self.assertTrue(volume['external'])
             self.assertTrue(volume['name'].startswith('eez-lark-1-686868-'))
         text = json.dumps(stack)
-        for local in ('414141', '424242', 'eez-devnet', 'fixtures', '${'):
+        for local in ('414141', '424242', 'eez-localnet', 'fixtures', '${'):
             self.assertNotIn(local, text)
         self.assertEqual(stack['secrets']['engine_jwt']['name'], 'eez-lark-1-engine-jwt')
 

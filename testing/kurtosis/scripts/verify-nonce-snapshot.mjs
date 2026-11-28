@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const { EEZ_DEVNET_L1_RPC: l1, EEZ_DEVNET_L2_RPC: l2, EEZ_DEVNET_L1_FRONT: front,
+const { EEZ_LOCALNET_L1_RPC: l1, EEZ_LOCALNET_L2_RPC: l2, EEZ_LOCALNET_L1_FRONT: front,
   EEZ_REGISTRY_ADDRESS: registry, EEZ_TEST_FEE_KEY: key } = process.env;
 assert(l1 && l2 && front && registry && key);
 const output = process.env.EEZ_NONCE_SNAPSHOT_EVIDENCE;

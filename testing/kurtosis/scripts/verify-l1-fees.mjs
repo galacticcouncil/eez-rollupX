@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { feeQuoteTransaction, sendFeeQuotedTransaction } from "../../../sdk/l2-fees.mjs";
 
 const env = name => { assert(process.env[name], `${name} is required`); return process.env[name]; };
-const l1 = env("EEZ_DEVNET_L1_RPC"), l2 = env("EEZ_DEVNET_L2_RPC"), front = env("EEZ_DEVNET_L1_FRONT");
+const l1 = env("EEZ_LOCALNET_L1_RPC"), l2 = env("EEZ_LOCALNET_L2_RPC"), front = env("EEZ_LOCALNET_L1_FRONT");
 const registry = env("EEZ_REGISTRY_ADDRESS"), key = env("EEZ_TEST_FEE_KEY"), output = env("EEZ_FEE_EVIDENCE_FILE");
 const zero = "0x0000000000000000000000000000000000000000";
 const hex = value => `0x${BigInt(value).toString(16)}`;

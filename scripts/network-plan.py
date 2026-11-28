@@ -36,13 +36,13 @@ def plan(network, release, checkout):
     require(isinstance(network["name"], str) and
             re.fullmatch(r"[a-z][a-z0-9-]{0,39}", network["name"]), "invalid network name")
     environment = network["environment"]
-    require(environment in ("local", "lark", "chiado"), "unknown environment")
+    require(environment in ("localnet", "lark", "chiado"), "unknown environment")
     for key in ("l1_chain_id", "l2_chain_id"):
         require(type(network[key]) is int and 0 < network[key] < 2**64, "invalid " + key)
     require(network["l1_chain_id"] != network["l2_chain_id"], "chain IDs must differ")
     require(network["l1_chain_id"] == 10200 if environment == "chiado"
             else network["l1_chain_id"] not in (1, 100, 10200),
-            "L1 must be Chiado for chiado, or a private chain for local/lark")
+            "L1 must be Chiado for chiado, or a private chain for localnet/lark")
     require(isinstance(release, dict) and release.get("schema") == 2, "expected CI runtime schema 2")
     for key, length in (("root_commit", 40), ("protocol_commit", 40),
                         ("cargo_lock_sha256", 64), ("binaries_sha256", 64)):
@@ -60,7 +60,7 @@ def plan(network, release, checkout):
         require(isinstance(reference, str) and
                 re.fullmatch(r"[a-z0-9][a-z0-9./:_-]*(?:@sha256:[0-9a-f]{64})?", reference),
                 "invalid image reference")
-        if environment != "local" or release["published"]:
+        if environment != "localnet" or release["published"]:
             require(release["published"] and re.search(r"@sha256:[0-9a-f]{64}$", reference),
                     "persistent networks require published digest-pinned images")
     def git(*args):
@@ -73,7 +73,7 @@ def plan(network, release, checkout):
     return {"schema": 1, "network": network, "release": {
         key: release[key] for key in ("root_commit", "protocol_commit", "cargo_lock_sha256",
                                      "binaries_sha256", "platform", "profile", "published", "images")},
-        "backend": {"local": "kurtosis", "lark": "swarm", "chiado": "swarm"}[environment],
+        "backend": {"localnet": "swarm", "lark": "swarm", "chiado": "swarm"}[environment],
         "proof_system": "ecdsa", "status": "planned-only",
         "next_step": "qualify artifacts and prepare environment-specific deployment inputs"}
 

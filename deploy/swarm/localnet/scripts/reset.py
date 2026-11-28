@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replace the single-node fixture devnet, retaining images and diagnostic volumes."""
+"""Replace the single-node fixture localnet, retaining images and diagnostic volumes."""
 import argparse
 import base64
 import json
@@ -24,29 +24,29 @@ sys.path.insert(0,str(LOCAL))
 from runtime import operation_lock
 from builder import start as start_builder
 STACKS = (
-    "eez-devnet", "eez-devnet-414141-prep", "eez-devnet-pbs",
-    "eez-devnet-pbs-bootstrap", "eez-devnet-builder", "eez-devnet-boost",
-    "eez-devnet-l2", "eez-devnet-l2-deploy", "eez-devnet-explorers",
-    "eez-devnet-builder-fund", "eez-devnet-pbs-canary", "eez-devnet-l2-canary",
+    "eez-localnet", "eez-localnet-414141-prep", "eez-localnet-pbs",
+    "eez-localnet-pbs-bootstrap", "eez-localnet-builder", "eez-localnet-boost",
+    "eez-localnet-l2", "eez-localnet-l2-deploy", "eez-localnet-explorers",
+    "eez-localnet-builder-fund", "eez-localnet-pbs-canary", "eez-localnet-l2-canary",
 )
-VOLUMES = tuple(f"eez-devnet-414141-{role}" for role in (
+VOLUMES = tuple(f"eez-localnet-414141-{role}" for role in (
     "genesis", "execution", "beacon", "validators", "postgres", "redis", "pbs",
     "builder", "builder-beacon", "explorer-cache",
-)) + tuple(f"eez-devnet-424242-{role}" for role in (
+)) + tuple(f"eez-localnet-424242-{role}" for role in (
     "deployment", "broadcast", "node", "beacon", "explorer-cache",
-)) + ("eez-devnet-explorers-postgres",)
+)) + ("eez-localnet-explorers-postgres",)
 SECRETS = (
-    "eez-devnet-engine-jwt", "eez-devnet-relay-password", "eez-devnet-postgres-password",
-    "eez-devnet-relay-signing-key", "eez-devnet-explorer-postgres-password",
-    "eez-devnet-explorer-l1-password", "eez-devnet-explorer-l2-password",
-    "eez-devnet-explorer-l1-web-secret", "eez-devnet-explorer-l2-web-secret",
+    "eez-localnet-engine-jwt", "eez-localnet-relay-password", "eez-localnet-postgres-password",
+    "eez-localnet-relay-signing-key", "eez-localnet-explorer-postgres-password",
+    "eez-localnet-explorer-l1-password", "eez-localnet-explorer-l2-password",
+    "eez-localnet-explorer-l1-web-secret", "eez-localnet-explorer-l2-web-secret",
 )
 IMAGE_INPUTS = {
-    "EEZ_DEVNET_NODE_IMAGE": "eez-devnet-l2_eez-node",
-    "EEZ_DEVNET_SIGNER_IMAGE": "eez-devnet-l2_eez-proof-signer",
-    "EEZ_DEVNET_DEPLOY_IMAGE": "eez-devnet-l2-deploy_deploy",
-    "EEZ_DEVNET_BLOCKSCOUT_IMAGE": "eez-devnet-explorers_l2-blockscout",
-    "EEZ_DEVNET_EXPLORER_FRONTEND_IMAGE": "eez-devnet-explorers_l2-web",
+    "EEZ_LOCALNET_NODE_IMAGE": "eez-localnet-l2_eez-node",
+    "EEZ_LOCALNET_SIGNER_IMAGE": "eez-localnet-l2_eez-proof-signer",
+    "EEZ_LOCALNET_DEPLOY_IMAGE": "eez-localnet-l2-deploy_deploy",
+    "EEZ_LOCALNET_BLOCKSCOUT_IMAGE": "eez-localnet-explorers_l2-blockscout",
+    "EEZ_LOCALNET_EXPLORER_FRONTEND_IMAGE": "eez-localnet-explorers_l2-web",
 }
 FILES = (
     ("prepare.yml",), ("l1.yml",), ("relay.yml",), ("pbs-bootstrap.yml",),
@@ -78,7 +78,7 @@ def namespace(obj):
 
 
 def fixture_job(spec):
-    return (spec["Name"].startswith(("eez-devnet-", "eez-l2-canary-", "eez-restart-"))
+    return (spec["Name"].startswith(("eez-localnet-", "eez-l2-canary-", "eez-restart-"))
             and spec["TaskTemplate"].get("RestartPolicy", {}).get("Condition") == "none")
 
 
@@ -111,17 +111,17 @@ def preflight():
         else:
             raise RuntimeError(f"Set {key}; no installed service supplies it.")
     # Full reset installs the fee-enabled fixture profile and both explorers.
-    gateways = [by_name.get(f"eez-devnet-explorers_{chain}-gateway") for chain in ("l1", "l2")]
+    gateways = [by_name.get(f"eez-localnet-explorers_{chain}-gateway") for chain in ("l1", "l2")]
     private = any(s and s.get("Endpoint", {}).get("Spec", {}).get("Ports") for s in gateways)
-    env["EEZ_DEVNET_EXPLORER_ACCESS"] = env.get(
-        "EEZ_DEVNET_EXPLORER_ACCESS", "private-host" if private else "overlay")
-    if env["EEZ_DEVNET_EXPLORER_ACCESS"] not in ("overlay", "private-host"):
-        raise RuntimeError("EEZ_DEVNET_EXPLORER_ACCESS must be overlay or private-host.")
-    if env["EEZ_DEVNET_EXPLORER_ACCESS"] == "private-host":
+    env["EEZ_LOCALNET_EXPLORER_ACCESS"] = env.get(
+        "EEZ_LOCALNET_EXPLORER_ACCESS", "private-host" if private else "overlay")
+    if env["EEZ_LOCALNET_EXPLORER_ACCESS"] not in ("overlay", "private-host"):
+        raise RuntimeError("EEZ_LOCALNET_EXPLORER_ACCESS must be overlay or private-host.")
+    if env["EEZ_LOCALNET_EXPLORER_ACCESS"] == "private-host":
         run("systemctl", "is-active", "--quiet", "eez-explorer-private-ports.service")
-    env["EEZ_DEVNET_RELAY_PUBLIC_KEY"] = "0x" + "0" * 96  # Render only; replaced after startup.
+    env["EEZ_LOCALNET_RELAY_PUBLIC_KEY"] = "0x" + "0" * 96  # Render only; replaced after startup.
     files = list(FILES)
-    if env["EEZ_DEVNET_EXPLORER_ACCESS"] == "private-host":
+    if env["EEZ_LOCALNET_EXPLORER_ACCESS"] == "private-host":
         files[-1] = ("explorers.yml", "explorers-access.yml")
     images = set()
     for group in files:
@@ -153,7 +153,7 @@ def preflight():
         if namespace(service) in STACKS or (attached and fixture_job(spec)):
             owned.append(service)
         elif attached:
-            raise RuntimeError(f"Foreign service uses devnet resources: {spec['Name']}")
+            raise RuntimeError(f"Foreign service uses localnet resources: {spec['Name']}")
     owned_ids = {s["ID"] for s in owned}
     container_ids = docker("container", "ls", "-aq").split()
     containers = json.loads(docker("container", "inspect", *container_ids)) if container_ids else []
@@ -163,7 +163,7 @@ def preflight():
             continue
         labels = container["Config"].get("Labels") or {}
         if labels.get("com.docker.swarm.service.id") not in owned_ids:
-            raise RuntimeError(f"Foreign or orphan container uses a devnet volume: {container['Id']}")
+            raise RuntimeError(f"Foreign or orphan container uses a localnet volume: {container['Id']}")
         attached_containers.append(container["Id"])
     return env, owned, networks, configs, attached_containers
 
@@ -198,7 +198,7 @@ def deploy(stack, *files, env):
 
 
 def helper(action, env):
-    return run("bash", str(REPO / "scripts/local-devnet.sh"), action, env=env)
+    return run("bash", str(REPO / "scripts/localnet.sh"), action, env=env)
 
 
 def check(action, env, seconds):
@@ -222,7 +222,7 @@ def reset(env, owned, networks, configs, containers, seconds):
                                        "Ready", "Starting", "Running") for s in states):
                     return False
             return True
-        wait_for("Waiting for all devnet tasks to stop", stopped, seconds)
+        wait_for("Waiting for all localnet tasks to stop", stopped, seconds)
         docker("service", "rm", *names)
     # Swarm can leave completed task containers holding volume references.
     existing = set(docker("container", "ls", "-aq", "--no-trunc").split())
@@ -232,7 +232,7 @@ def reset(env, owned, networks, configs, containers, seconds):
             result = subprocess.run(["docker", "container", "rm", container],
                                     capture_output=True, timeout=30)
             if result.returncode and container in docker("container", "ls", "-aq", "--no-trunc").split():
-                raise RuntimeError(f"Container still holds devnet state: {container}")
+                raise RuntimeError(f"Container still holds localnet state: {container}")
     if configs:
         docker("config", "rm", *configs)
     for network in networks:
@@ -254,38 +254,38 @@ def reset(env, owned, networks, configs, containers, seconds):
     for volume in VOLUMES:
         docker("volume", "create", volume)
     helper("prepare", env)
-    wait_job("eez-devnet-414141-prep_prepare", seconds)
+    wait_job("eez-localnet-414141-prep_prepare", seconds)
     helper("start", env)
     check("check", env, seconds)
-    deploy("eez-devnet-pbs", "relay.yml", env=env)
+    deploy("eez-localnet-pbs", "relay.yml", env=env)
     def relay_ready():
-        logs = docker("service", "logs", "--raw", "eez-devnet-pbs_relay-api", merge_stderr=True)
+        logs = docker("service", "logs", "--raw", "eez-localnet-pbs_relay-api", merge_stderr=True)
         keys = re.findall(r"Using BLS key[^\n]*(0x[0-9a-f]{96})", logs)
         if keys:
-            env["EEZ_DEVNET_RELAY_PUBLIC_KEY"] = keys[-1]
+            env["EEZ_LOCALNET_RELAY_PUBLIC_KEY"] = keys[-1]
         return bool(keys)
     wait_for("Waiting for relay migrations and public BLS identity", relay_ready, seconds)
-    deploy("eez-devnet-pbs-bootstrap", "pbs-bootstrap.yml", env=env)
-    wait_job("eez-devnet-pbs-bootstrap_bootstrap", seconds)
-    deploy("eez-devnet-builder-fund", "builder-fund.yml", env=env)
-    wait_job("eez-devnet-builder-fund_fund", seconds)
+    deploy("eez-localnet-pbs-bootstrap", "pbs-bootstrap.yml", env=env)
+    wait_job("eez-localnet-pbs-bootstrap_bootstrap", seconds)
+    deploy("eez-localnet-builder-fund", "builder-fund.yml", env=env)
+    wait_job("eez-localnet-builder-fund_fund", seconds)
     start_builder(env=env,timeout=seconds)
-    deploy("eez-devnet-boost", "boost.yml", env=env)
+    deploy("eez-localnet-boost", "boost.yml", env=env)
     # A quiet fresh chain may produce no bids until the builder receives work.
-    deploy("eez-devnet-pbs-canary", "pbs-canary.yml", env=env)
-    wait_job("eez-devnet-pbs-canary_canary", seconds)
+    deploy("eez-localnet-pbs-canary", "pbs-canary.yml", env=env)
+    wait_job("eez-localnet-pbs-canary_canary", seconds)
     check("check-pbs", env, seconds)
     helper("l2-deploy", env)
-    wait_job("eez-devnet-l2-deploy_deploy", seconds)
-    deploy("eez-devnet-l2", "l2.yml", "l2-fees.yml", env=env)
+    wait_job("eez-localnet-l2-deploy_deploy", seconds)
+    deploy("eez-localnet-l2", "l2.yml", "l2-fees.yml", env=env)
     # Empty-block policy may retain a genesis safe head until there is actual work.
-    deploy("eez-devnet-l2-canary", "l2-canary.yml", env=env)
-    wait_job("eez-devnet-l2-canary_canary", seconds)
+    deploy("eez-localnet-l2-canary", "l2-canary.yml", env=env)
+    wait_job("eez-localnet-l2-canary_canary", seconds)
     helper("explorer-prepare", env)
     helper("explorer-start", env)
     check("check-all", env, seconds)
     check("check-explorers", env, seconds)
-    print("Fresh devnet ready: L1 414141 / L2 424242, fees enabled, both explorers installed.", flush=True)
+    print("Fresh localnet ready: L1 414141 / L2 424242, fees enabled, both explorers installed.", flush=True)
 
 
 def remove_network(identifier):
@@ -298,24 +298,24 @@ def remove_network(identifier):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--yes", action="store_true", help="delete all current devnet state and recreate it")
+    parser.add_argument("--yes", action="store_true", help="delete all current localnet state and recreate it")
     args = parser.parse_args()
-    seconds = os.environ.get("EEZ_DEVNET_SETUP_WAIT_SECONDS", "3600")
+    seconds = os.environ.get("EEZ_LOCALNET_SETUP_WAIT_SECONDS", "3600")
     if not re.fullmatch(r"[1-9][0-9]{0,3}", seconds):
-        parser.error("EEZ_DEVNET_SETUP_WAIT_SECONDS must be 1..9999.")
+        parser.error("EEZ_LOCALNET_SETUP_WAIT_SECONDS must be 1..9999.")
     # Builder startup is called in-process while this same lock is held.
     with operation_lock():
         plan = preflight()
         env, owned, _, _, _ = plan
-        print("Reset deletes current L1/L2 chains, validators, relay databases, explorer indexes and devnet secrets.")
+        print("Reset deletes current L1/L2 chains, validators, relay databases, explorer indexes and localnet secrets.")
         print("Services: " + " ".join(s["Spec"]["Name"] for s in owned))
         print("Volumes: " + " ".join(VOLUMES))
         print("Secrets: " + " ".join(SECRETS))
         print("Images retained; unrelated services, old-network archives, evidence and compiler caches retained.")
-        for key in (*IMAGE_INPUTS, "EEZ_DEVNET_EXPLORER_ACCESS"):
+        for key in (*IMAGE_INPUTS, "EEZ_LOCALNET_EXPLORER_ACCESS"):
             print(f"{key}={shlex.quote(env[key])}")
         if not args.yes:
-            print("Plan only. To destroy and recreate this devnet: bash scripts/local-devnet.sh reset --yes")
+            print("Plan only. To destroy and recreate this localnet: bash scripts/localnet.sh reset --yes")
             return
         print("Recreating from the current checkout; no image builds or pulls.", flush=True)
         reset(*plan, int(seconds))

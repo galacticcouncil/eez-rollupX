@@ -86,7 +86,7 @@ EEZ_STACK_NAME=${COMPOSE_PROJECT_NAME:-chiado}
 ```
 
 This selects project `devnet` and containers `eez-node-devnet`,
-`eez-proof-signer-devnet` and `eez-devnet-lighthouse`. Use a distinct lowercase
+`eez-proof-signer-devnet` and `eez-localnet-lighthouse`. Use a distinct lowercase
 Compose project name for each named stack. Existing deployments can keep their current `.env`
 to preserve their container names and project.
 With the default `.env`, `docker compose -p devnet` selects project `devnet`
@@ -313,7 +313,7 @@ checks and compatibility rules are in the
   from network creation. Images without this support reject the genesis, and
   rolling back to them stops the network.
 
-The [local Swarm profile](../hydration/local-devnet.md) has exercised deployment,
+The [local Swarm profile](../hydration/localnet.md) has exercised deployment,
 counter execution and ECDSA settlement with public test roles. This does not
 establish Chiado deployment or full Hydration qualification. Before any broadcast,
 render the base with `scripts/update-eezl2-genesis.sh --render … --base PATH`

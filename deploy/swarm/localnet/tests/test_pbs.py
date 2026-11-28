@@ -30,7 +30,7 @@ class PbsTest(unittest.TestCase):
     def test_database_and_redis_are_owned_by_the_pbs_stack(self):
         relay = load_compose(ROOT/'network.yml','relay')
         self.assertEqual(set(relay["networks"]), {"l1", "relay"})
-        self.assertEqual(relay["volumes"]["postgres"]["name"], "eez-devnet-414141-postgres")
+        self.assertEqual(relay["volumes"]["postgres"]["name"], "eez-localnet-414141-postgres")
         for name in ("postgres", "redis"):
             service = relay["services"][name]
             self.assertEqual(service["networks"], ["relay"])
@@ -44,7 +44,7 @@ class PbsTest(unittest.TestCase):
 
     def test_only_postgres_mounts_its_admin_credentials(self):
         relay = load_compose(ROOT/'network.yml','relay')
-        self.assertEqual(relay["secrets"]["postgres_password"]["name"], "eez-devnet-postgres-password")
+        self.assertEqual(relay["secrets"]["postgres_password"]["name"], "eez-localnet-postgres-password")
         for name, service in relay["services"].items():
             mounted = {s["source"] for s in service.get("secrets", [])}
             self.assertEqual("postgres_password" in mounted, name == "postgres")
@@ -61,8 +61,8 @@ class PbsTest(unittest.TestCase):
 
     def test_builder_never_shares_canonical_writable_storage(self):
         builder = load_compose(ROOT/'network.yml','builder')
-        self.assertEqual(builder["volumes"]["builder"]["name"], "eez-devnet-414141-builder")
-        self.assertEqual(builder["volumes"]["builder_beacon"]["name"], "eez-devnet-414141-builder-beacon")
+        self.assertEqual(builder["volumes"]["builder"]["name"], "eez-localnet-414141-builder")
+        self.assertEqual(builder["volumes"]["builder_beacon"]["name"], "eez-localnet-414141-builder-beacon")
         for service in builder["services"].values():
             self.assertIn("genesis:/genesis:ro", service["volumes"])
         self.assertIn("pbs:/pbs:ro",builder["services"]["builder"]["volumes"])

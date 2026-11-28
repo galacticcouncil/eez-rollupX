@@ -28,7 +28,7 @@ class NetworkPlanTest(unittest.TestCase):
                 "image_id": "sha256:" + "b" * 64} for role in ("node", "signer", "deploy")}}
 
     def test_all_examples_plan_with_same_release(self):
-        for environment in ("local", "lark", "chiado"):
+        for environment in ("localnet", "lark", "chiado"):
             network = json.loads((REPO / f"deploy/networks/{environment}.example.json").read_text())
             result = MODULE.plan(network, self.release, REPO)
             self.assertEqual(result["release"]["images"], self.release["images"])
@@ -39,8 +39,8 @@ class NetworkPlanTest(unittest.TestCase):
         self.release["images"]["node"]["reference"] = "node:local"
         with self.assertRaisesRegex(ValueError, "published"):
             MODULE.plan(self.network, self.release, REPO)
-        self.network["environment"] = "local"
-        self.assertEqual(MODULE.plan(self.network, self.release, REPO)["backend"], "kurtosis")
+        self.network["environment"] = "localnet"
+        self.assertEqual(MODULE.plan(self.network, self.release, REPO)["backend"], "swarm")
 
     def test_moving_tags_rejected_for_published_release(self):
         for role in self.release["images"]:

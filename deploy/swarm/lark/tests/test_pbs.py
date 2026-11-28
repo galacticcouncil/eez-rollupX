@@ -204,7 +204,7 @@ class PbsTest(unittest.TestCase):
                 self.assertEqual(service['deploy']['update_config']['order'],'stop-first')
                 self.assertEqual(service['logging']['options'],{'max-size':'20m','max-file':'3'})
                 self.assertEqual(service['deploy']['replicas'],0)
-            self.assertNotIn('eez-devnet',json.dumps(spec))
+            self.assertNotIn('eez-localnet',json.dumps(spec))
 
     def test_pbs_network_collision_is_rejected_before_credentials_or_state_upgrade(self):
         with tempfile.TemporaryDirectory() as directory, life.State(Path(directory),'target') as state:

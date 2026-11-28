@@ -7,7 +7,7 @@ template:
         options:
           max-size: 20m
           max-file: '3'
-      image: ${EEZ_DEVNET_DEPLOY_IMAGE:?Select the locally built deployment image}
+      image: ${EEZ_LOCALNET_DEPLOY_IMAGE:?Select the locally built deployment image}
       entrypoint:
       - bash
       - /l2-deploy.sh
@@ -33,9 +33,9 @@ template:
           order: stop-first
   configs:
     deploy_v3:
-      file: ../../local/scripts/l2-deploy.sh
+      file: ../../localnet/scripts/l2-deploy.sh
     fixtures_v1:
-      file: ../../local/fixtures/l2-fixtures.env
+      file: ../../localnet/fixtures/l2-fixtures.env
   volumes:
     genesis:
       external: true

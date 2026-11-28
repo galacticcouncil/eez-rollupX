@@ -93,7 +93,7 @@ Path(os.environ['RESULT']).write_text(json.dumps({
                     self.assertNotIn('/run/secrets', result.stderr)
 
     def test_local_and_lark_database_names_reach_dsn_and_provisioning(self):
-        for database in ('eez_devnet_relay','eez_lark_relay','x'*63):
+        for database in ('eez_localnet_relay','eez_lark_relay','x'*63):
             with self.subTest(database=database), tempfile.TemporaryDirectory() as directory:
                 root=Path(directory)
                 (root/'password').write_text('fixture_password')
@@ -137,7 +137,7 @@ Path(os.environ['RESULT']).write_text(json.dumps({
         relay = load_compose(LOCAL/'network.yml','relay')
         for service in ('postgres','relay-api','relay-housekeeper'):
             self.assertEqual(relay['services'][service]['environment']['EEZ_RELAY_DATABASE'],
-                             'eez_devnet_relay')
+                             'eez_localnet_relay')
         rollup = load_compose(LOCAL/'network.yml','l2')
         for service in ('eez-node','eez-proof-signer'):
             self.assertEqual(rollup['services'][service]['entrypoint'][-1],'/l2-fixtures.env')

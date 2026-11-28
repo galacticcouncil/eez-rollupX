@@ -40,10 +40,10 @@ CAUSAL_VERIFIER="$(resolve_runtime_tool eez-protocol e2e-causal-verify "${EEZ_CA
 BLOB_VERIFIER="$(resolve_runtime_tool eez-l1 verify_blob_evidence "${EEZ_BLOB_VERIFIER_BIN:-}")"
 
 source "$KURTOSIS_DIR/ports.sh" >/dev/null
-L1_RPC="${L1_RPC:-$EEZ_DEVNET_L1_RPC}"
-L2_RPC="${L2_RPC:-$EEZ_DEVNET_L2_RPC}"
-L1_FRONT="${L1_FRONT:-$EEZ_DEVNET_L1_FRONT}"
-L2_FRONT="${L2_FRONT:-$EEZ_DEVNET_L2_FRONT}"
+L1_RPC="${L1_RPC:-$EEZ_LOCALNET_L1_RPC}"
+L2_RPC="${L2_RPC:-$EEZ_LOCALNET_L2_RPC}"
+L1_FRONT="${L1_FRONT:-$EEZ_LOCALNET_L1_FRONT}"
+L2_FRONT="${L2_FRONT:-$EEZ_LOCALNET_L2_FRONT}"
 
 http_url() {
     case "$1" in

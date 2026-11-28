@@ -4,7 +4,7 @@ There are two connected lifecycles: **producing L2 blocks** and **settling those
 blocks on L1**. An L2 transaction can execute and get a receipt before L1 has
 accepted its result.
 
-This guide explains the [local Hydration testnet](local-devnet.md), with L1 chain
+This guide explains the [local Hydration testnet](localnet.md), with L1 chain
 ID **414141** and L2 chain ID **424242**. Its L2 block interval is **2 seconds**,
 while L1 has **12-second slots**. Configuration and validation examples below
 describe the local setup established on 2026-11-26; other networks may select
@@ -172,5 +172,5 @@ Counter executes in L2 block 550
 
 That check established canonical settlement of the counter increment. It did
 not assert that the settlement block had already finalized. The
-[local validation record](local-devnet.md#local-validation) distinguishes this
+[local validation record](localnet.md#local-validation) distinguishes this
 result from the remaining cross-chain, follower, recovery and ZisK qualification.

@@ -21,7 +21,7 @@ template:
       - source: pbs_peers_v1
         target: /pbs-peers.sh
       environment:
-        EEZ_DEVNET_RELAY_PUBLIC_KEY: ${EEZ_DEVNET_RELAY_PUBLIC_KEY:?supply the relay
+        EEZ_LOCALNET_RELAY_PUBLIC_KEY: ${EEZ_LOCALNET_RELAY_PUBLIC_KEY:?supply the relay
           API public BLS key}
       volumes:
       - pbs:/pbs
@@ -36,9 +36,9 @@ template:
           - node.labels.platform.data == true
   configs:
     builder_template_v3:
-      file: ../../local/fixtures/builder.template.toml
+      file: ../../localnet/fixtures/builder.template.toml
     bootstrap_v3:
-      file: ../../local/scripts/bootstrap-pbs.sh
+      file: ../../localnet/scripts/bootstrap-pbs.sh
     pbs_health_v1:
       file: ../checks/lib/pbs.sh
     pbs_peers_v1:

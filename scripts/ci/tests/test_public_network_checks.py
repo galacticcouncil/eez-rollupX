@@ -18,7 +18,7 @@ class PublicNetworkChecks(unittest.TestCase):
         self.env = {**os.environ, "REPO": str(self.root), "ENCLAVE": "fixture",
                     "EEZ_USE_LOCAL_DEPLOYMENTS": "1"}
         for name in ("L1_RPC", "L2_RPC", "L1_FRONT", "L2_FRONT"):
-            self.env["EEZ_DEVNET_" + name] = "http://127.0.0.1:1234/" + name
+            self.env["EEZ_LOCALNET_" + name] = "http://127.0.0.1:1234/" + name
 
     def run_shell(self, script, success=True):
         result = subprocess.run(["bash", "-c", "set -e\n" + script],
@@ -30,12 +30,12 @@ class PublicNetworkChecks(unittest.TestCase):
         self.run_shell(f'kurtosis() {{ exit 77; }}\nsource "{PORTS}"')
 
     def test_missing_endpoint_fails_without_enclave_fallback(self):
-        self.env.pop("EEZ_DEVNET_L1_FRONT")
+        self.env.pop("EEZ_LOCALNET_L1_FRONT")
         result = self.run_shell(f'kurtosis() {{ exit 77; }}\nsource "{PORTS}"', False)
-        self.assertIn("EEZ_DEVNET_L1_FRONT", result.stderr)
+        self.assertIn("EEZ_LOCALNET_L1_FRONT", result.stderr)
 
     def test_invalid_endpoint_fails(self):
-        self.env["EEZ_DEVNET_L1_RPC"] = "file:///unexpected"
+        self.env["EEZ_LOCALNET_L1_RPC"] = "file:///unexpected"
         self.run_shell(f'source "{PORTS}"', False)
 
     def test_explicit_deployments_override_checkout_bindings(self):

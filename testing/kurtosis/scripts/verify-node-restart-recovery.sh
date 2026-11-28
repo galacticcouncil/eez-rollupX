@@ -6,7 +6,7 @@ set -euo pipefail
 
 KURTOSIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO="$(cd "$KURTOSIS_DIR/../.." && pwd)"
-ENCLAVE="${KURTOSIS_ENCLAVE:-eez-devnet}"
+ENCLAVE="${KURTOSIS_ENCLAVE:-eez-localnet}"
 ROLLUP_ID="${EEZ_ROLLUP_ID:-1}"
 TIMEOUT="${EEZ_RESTART_RECOVERY_TIMEOUT:-240}"
 RESULT_ROOT="${EEZ_RESTART_RECOVERY_RESULT_DIR:-$REPO/artifacts/restart-recovery}"
@@ -27,9 +27,9 @@ L2_FRONT_OVERRIDE="${L2_FRONT:-}"
 # every lifecycle boundary so the recovery check follows the restarted service.
 refresh_dynamic_rpcs() {
     source "$KURTOSIS_DIR/ports.sh" >/dev/null
-    L1_RPC="${L1_RPC_OVERRIDE:-$EEZ_DEVNET_L1_RPC}"
-    L2_RPC="${L2_RPC_OVERRIDE:-$EEZ_DEVNET_L2_RPC}"
-    L2_FRONT="${L2_FRONT_OVERRIDE:-$EEZ_DEVNET_L2_FRONT}"
+    L1_RPC="${L1_RPC_OVERRIDE:-$EEZ_LOCALNET_L1_RPC}"
+    L2_RPC="${L2_RPC_OVERRIDE:-$EEZ_LOCALNET_L2_RPC}"
+    L2_FRONT="${L2_FRONT_OVERRIDE:-$EEZ_LOCALNET_L2_FRONT}"
 }
 
 refresh_dynamic_rpcs

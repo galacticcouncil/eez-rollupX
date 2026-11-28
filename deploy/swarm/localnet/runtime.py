@@ -15,18 +15,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'common'))
 from runtime_lifecycle import change, settled
 
 ROLES = {
-    'execution':'eez-devnet_execution', 'beacon':'eez-devnet_beacon',
-    'validator':'eez-devnet_validator', 'postgres':'eez-devnet-pbs_postgres',
-    'redis':'eez-devnet-pbs_redis', 'relay-housekeeper':'eez-devnet-pbs_relay-housekeeper',
-    'relay-api':'eez-devnet-pbs_relay-api', 'builder':'eez-devnet-builder_builder',
-    'builder-beacon':'eez-devnet-builder_builder-beacon', 'mev-boost':'eez-devnet-boost_mev-boost',
-    'proof-signer':'eez-devnet-l2_eez-proof-signer', 'l2-beacon':'eez-devnet-l2_eez-beacon',
-    'l2-node':'eez-devnet-l2_eez-node',
+    'execution':'eez-localnet_execution', 'beacon':'eez-localnet_beacon',
+    'validator':'eez-localnet_validator', 'postgres':'eez-localnet-pbs_postgres',
+    'redis':'eez-localnet-pbs_redis', 'relay-housekeeper':'eez-localnet-pbs_relay-housekeeper',
+    'relay-api':'eez-localnet-pbs_relay-api', 'builder':'eez-localnet-builder_builder',
+    'builder-beacon':'eez-localnet-builder_builder-beacon', 'mev-boost':'eez-localnet-boost_mev-boost',
+    'proof-signer':'eez-localnet-l2_eez-proof-signer', 'l2-beacon':'eez-localnet-l2_eez-beacon',
+    'l2-node':'eez-localnet-l2_eez-node',
 }
-EXPLORERS = {role:'eez-devnet-explorers_'+role for role in (
+EXPLORERS = {role:'eez-localnet-explorers_'+role for role in (
     'l1-blockscout','l2-blockscout','l1-web','l2-web','l1-gateway','l2-gateway','verifier')}
-EXPLORERS['explorer-db'] = 'eez-devnet-explorers_postgres'
-LOCK_DIR = Path('/tmp/eez-devnet-reset')
+EXPLORERS['explorer-db'] = 'eez-localnet-explorers_postgres'
+LOCK_DIR = Path('/tmp/eez-localnet-reset')
 
 
 @contextmanager
@@ -35,13 +35,13 @@ def operation_lock():
     LOCK_DIR.mkdir(mode=0o700,exist_ok=True)
     info = LOCK_DIR.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
-        raise RuntimeError('Devnet operation lock directory must be private and owned by the current user')
+        raise RuntimeError('localnet operation lock directory must be private and owned by the current user')
     descriptor = os.open(LOCK_DIR/'lock',os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
     with os.fdopen(descriptor,'r+') as lock:
         try:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:
-            raise RuntimeError('Another devnet lifecycle/setup operation is running') from None
+            raise RuntimeError('Another localnet lifecycle/setup operation is running') from None
         yield
 
 
@@ -92,7 +92,7 @@ class DockerRuntime:
         if not self.whole_network:
             return
         names = set(docker('service','ls','--filter',
-            'label=com.docker.stack.namespace=eez-devnet-explorers','--format','{{.Name}}').split())
+            'label=com.docker.stack.namespace=eez-localnet-explorers','--format','{{.Name}}').split())
         if names:
             if names != set(EXPLORERS.values()):
                 raise ValueError('explorer installation is partial or has unrecognized roles')
@@ -128,9 +128,9 @@ class DockerRuntime:
 
 
 def wait_seconds():
-    raw = os.environ.get('EEZ_DEVNET_WAIT_SECONDS','180')
+    raw = os.environ.get('EEZ_LOCALNET_WAIT_SECONDS','180')
     if not re.fullmatch(r'[1-9][0-9]{0,3}',raw):
-        raise ValueError('EEZ_DEVNET_WAIT_SECONDS must be 1..9999')
+        raise ValueError('EEZ_LOCALNET_WAIT_SECONDS must be 1..9999')
     return int(raw)
 
 
@@ -144,7 +144,7 @@ def main():
     if sys.argv[1] == 'explorer-stop':scope = EXPLORERS
     with operation_lock():
         change(DockerRuntime(seconds,scope),int(sys.argv[1]=='up'))
-    print('Devnet runtime '+('started; run check-all for semantic readiness.' if sys.argv[1]=='up'
+    print('localnet runtime '+('started; run check-all for semantic readiness.' if sys.argv[1]=='up'
                             else 'stopped; volumes, keys and configuration retained.'))
 
 
@@ -152,5 +152,5 @@ if __name__ == '__main__':
     try:
         main()
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
-        print('local-devnet: '+str(error),file=sys.stderr)
+        print('localnet: '+str(error),file=sys.stderr)
         sys.exit(1)

@@ -84,7 +84,7 @@ template:
             cpus: '0.05'
             memory: 64M
     l1-blockscout:
-      image: ${EEZ_DEVNET_BLOCKSCOUT_IMAGE:?Select the built backend fork image}
+      image: ${EEZ_LOCALNET_BLOCKSCOUT_IMAGE:?Select the built backend fork image}
       entrypoint:
       - sh
       - /explorer-start.sh
@@ -156,7 +156,7 @@ template:
       - deployment:/out:ro
       - l1_cache:/app/dets
     l2-blockscout:
-      image: ${EEZ_DEVNET_BLOCKSCOUT_IMAGE:?Select the built backend fork image}
+      image: ${EEZ_LOCALNET_BLOCKSCOUT_IMAGE:?Select the built backend fork image}
       entrypoint:
       - sh
       - /explorer-start.sh
@@ -228,7 +228,7 @@ template:
       - deployment:/out:ro
       - l2_cache:/app/dets
     l1-web:
-      image: ${EEZ_DEVNET_EXPLORER_FRONTEND_IMAGE:?Select a compatible frontend image}
+      image: ${EEZ_LOCALNET_EXPLORER_FRONTEND_IMAGE:?Select a compatible frontend image}
       command:
       - bash
       - /browser.sh
@@ -277,10 +277,10 @@ template:
         NEXT_PUBLIC_WEB3_WALLETS: none
         NEXT_PUBLIC_API_HOST: l1-blockscout:4000
         NEXT_PUBLIC_NETWORK_ID: '414141'
-        NEXT_PUBLIC_NETWORK_NAME: Hydration Devnet L1
-        NEXT_PUBLIC_NETWORK_SHORT_NAME: Devnet L1
+        NEXT_PUBLIC_NETWORK_NAME: Hydration localnet L1
+        NEXT_PUBLIC_NETWORK_SHORT_NAME: localnet L1
     l2-web:
-      image: ${EEZ_DEVNET_EXPLORER_FRONTEND_IMAGE:?Select a compatible frontend image}
+      image: ${EEZ_LOCALNET_EXPLORER_FRONTEND_IMAGE:?Select a compatible frontend image}
       command:
       - bash
       - /browser.sh
@@ -329,8 +329,8 @@ template:
         NEXT_PUBLIC_WEB3_WALLETS: none
         NEXT_PUBLIC_API_HOST: l2-blockscout:4000
         NEXT_PUBLIC_NETWORK_ID: '424242'
-        NEXT_PUBLIC_NETWORK_NAME: Hydration Devnet L2
-        NEXT_PUBLIC_NETWORK_SHORT_NAME: Devnet L2
+        NEXT_PUBLIC_NETWORK_NAME: Hydration localnet L2
+        NEXT_PUBLIC_NETWORK_SHORT_NAME: localnet L2
         NEXT_PUBLIC_VIEWS_BLOCK_HIDDEN_FIELDS: '["burnt_fees"]'
         NEXT_PUBLIC_VIEWS_TX_HIDDEN_FIELDS: '["burnt_fees"]'
     l1-gateway:

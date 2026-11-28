@@ -1,4 +1,4 @@
-# Hydration on the local devnet
+# Hydration on the localnet
 
 L1 **414141**, L2 **424242**, Hydration rules version 1 from genesis.
 This isolated network uses public Hardhat fixture accounts:
@@ -8,7 +8,7 @@ This isolated network uses public Hardhat fixture accounts:
 | Oracle updater | Account 2: `0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc` |
 | PEPL keeper | Account 3: `0x90f79bf6eb2c4f870365e785982e1f101e93b906` |
 
-The [deployment script](../../deploy/swarm/local/scripts/l2-deploy.sh) copies
+The [deployment script](../../deploy/swarm/localnet/scripts/l2-deploy.sh) copies
 `genesis.dev.json`, sets these funded roles in `config.hydration` and seeds
 counter `0x…0800` with nonce 1, zero balance and no code/storage. Base fixtures
 remain unchanged. Registration binds genesis/settlement profile; the RPC

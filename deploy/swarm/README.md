@@ -6,19 +6,32 @@ Image building/testing is separate from deployment.
 
 | Network | L1 / L2 | Available |
 | --- | --- | --- |
-| Local | 414141 / 424242 | Full devnet, contracts, ECDSA signer, both explorers |
+| Localnet | 414141 / 424242 | Full stack, contracts, ECDSA signer, both explorers |
 | Lark | 686868 / 696969 | Private L1 and PBS; L2/contracts/explorers pending |
+
+Localnet runs the full stack on L1 **414141** and L2 **424242**:
+
+- L1 execution client, beacon node and validator.
+- PBS relay API and housekeeper, with their own PostgreSQL and Redis.
+- Builder execution client, builder beacon node and MEV-Boost.
+- L2 Composer, independent ECDSA proof signer and dedicated L1 beacon node.
+- L1 and L2 Blockscout explorers: two backends, frontends and gateways, a shared
+  source verifier and stack-owned explorer PostgreSQL.
+
+That is **21 runtime services**, plus one-shot genesis, funding, contract deployment
+and validation jobs. Setup deploys the rollup contracts and enables the Hydration
+L2 genesis profile. `up` resumes the components already installed.
 
 ## Run, check and stop
 
-For an installed local devnet:
+For an installed localnet:
 
 ```sh
-sudo bash scripts/local-devnet.sh up
-sudo bash scripts/local-devnet.sh status-all
-sudo bash scripts/local-devnet.sh check-all
-sudo bash scripts/local-devnet.sh check-explorers
-sudo bash scripts/local-devnet.sh down
+sudo bash scripts/localnet.sh up
+sudo bash scripts/localnet.sh status-all
+sudo bash scripts/localnet.sh check-all
+sudo bash scripts/localnet.sh check-explorers
+sudo bash scripts/localnet.sh down
 ```
 
 `up` resumes installed images, configuration and fee settings. It does not rebuild,
@@ -43,8 +56,8 @@ existing installation without `/pbs/canary.json`, select its matching deployment
 image and explicitly send one 0.01 test-ETH private bundle:
 
 ```sh
-sudo env EEZ_DEVNET_DEPLOY_IMAGE=YOUR_DEPLOY_IMAGE bash scripts/local-devnet.sh probe-pbs
-sudo bash scripts/local-devnet.sh check-pbs
+sudo env EEZ_LOCALNET_DEPLOY_IMAGE=YOUR_DEPLOY_IMAGE bash scripts/localnet.sh probe-pbs
+sudo bash scripts/localnet.sh check-pbs
 ```
 
 The probe waits for builder readiness, journals signed bytes before submission and
@@ -56,21 +69,21 @@ builder need not produce empty bids; retained proof does not prove a fresh deliv
 
 `start`/`stop` control L1 only; `l2-start`/`l2-stop` control L2;
 `explorer-stop` controls explorers. Use `up`/`down` for the whole installed network.
-`EEZ_DEVNET_WAIT_SECONDS` sets lifecycle timeouts (default 180, range 1–9999).
+`EEZ_LOCALNET_WAIT_SECONDS` sets lifecycle timeouts (default 180, range 1–9999).
 After a timeout inspect the reported task before retrying. Do not run concurrent
 setup/lifecycle operations or share validator keys/writable datadirs.
 
-## Reset the whole devnet
+## Reset the whole localnet
 
 Preview first, then explicitly erase and recreate the local network:
 
 ```sh
-sudo bash scripts/local-devnet.sh reset
-sudo bash scripts/local-devnet.sh reset --yes
+sudo bash scripts/localnet.sh reset
+sudo bash scripts/localnet.sh reset --yes
 ```
 
 Reset deletes current local chains, validators, relay/explorer databases, caches
-and devnet secrets. It generates fresh state, deploys the pinned Core/rollup
+and localnet secrets. It generates fresh state, deploys the pinned Core/rollup
 contracts, funds the builder with 100 fixture ETH, proves a PBS delivery, starts L2
 with synthetic fee quotes, increments the fresh native counter and starts both
 explorers. It does not remove unrelated services, images, caches or saved evidence.
@@ -82,11 +95,11 @@ and private-host explorer access from installed services. For a fresh installati
 or missing services, select all five explicitly:
 
 ```sh
-sudo env EEZ_DEVNET_NODE_IMAGE=YOUR_NODE_IMAGE \
-  EEZ_DEVNET_SIGNER_IMAGE=YOUR_SIGNER_IMAGE EEZ_DEVNET_DEPLOY_IMAGE=YOUR_DEPLOY_IMAGE \
-  EEZ_DEVNET_BLOCKSCOUT_IMAGE=YOUR_BACKEND_IMAGE \
-  EEZ_DEVNET_EXPLORER_FRONTEND_IMAGE=YOUR_FRONTEND_IMAGE \
-  bash scripts/local-devnet.sh reset --yes
+sudo env EEZ_LOCALNET_NODE_IMAGE=YOUR_NODE_IMAGE \
+  EEZ_LOCALNET_SIGNER_IMAGE=YOUR_SIGNER_IMAGE EEZ_LOCALNET_DEPLOY_IMAGE=YOUR_DEPLOY_IMAGE \
+  EEZ_LOCALNET_BLOCKSCOUT_IMAGE=YOUR_BACKEND_IMAGE \
+  EEZ_LOCALNET_EXPLORER_FRONTEND_IMAGE=YOUR_FRONTEND_IMAGE \
+  bash scripts/localnet.sh reset --yes
 ```
 
 The pinned upstream builder image must also exist locally:
@@ -96,7 +109,7 @@ sudo docker pull ethpandaops/reth-rbuilder@sha256:916ba84da2690e3e368f57da5b0c73
 ```
 
 Reset checks images and ownership before deleting state. Initial finality can take
-30 minutes or more. `EEZ_DEVNET_SETUP_WAIT_SECONDS` controls each phase's timeout
+30 minutes or more. `EEZ_LOCALNET_SETUP_WAIT_SECONDS` controls each phase's timeout
 (default 3600, range 1–9999). Failed jobs remain for inspection. No automatic retry
 of uncertain funding or contract broadcasts is allowed; inspect receipts/state.
 For another full reset after partial setup, supply missing image selections again.
@@ -128,10 +141,10 @@ Local L1 has 64 validators, 12-second slots and Fulu/BPO1 from genesis.
 Contract deployment binds genesis to the selected network, deploys pinned Core
 contracts and registers rollup 1. A persistent start marker prevents blind
 rebroadcast after partial failure. Runtime startup verifies deployment checksums.
-[Hydration configuration](../../docs/hydration/local-devnet.md) owns genesis hooks;
+[Hydration configuration](../../docs/hydration/localnet.md) owns genesis hooks;
 [block production](../../docs/hydration/block-production-lifecycle.md) explains execution.
 
-On local overlay `eez-devnet_l1`:
+On local overlay `eez-localnet_l1`:
 
 | Endpoint | Purpose |
 | --- | --- |
@@ -151,9 +164,9 @@ enables synthetic application fee quotes in both directions. To apply that profi
 manually, keep the same installed images:
 
 ```sh
-definition="$(python3 scripts/render-swarm.py local l2 l2-fees)"
-sudo env EEZ_DEVNET_NODE_IMAGE=YOUR_NODE_IMAGE EEZ_DEVNET_SIGNER_IMAGE=YOUR_SIGNER_IMAGE \
-  docker stack deploy --detach=true --resolve-image never -c - eez-devnet-l2 <<< "$definition"
+definition="$(python3 scripts/render-swarm.py localnet l2 l2-fees)"
+sudo env EEZ_LOCALNET_NODE_IMAGE=YOUR_NODE_IMAGE EEZ_LOCALNET_SIGNER_IMAGE=YOUR_SIGNER_IMAGE \
+  docker stack deploy --detach=true --resolve-image never -c - eez-localnet-l2 <<< "$definition"
 ```
 
 This restarts Composer. Wait for rollout/catch-up and reconcile unsettled requests.
@@ -164,39 +177,39 @@ and 90% L1 refund request. It is not Lark pricing. Daily `up` preserves it;
 A finite counter exercise spends fixture gas and verifies canonical settlement:
 
 ```sh
-definition="$(python3 scripts/render-swarm.py local l2-canary)"
-sudo env EEZ_DEVNET_DEPLOY_IMAGE=YOUR_DEPLOY_IMAGE docker stack deploy --detach=true \
-  --resolve-image never -c - eez-devnet-l2-canary <<< "$definition"
-sudo docker service ps eez-devnet-l2-canary_canary --no-trunc
-sudo docker service logs --tail 100 eez-devnet-l2-canary_canary
+definition="$(python3 scripts/render-swarm.py localnet l2-canary)"
+sudo env EEZ_LOCALNET_DEPLOY_IMAGE=YOUR_DEPLOY_IMAGE docker stack deploy --detach=true \
+  --resolve-image never -c - eez-localnet-l2-canary <<< "$definition"
+sudo docker service ps eez-localnet-l2-canary_canary --no-trunc
+sudo docker service logs --tail 100 eez-localnet-l2-canary_canary
 ```
 
 Require `Complete`/exit 0 and `PASS`. Reset includes this exercise. An unchanged
 stack deploy does not rerun it; an intentional new run uses
-`sudo docker service update --force --detach=true eez-devnet-l2-canary_canary`.
+`sudo docker service update --force --detach=true eez-localnet-l2-canary_canary`.
 
 ## Explorers
 
 Reset installs both explorers. To install them separately after L2 deployment:
 
 ```sh
-sudo bash scripts/local-devnet.sh explorer-prepare
-sudo env EEZ_DEVNET_BLOCKSCOUT_IMAGE=YOUR_BACKEND_IMAGE \
-  EEZ_DEVNET_EXPLORER_FRONTEND_IMAGE=YOUR_FRONTEND_IMAGE \
-  bash scripts/local-devnet.sh explorer-start
+sudo bash scripts/localnet.sh explorer-prepare
+sudo env EEZ_LOCALNET_BLOCKSCOUT_IMAGE=YOUR_BACKEND_IMAGE \
+  EEZ_LOCALNET_EXPLORER_FRONTEND_IMAGE=YOUR_FRONTEND_IMAGE \
+  bash scripts/localnet.sh explorer-start
 ```
 
 The default is overlay-only access. For private-host access, install the firewall
 helper before publishing ports; this changes host firewall configuration:
 
 ```sh
-sudo install -m 0755 deploy/swarm/local/access/explorer-private-ports.sh /usr/local/sbin/eez-explorer-private-ports
-sudo install -m 0644 deploy/swarm/local/access/explorer-private-ports.service /etc/systemd/system/eez-explorer-private-ports.service
+sudo install -m 0755 deploy/swarm/localnet/access/explorer-private-ports.sh /usr/local/sbin/eez-explorer-private-ports
+sudo install -m 0644 deploy/swarm/localnet/access/explorer-private-ports.service /etc/systemd/system/eez-explorer-private-ports.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now eez-explorer-private-ports.service
-sudo env EEZ_DEVNET_BLOCKSCOUT_IMAGE=YOUR_BACKEND_IMAGE \
-  EEZ_DEVNET_EXPLORER_FRONTEND_IMAGE=YOUR_FRONTEND_IMAGE EEZ_DEVNET_EXPLORER_ACCESS=private-host \
-  bash scripts/local-devnet.sh explorer-start
+sudo env EEZ_LOCALNET_BLOCKSCOUT_IMAGE=YOUR_BACKEND_IMAGE \
+  EEZ_LOCALNET_EXPLORER_FRONTEND_IMAGE=YOUR_FRONTEND_IMAGE EEZ_LOCALNET_EXPLORER_ACCESS=private-host \
+  bash scripts/localnet.sh explorer-start
 ```
 
 The helper reserves local ports 18110 (L2) and 18112 (L1). Check they are free first.
@@ -221,17 +234,17 @@ The finite Swarm job spends fixture gas and deploys test contracts. It exercises
 and independent canonical receipt, causal, KZG/blob and native-semantics checks.
 
 ```sh
-sudo docker volume create eez-devnet-protocol-84a5b520-out
-sudo docker volume create eez-devnet-protocol-84a5b520-cache
+sudo docker volume create eez-localnet-protocol-84a5b520-out
+sudo docker volume create eez-localnet-protocol-84a5b520-cache
 stamp=$(date -u +%y%m%d%H%M)
-evidence="eez-devnet-validation-$stamp"
+evidence="eez-localnet-validation-$stamp"
 sudo docker volume create "$evidence"
-definition="$(python3 scripts/render-swarm.py local cross-chain)"
-sudo env EEZ_DEVNET_VALIDATION_IMAGE=YOUR_VALIDATION_IMAGE \
-  "EEZ_DEVNET_VALIDATION_VOLUME=$evidence" "EEZ_DEVNET_CHECKOUT=$PWD" \
-  docker stack deploy --detach=true --resolve-image never -c - "eez-devnet-validation-$stamp" <<< "$definition"
-sudo docker service ps "eez-devnet-validation-${stamp}_check" --no-trunc
-sudo docker service logs -f "eez-devnet-validation-${stamp}_check"
+definition="$(python3 scripts/render-swarm.py localnet cross-chain)"
+sudo env EEZ_LOCALNET_VALIDATION_IMAGE=YOUR_VALIDATION_IMAGE \
+  "EEZ_LOCALNET_VALIDATION_VOLUME=$evidence" "EEZ_LOCALNET_CHECKOUT=$PWD" \
+  docker stack deploy --detach=true --resolve-image never -c - "eez-localnet-validation-$stamp" <<< "$definition"
+sudo docker service ps "eez-localnet-validation-${stamp}_check" --no-trunc
+sudo docker service logs -f "eez-localnet-validation-${stamp}_check"
 ```
 
 Require `Complete`/exit 0 and passing `protocol-e2e/summary.json` in the evidence
@@ -357,11 +370,11 @@ or `sudo docker service ps SERVICE` / `sudo docker service logs --tail 100 SERVI
 | `common/stacks/` | Shared templates and optional overlays |
 | `common/checks/` | Shared probes, canonical-delivery checks and helper libraries |
 | `common/pbs/`, `common/rollup/`, `common/explorers/` | Shared policy/startup code |
-| `local/network.yml`, `lark/network.yml` | Public identities, placement, enabled components and check context |
-| `local/`, `lark/` Python files | Docker/Swarmpit transports and target-specific orchestration |
-| `local/scripts/`, `lark/scripts/` | Fixture versus private-network preparation/deployment/funding |
-| `local/fixtures/`, `local/access/` | Public fixture inputs and fixed local host-port firewall policy |
-| `local/tests/`, `lark/tests/` | Target-specific controller and process regressions |
+| `localnet/network.yml`, `lark/network.yml` | Public identities, placement, enabled components and check context |
+| `localnet/`, `lark/` Python files | Docker/Swarmpit transports and target-specific orchestration |
+| `localnet/scripts/`, `lark/scripts/` | Fixture versus private-network preparation/deployment/funding |
+| `localnet/fixtures/`, `localnet/access/` | Public fixture inputs and fixed local host-port firewall policy |
+| `localnet/tests/`, `lark/tests/` | Target-specific controller and process regressions |
 | `common/tests/` | Shared renderer and lifecycle-engine regressions |
 
 Templates deliberately cannot be deployed directly. The loader preserves typed
@@ -369,10 +382,10 @@ values/empty lists/zero replicas, selects enabled roles and resolves config path
 Render complete definitions first; the normal local/API commands do this for you:
 
 ```sh
-python3 scripts/render-swarm.py local relay > /tmp/eez-relay.json
+python3 scripts/render-swarm.py localnet relay > /tmp/eez-relay.json
 sudo docker stack config -c /tmp/eez-relay.json
 python3 -m unittest discover -s deploy/swarm/common/tests -v
-python3 -m unittest discover -s deploy/swarm/local/tests -v
+python3 -m unittest discover -s deploy/swarm/localnet/tests -v
 python3 -m unittest discover -s deploy/swarm/lark/tests -v
 ```
 
@@ -393,8 +406,8 @@ Check local fixture policy with:
 
 ```sh
 python3 deploy/swarm/common/pbs/builder_config.py \
-  deploy/swarm/local/fixtures/builder-profile.json \
-  --check deploy/swarm/local/fixtures/builder.template.toml
+  deploy/swarm/localnet/fixtures/builder-profile.json \
+  --check deploy/swarm/localnet/fixtures/builder.template.toml
 ```
 
 Source relocation alone changes no live services, resource names or state schema.
@@ -403,3 +416,10 @@ are `relay_start_v4`, `postgres_init_v2`, `start_v3`; relay requires
 `EEZ_RELAY_DATABASE`, and local rollup startup applies public fixture inputs after
 deployment bindings. Existing PostgreSQL volumes skip initialization. Identity or
 genesis changes require a fresh network; no data migration is provided.
+
+Localnet uses `scripts/localnet.sh`, `deploy/swarm/localnet/`, `EEZ_LOCALNET_*`
+inputs and the `eez-localnet` Docker namespace. The previous names are not accepted
+aliases. Renaming an existing deployment requires a fresh reset or explicit state
+migration; source changes alone cannot rename Swarm resources. Image tags may be
+reused by ID without rebuilding; historical evidence and archived networks are
+not active localnet resources.

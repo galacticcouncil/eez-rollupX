@@ -1,4 +1,4 @@
-"""Static checks for the server devnet's storage and network boundaries."""
+"""Static checks for the server localnet's storage and network boundaries."""
 import json
 from pathlib import Path
 import unittest
@@ -12,7 +12,7 @@ from stack_config import load as load_compose
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class DevnetStackTest(unittest.TestCase):
+class LocalnetStackTest(unittest.TestCase):
     def test_all_runtime_roles_have_valid_limits_and_reservations(self):
         count = 0
         for name in ('l1', 'l2', 'relay', 'builder', 'boost', 'explorers'):
@@ -53,7 +53,7 @@ class DevnetStackTest(unittest.TestCase):
             self.assertEqual(self.prepare["volumes"][role], self.stack["volumes"][role])
         for role, volume in self.stack["volumes"].items():
             self.assertTrue(volume["external"])
-            self.assertEqual(volume["name"], f"eez-devnet-414141-{role}")
+            self.assertEqual(volume["name"], f"eez-localnet-414141-{role}")
         for role in ("execution", "beacon", "validator"):
             self.assertIn("genesis:/genesis:ro", self.stack["services"][role]["volumes"])
 
@@ -65,7 +65,7 @@ class DevnetStackTest(unittest.TestCase):
         self.assertTrue(self.stack["secrets"]["engine_jwt"]["external"])
 
     def test_fixture_and_health_check_match_local_manifest(self):
-        manifest = json.loads((ROOT.parents[1] / "networks/local.example.json").read_text())
+        manifest = json.loads((ROOT.parents[1] / "networks/localnet.example.json").read_text())
         self.assertEqual(manifest["l1_chain_id"], 414141)
         self.assertEqual(manifest["l2_chain_id"], 424242)
         self.assertIn(f'export CHAIN_ID={manifest["l1_chain_id"]} ', (ROOT / "scripts/prepare.sh").read_text())

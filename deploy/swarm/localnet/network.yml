@@ -1,6 +1,6 @@
 schema: 1
 values:
-  NAMESPACE: eez-devnet
+  NAMESPACE: eez-localnet
   L1_CHAIN_ID: 414141
   L2_CHAIN_ID: 424242
   PLACEMENT:
@@ -13,12 +13,12 @@ values:
   - --builder=http://mev-boost:18550
   L1_VALIDATOR_FLAGS:
   - --builder-proposals
-  RELAY_DATABASE: eez_devnet_relay
-  RELAY_TABLE_PREFIX: eez_devnet
+  RELAY_DATABASE: eez_localnet_relay
+  RELAY_TABLE_PREFIX: eez_localnet
   RELAY_START_CONFIG: relay_start_v4
   POSTGRES_INIT_CONFIG: postgres_init_v2
   BOOST_START_CONFIG: boost_start_v1
-  BUILDER_ENGINE_JWT: eez-devnet-engine-jwt
+  BUILDER_ENGINE_JWT: eez-localnet-engine-jwt
   BUILDER_PUBLIC_MOUNTS:
   - pbs:/pbs:ro
   BUILDER_SIGNING_MOUNTS: []

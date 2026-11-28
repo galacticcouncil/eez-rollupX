@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/reset.py"
-SPEC = importlib.util.spec_from_file_location("devnet_reset", SCRIPT)
+SPEC = importlib.util.spec_from_file_location("localnet_reset", SCRIPT)
 reset = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(reset)
 
@@ -29,7 +29,7 @@ class ResetTest(unittest.TestCase):
     def setUp(self):
         self.calls = []
         self.services = [service(n, n.split("_")[0]) for n in reset.IMAGE_INPUTS.values()]
-        self.services.append(service("eez-devnet_execution", "eez-devnet",
+        self.services.append(service("eez-localnet_execution", "eez-localnet",
                                      mounts=[reset.VOLUMES[0]], networks=["l1-id"]))
         self.container_list = []
         self.configs = []
@@ -43,8 +43,8 @@ class ResetTest(unittest.TestCase):
         kind = args[0]
         objects = {"service": self.services, "node": self.node_list,
                    "secret": [{"ID": "jwt-id", "Spec": {"Name": reset.SECRETS[0]}}],
-                   "network": [{"Id": "l1-id", "Name": "eez-devnet_l1",
-                                "Labels": {"com.docker.stack.namespace": "eez-devnet"}}],
+                   "network": [{"Id": "l1-id", "Name": "eez-localnet_l1",
+                                "Labels": {"com.docker.stack.namespace": "eez-localnet"}}],
                    "config": self.configs}
         if len(args) > 1 and args[1] == "ls" and kind in objects:
             return "object" if objects[kind] else ""
@@ -72,17 +72,17 @@ class ResetTest(unittest.TestCase):
 
     def test_plan_infers_images_and_excludes_other_stacks(self):
         self.services.append(service("platform_postgres", "platform", mounts=["platform_postgres_data"]))
-        self.services.append(service("eez-devnet-validation-123_check", "eez-devnet-validation-123",
-                                     mounts=["eez-devnet-424242-deployment"]))
+        self.services.append(service("eez-localnet-validation-123_check", "eez-localnet-validation-123",
+                                     mounts=["eez-localnet-424242-deployment"]))
         env, owned, _, _, _ = self.plan()
-        self.assertEqual(env["EEZ_DEVNET_NODE_IMAGE"], "fixture:eez-devnet-l2_eez-node")
-        self.assertEqual(env["EEZ_DEVNET_EXPLORER_ACCESS"], "overlay")
+        self.assertEqual(env["EEZ_LOCALNET_NODE_IMAGE"], "fixture:eez-localnet-l2_eez-node")
+        self.assertEqual(env["EEZ_LOCALNET_EXPLORER_ACCESS"], "overlay")
         self.assertNotIn('EEZ_BUILDER_EXECUTION_PEER',env)
         self.assertNotIn('EEZ_BUILDER_CONFIG_PATH',env)
         names = {s["Spec"]["Name"] for s in owned}
         self.assertNotIn("platform_postgres", names)
-        self.assertIn("eez-devnet-validation-123_check", names)
-        self.assertNotIn("eez-devnet-validation-123", reset.VOLUMES)
+        self.assertIn("eez-localnet-validation-123_check", names)
+        self.assertNotIn("eez-localnet-validation-123", reset.VOLUMES)
         self.assertTrue(all(call[1] in ("ls", "inspect", "config", "--format") for call in self.calls))
 
     def test_foreign_volume_network_or_secret_user_blocks_reset(self):
@@ -95,16 +95,16 @@ class ResetTest(unittest.TestCase):
                 self.services.pop()
 
     def test_foreign_config_user_is_detected(self):
-        self.configs = [{"ID": "shared-config", "Spec": {"Name": "eez-devnet_script",
-                         "Labels": {"com.docker.stack.namespace": "eez-devnet"}}}]
+        self.configs = [{"ID": "shared-config", "Spec": {"Name": "eez-localnet_script",
+                         "Labels": {"com.docker.stack.namespace": "eez-localnet"}}}]
         foreign = service("other_app")
         foreign["Spec"]["TaskTemplate"]["ContainerSpec"]["Configs"] = [{"ConfigID": "shared-config"}]
         self.services.append(foreign)
         with self.assertRaisesRegex(RuntimeError, "Foreign service"):
             self.plan()
 
-    def test_unknown_persistent_app_with_devnet_prefix_is_not_treated_as_a_probe(self):
-        foreign = service("eez-devnet-monitor_app", "eez-devnet-monitor", networks=["l1-id"])
+    def test_unknown_persistent_app_with_localnet_prefix_is_not_treated_as_a_probe(self):
+        foreign = service("eez-localnet-monitor_app", "eez-localnet-monitor", networks=["l1-id"])
         foreign["Spec"]["TaskTemplate"]["RestartPolicy"]["Condition"] = "on-failure"
         self.services.append(foreign)
         with self.assertRaisesRegex(RuntimeError, "Foreign service"):
@@ -113,7 +113,7 @@ class ResetTest(unittest.TestCase):
     def test_empty_and_unknown_access_profiles_are_rejected(self):
         for value in ("", "public", "invalid"):
             with self.subTest(value=value), self.assertRaisesRegex(RuntimeError, "must be overlay"):
-                self.plan({"EEZ_DEVNET_EXPLORER_ACCESS": value})
+                self.plan({"EEZ_LOCALNET_EXPLORER_ACCESS": value})
 
     def test_live_container_never_gets_force_removed_and_blocks_further_deletion(self):
         def fake_docker(*args, **kwargs):
@@ -138,7 +138,7 @@ class ResetTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Missing image"):
             self.plan()
         with self.assertRaisesRegex(RuntimeError, "cannot be empty"):
-            self.plan({"EEZ_DEVNET_NODE_IMAGE": ""})
+            self.plan({"EEZ_LOCALNET_NODE_IMAGE": ""})
         self.assertFalse(any("rm" in call or "scale" in call or "deploy" in call for call in self.calls))
 
     def test_default_command_only_previews_and_requires_explicit_yes(self):
@@ -150,7 +150,7 @@ class ResetTest(unittest.TestCase):
              patch.object(reset, "IMAGE_INPUTS", {}), \
              patch.object(reset, "print"):
             # Access is the only remaining printed environment selection.
-            reset.preflight.return_value[0]["EEZ_DEVNET_EXPLORER_ACCESS"] = "overlay"
+            reset.preflight.return_value[0]["EEZ_LOCALNET_EXPLORER_ACCESS"] = "overlay"
             reset.main()
         execute.assert_not_called()
 
@@ -178,7 +178,7 @@ class ResetTest(unittest.TestCase):
         def fake_docker(*args, **kwargs):
             calls.append((args, kwargs))
             if args[:2] == ("volume", "ls"):
-                return " ".join((*reset.VOLUMES, "platform_postgres_data", "eez-devnet-evidence-123"))
+                return " ".join((*reset.VOLUMES, "platform_postgres_data", "eez-localnet-evidence-123"))
             if args[:2] == ("service", "logs"):
                 return "Using BLS key: 0x" + "a" * 96
             return ""

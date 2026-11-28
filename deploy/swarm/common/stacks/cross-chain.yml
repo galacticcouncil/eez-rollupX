@@ -2,7 +2,7 @@ template:
   version: '3.8'
   services:
     check:
-      image: ${EEZ_DEVNET_VALIDATION_IMAGE:?Select the built semantic validation image}
+      image: ${EEZ_LOCALNET_VALIDATION_IMAGE:?Select the built semantic validation image}
       entrypoint:
       - bash
       - /check.sh
@@ -17,7 +17,7 @@ template:
       - protocol_out:/repo/eez-core-protocol/out
       - protocol_cache:/repo/eez-core-protocol/cache
       - type: bind
-        source: ${EEZ_DEVNET_CHECKOUT:?Set the absolute matching configuration checkout}/.git
+        source: ${EEZ_LOCALNET_CHECKOUT:?Set the absolute matching configuration checkout}/.git
         target: /repo/.git
         read_only: true
       networks:
@@ -42,14 +42,14 @@ template:
     check:
       file: ../checks/cross-chain.sh
     fixtures:
-      file: ../../local/fixtures/l2-fixtures.env
+      file: ../../localnet/fixtures/l2-fixtures.env
   volumes:
     deployment:
       external: true
       name: __NAMESPACE__-__L2_CHAIN_ID__-deployment
     evidence:
       external: true
-      name: ${EEZ_DEVNET_VALIDATION_VOLUME:?Create a fresh evidence volume for this
+      name: ${EEZ_LOCALNET_VALIDATION_VOLUME:?Create a fresh evidence volume for this
         run}
     protocol_out:
       external: true

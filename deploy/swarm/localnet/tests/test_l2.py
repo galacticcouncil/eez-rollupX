@@ -29,8 +29,8 @@ class L2Test(unittest.TestCase):
                 self.assertIn("deployment:/out:ro", service["volumes"])
                 self.assertNotIn("genesis:/genesis:ro", service["volumes"])
         self.assertNotIn("secrets", stack["services"]["eez-proof-signer"])
-        self.assertEqual(stack["volumes"]["node"]["name"], "eez-devnet-424242-node")
-        self.assertEqual(stack["volumes"]["beacon"]["name"], "eez-devnet-424242-beacon")
+        self.assertEqual(stack["volumes"]["node"]["name"], "eez-localnet-424242-node")
+        self.assertEqual(stack["volumes"]["beacon"]["name"], "eez-localnet-424242-beacon")
 
     def run_deployer(self, output):
         # Run the real wrapper until deploy.sh, mocking only tools and container paths.

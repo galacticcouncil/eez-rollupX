@@ -2,7 +2,7 @@ template:
   version: '3.8'
   services:
     canary:
-      image: ${EEZ_DEVNET_DEPLOY_IMAGE:?Select the matching deployment image}
+      image: ${EEZ_LOCALNET_DEPLOY_IMAGE:?Select the matching deployment image}
       entrypoint:
       - bash
       - /sign-fixture.sh
@@ -41,9 +41,9 @@ template:
     canary_v2:
       file: ../checks/canary.sh
     fixture_signer_v1:
-      file: ../../local/sign-fixture.sh
+      file: ../../localnet/sign-fixture.sh
     fixtures_v1:
-      file: ../../local/fixtures/l2-fixtures.env
+      file: ../../localnet/fixtures/l2-fixtures.env
     health_v1:
       file: ../checks/lib/pbs.sh
     rpc_v1:

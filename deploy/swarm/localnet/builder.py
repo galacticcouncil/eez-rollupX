@@ -24,7 +24,7 @@ def start(env=None, timeout=180):
     owner = DockerRuntime(timeout)
     required = ('execution','beacon','validator','postgres','redis','relay-housekeeper','relay-api')
     owner.owned = owner.inspect(required)
-    existing = set(docker('service','ls','--filter','name=eez-devnet-builder_','--format','{{.Name}}').split())
+    existing = set(docker('service','ls','--filter','name=eez-localnet-builder_','--format','{{.Name}}').split())
     expected = {owner.roles[role] for role in ('builder','builder-beacon')}
     if existing:
         if existing != expected:
@@ -32,21 +32,21 @@ def start(env=None, timeout=180):
         owner.owned.update(owner.inspect(('builder','builder-beacon')))
     # A new readonly job allows existing fixture networks to use the new runtime
     # without rerunning preparation or depending on historical bootstrap logs.
-    name = 'eez-devnet-builder-bindings-'+datetime.now(timezone.utc).strftime('%y%m%d%H%M')+'-'+secrets.token_hex(4)
+    name = 'eez-localnet-builder-bindings-'+datetime.now(timezone.utc).strftime('%y%m%d%H%M')+'-'+secrets.token_hex(4)
     files={**LIBRARIES,'bindings':(CHECKS/'builder-bindings.sh','/bindings.sh')}
     args=[]
     for role,(path,target) in files.items():
-        docker('config','create','--label','com.docker.stack.namespace=eez-devnet-builder',name+'-'+role,str(path))
+        docker('config','create','--label','com.docker.stack.namespace=eez-localnet-builder',name+'-'+role,str(path))
         args += ['--config','source='+name+'-'+role+',target='+target]
     for key,value in environment(LOCAL/'network.yml').items():args += ['--env',key+'='+value]
     image = load(LOCAL/'network.yml','pbs-bootstrap')['services']['bootstrap']['image']
     print('Public bindings job: '+name,flush=True)
     docker('service','create','--detach=true','--name',name,'--restart-condition','none',
-           '--constraint','node.labels.platform.data==true','--network','eez-devnet_l1',
+           '--constraint','node.labels.platform.data==true','--network','eez-localnet_l1',
            '--limit-cpu','1','--limit-memory','256M','--log-driver','json-file',
            '--log-opt','max-size=20m','--log-opt','max-file=3',
-           '--mount','type=volume,source=eez-devnet-414141-genesis,target=/public,readonly',
-           '--mount','type=volume,source=eez-devnet-414141-pbs,target=/pbs,readonly',
+           '--mount','type=volume,source=eez-localnet-414141-genesis,target=/public,readonly',
+           '--mount','type=volume,source=eez-localnet-414141-pbs,target=/pbs,readonly',
            *args,'--entrypoint','bash',image,'/bindings.sh')
     deadline = time.monotonic()+timeout
     while True:
@@ -82,7 +82,7 @@ def start(env=None, timeout=180):
         'EEZ_BUILDER_CONFIG_PATH':'/pbs/builder.toml'}
     owner.inspect(tuple(owner.owned))  # Fence concurrent replacement/config changes before deploy.
     docker('stack','deploy','--detach=true','--resolve-image','never','-c','-',
-           'eez-devnet-builder',input=json.dumps(render(LOCAL/'network.yml','builder')),env=values)
+           'eez-localnet-builder',input=json.dumps(render(LOCAL/'network.yml','builder')),env=values)
 
 
 if __name__ == '__main__':

@@ -2,7 +2,7 @@ template:
   version: '3.8'
   services:
     fund:
-      image: ${EEZ_DEVNET_DEPLOY_IMAGE:?Select the matching deployment image}
+      image: ${EEZ_LOCALNET_DEPLOY_IMAGE:?Select the matching deployment image}
       entrypoint:
       - bash
       - /fund.sh
@@ -27,9 +27,9 @@ template:
           condition: none
   configs:
     fund_v1:
-      file: ../../local/scripts/fund-builder.sh
+      file: ../../localnet/scripts/fund-builder.sh
     fixtures_v1:
-      file: ../../local/fixtures/l2-fixtures.env
+      file: ../../localnet/fixtures/l2-fixtures.env
   networks:
     l1:
       external: true

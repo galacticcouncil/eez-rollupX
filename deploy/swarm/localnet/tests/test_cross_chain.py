@@ -19,7 +19,7 @@ class CrossChainTest(unittest.TestCase):
     def test_fee_overlay_preserves_initial_defaults_and_matches_private_profile(self):
         base = load_compose(ROOT/'network.yml','l2')
         overlay = load_compose(ROOT/'network.yml','l2-fees')
-        profile = yaml.safe_load((REPO / "testing/kurtosis/devnet-args.yaml").read_text())
+        profile = yaml.safe_load((REPO / "testing/kurtosis/localnet-args.yaml").read_text())
         self.assertEqual(set(overlay['services']), {'eez-node'})
         env = overlay['services']['eez-node']['environment']
         expected = profile['eez']['settlement_env']

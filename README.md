@@ -5,18 +5,29 @@ An EEZ rollup with bidirectional L1/L2 calls, derived from
 Core contracts are pinned in `eez-core-protocol`;
 [Hydration customizations](docs/hydration.md) are tracked separately.
 
-## Run the full local devnet (Docker Swarm)
+## Run localnet (Docker Swarm)
 
-For an **already provisioned** devnet, run from the repository root:
+For an **already provisioned** localnet, run from the repository root:
 
 ```sh
-sudo bash scripts/local-devnet.sh up
-sudo bash scripts/local-devnet.sh status-all
-sudo bash scripts/local-devnet.sh check-all
+sudo bash scripts/localnet.sh up
+sudo bash scripts/localnet.sh status-all
+sudo bash scripts/localnet.sh check-all
 ```
 
-This resumes L1 **414141**, PBS/builder, L2 **424242**, signer and installed
-explorers: 21 services with both explorers installed.
+Localnet runs the full stack on L1 **414141** and L2 **424242**:
+
+- L1 execution client, beacon node and validator.
+- PBS relay API and housekeeper, with their own PostgreSQL and Redis.
+- Builder execution client, builder beacon node and MEV-Boost.
+- L2 Composer, independent ECDSA proof signer and dedicated L1 beacon node.
+- L1 and L2 Blockscout explorers: two backends, frontends and gateways, a shared
+  source verifier and stack-owned explorer PostgreSQL.
+
+That is **21 runtime services**, plus one-shot genesis, funding, contract deployment
+and validation jobs. Setup deploys the rollup contracts and enables the Hydration
+L2 genesis profile. `up` resumes the components already installed.
+
 `check-all` prints a job name; require `Complete` with exit 0:
 
 ```sh
@@ -27,21 +38,21 @@ sudo docker service logs --tail 100 JOB_NAME
 Replace `JOB_NAME` with that printed name.
 [Check explorer HTTP separately](deploy/swarm/README.md#explorers).
 
-Stop the complete devnet while retaining its data:
+Stop the complete localnet while retaining its data:
 
 ```sh
-sudo bash scripts/local-devnet.sh down
+sudo bash scripts/localnet.sh down
 ```
 
-To **erase and recreate** the complete devnet with fresh state:
+To **erase and recreate** the complete localnet with fresh state:
 
 ```sh
-sudo bash scripts/local-devnet.sh reset        # preview resources and images
-sudo bash scripts/local-devnet.sh reset --yes  # delete state and provision again
+sudo bash scripts/localnet.sh reset        # preview resources and images
+sudo bash scripts/localnet.sh reset --yes  # delete state and provision again
 ```
 
 Reset reuses installed images and recreates L1, PBS, L2 and both explorers.
-See [reset requirements and recovery](deploy/swarm/README.md#reset-the-whole-devnet).
+See [reset requirements and recovery](deploy/swarm/README.md#reset-the-whole-localnet).
 
 `up` reuses existing images, configuration, keys and volumes. It does not
 provision a new network. See [first-time setup and operations](deploy/swarm/README.md#run-check-and-stop)

@@ -26,7 +26,7 @@ template:
           condition: none
   configs:
     prepare_v2:
-      file: ../../local/scripts/prepare.sh
+      file: ../../localnet/scripts/prepare.sh
   volumes:
     genesis:
       external: true

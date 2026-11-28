@@ -30,7 +30,7 @@ class BuilderTest(unittest.TestCase):
                     'Mode':{'Replicated':{'Replicas':1}},'TaskTemplate':{'ContainerSpec':{'Image':
                     'changed' if case=='changing' and any(a[:2]==('service','logs') for a,_ in self.calls) else 'original'}}}} for name in args[2:]])
             if args[:2]==('service','ls'):
-                return 'eez-devnet-builder_builder' if case=='partial' else ''
+                return 'eez-localnet-builder_builder' if case=='partial' else ''
             if args[:2]==('config','create'):return args[2]
             if args[:2]==('service','create'):
                 if case=='uncertain':raise RuntimeError('uncertain submission')
@@ -54,7 +54,7 @@ class BuilderTest(unittest.TestCase):
         deploy=[call for call in self.calls if call[0][:2]==('stack','deploy')]
         self.assertEqual(len(deploy),1)
         args,kwargs=deploy[0]
-        self.assertEqual(args[-1],'eez-devnet-builder')
+        self.assertEqual(args[-1],'eez-localnet-builder')
         self.assertEqual(kwargs['env']['EEZ_BUILDER_EXECUTION_PEER'],PEERS['execution_peer'])
         services=json.loads(kwargs['input'])['services']
         oracle=json.loads((Path(__file__).resolve().parent/'fixtures/builder-argv.json').read_text())

@@ -1,8 +1,8 @@
 schema: 1
 values:
   NAMESPACE: eez-lark-1
-  L1_CHAIN_ID: 686868
-  L2_CHAIN_ID: 696969
+  L1_CHAIN_ID: '686868'
+  L2_CHAIN_ID: '696969'
   PLACEMENT:
   - node.id == ${EEZ_LARK_DATA_NODE:?Select the persistent Lark data node}
   RESTART_POLICY:
@@ -22,6 +22,7 @@ values:
   BUILDER_SIGNING_MOUNTS:
   - source: builder_config
     target: builder-config
+  DISPLAY_NAME: Lark
 components:
   l1: {}
   relay:
@@ -35,6 +36,104 @@ components:
     values:
       STACK_CONFIGS: {}
   job: {}
+  l2:
+    values:
+      NODE_IMAGE: ${EEZ_LARK_NODE_IMAGE:?Select a digest-pinned node image}
+      NODE_ENV_FILE: /run/secrets/node-env
+      NODE_CONFIGS:
+      - source: start_v3
+        target: /l2-start.sh
+      NODE_SECRETS:
+      - source: engine_jwt
+        target: engine-jwt
+      - source: node_env
+        target: node-env
+      SIGNER_IMAGE: ${EEZ_LARK_SIGNER_IMAGE:?Select a digest-pinned signer image}
+      SIGNER_ENV_FILE: /run/secrets/signer-env
+      SIGNER_CONFIGS:
+      - source: start_v3
+        target: /l2-start.sh
+      SIGNER_SECRETS:
+      - source: signer_env
+        target: signer-env
+      L2_CONFIGS:
+        start_v3:
+          file: ../rollup/start.sh
+        beacon_start_v1:
+          file: ../rollup/beacon-start.sh
+      L2_SECRETS:
+        engine_jwt:
+          external: true
+          name: eez-lark-1-engine-jwt
+        node_env:
+          external: true
+          name: eez-lark-1-node-env
+        signer_env:
+          external: true
+          name: eez-lark-1-signer-env
+      BEACON_ENV:
+        EEZ_BEACON_FEE_RECIPIENT: ${EEZ_LARK_FEE_RECIPIENT:?Select the prepared Lark
+          treasury}
+  explorers:
+    values:
+      BLOCKSCOUT_IMAGE: ${EEZ_LARK_BLOCKSCOUT_IMAGE:?Select a matching backend image}
+      EXPLORER_FRONTEND_IMAGE: ${EEZ_LARK_EXPLORER_FRONTEND_IMAGE:?Select a compatible
+        frontend image}
+  l2-deploy:
+    values:
+      DEPLOY_IMAGE: ${EEZ_LARK_DEPLOY_IMAGE:?Select a digest-pinned deploy image}
+      DEPLOY_ENTRYPOINT:
+      - bash
+      - /deploy-rollup.sh
+      DEPLOY_CONFIG_MOUNTS:
+      - source: deploy
+        target: /deploy-rollup.sh
+      - source: health
+        target: /pbs-health.sh
+      - source: rpc
+        target: /rpc.sh
+      - source: genesis
+        target: /genesis.sh
+      - source: profile
+        target: /rollup.json
+      - source: base
+        target: /genesis.base.json
+      DEPLOY_VOLUMES:
+      - genesis:/public:ro
+      - deployment:/out
+      - broadcast:/repo/contracts/broadcast
+      DEPLOY_SECRETS:
+      - source: deployer_env
+        target: deployer-env
+      DEPLOY_ENV:
+        EEZ_L1_CHAIN_ID: '686868'
+        EEZ_GENESIS_SOURCE: prepared
+      DEPLOY_RESOURCES:
+        limits:
+          cpus: '2.0'
+          memory: 4G
+        reservations:
+          cpus: '0.10'
+          memory: 256M
+      DEPLOY_CONFIGS:
+        deploy:
+          file: ../../lark/scripts/deploy-rollup.sh
+        health:
+          file: ../checks/lib/pbs.sh
+        rpc:
+          file: ../checks/lib/runtime.sh
+        genesis:
+          file: ../checks/lib/genesis.sh
+        profile:
+          external: true
+          name: ${EEZ_LARK_ROLLUP_PROFILE_CONFIG:?Prepare the rollup bundle}
+        base:
+          external: true
+          name: ${EEZ_LARK_ROLLUP_GENESIS_CONFIG:?Prepare the rollup bundle}
+      DEPLOY_SECRET_DEFINITIONS:
+        deployer_env:
+          external: true
+          name: eez-lark-1-deployer-env
 checks:
   EEZ_L1_CHAIN_ID: '686868'
   EEZ_GENESIS_SOURCE: prepared

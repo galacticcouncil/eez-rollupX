@@ -7,19 +7,14 @@ template:
         options:
           max-size: 20m
           max-file: '3'
-      image: ${EEZ_LOCALNET_NODE_IMAGE:?Select the locally built node image}
+      image: __NODE_IMAGE__
       entrypoint:
       - sh
       - /l2-start.sh
       - node
-      - /l2-fixtures.env
-      configs:
-      - source: start_v3
-        target: /l2-start.sh
-      - source: fixtures_v1
-        target: /l2-fixtures.env
+      - __NODE_ENV_FILE__
+      configs: __NODE_CONFIGS__
       environment:
-        # Private-Ethereum runtime mode; independent of the network/resource name.
         EEZ_L1_CHAIN: devnet
         EEZ_L1_CHAIN_PATH: /out/l1-genesis.json
         EEZ_L1_CHAIN_CONFIG: /out/l1-genesis.json
@@ -27,7 +22,7 @@ template:
         EEZ_L1_DATADIR: /data/l1
         EEZ_L1_HTTP_PORT: '18545'
         EEZ_L1_AUTH_PORT: '18551'
-        EEZ_L1_CHAIN_ID: '414141'
+        EEZ_L1_CHAIN_ID: __L1_CHAIN_ID__
         EEZ_L1_RPC_URL: http://127.0.0.1:18545
         EEZ_L1_BEACON_URL: http://beacon:5052
         EEZ_L1_TARGET_RPC_URL: http://execution:8545
@@ -67,17 +62,14 @@ template:
       - deployment:/out:ro
       - pbs:/pbs:ro
       - node:/data
-      secrets:
-      - source: engine_jwt
-        target: engine-jwt
+      secrets: __NODE_SECRETS__
       networks:
       - l1
       stop_grace_period: 2m
       deploy:
         replicas: 1
         placement:
-          constraints:
-          - node.labels.platform.data == true
+          constraints: __PLACEMENT__
         update_config:
           order: stop-first
         rollback_config:
@@ -97,17 +89,13 @@ template:
         options:
           max-size: 20m
           max-file: '3'
-      image: ${EEZ_LOCALNET_SIGNER_IMAGE:?Select the locally built signer image}
+      image: __SIGNER_IMAGE__
       entrypoint:
       - sh
       - /l2-start.sh
       - signer
-      - /l2-fixtures.env
-      configs:
-      - source: start_v3
-        target: /l2-start.sh
-      - source: fixtures_v1
-        target: /l2-fixtures.env
+      - __SIGNER_ENV_FILE__
+      configs: __SIGNER_CONFIGS__
       environment:
         RUST_LOG: info
       volumes:
@@ -118,8 +106,7 @@ template:
       deploy:
         replicas: 1
         placement:
-          constraints:
-          - node.labels.platform.data == true
+          constraints: __PLACEMENT__
         update_config:
           order: stop-first
         rollback_config:
@@ -133,6 +120,7 @@ template:
           reservations:
             cpus: '0.25'
             memory: 256M
+      secrets: __SIGNER_SECRETS__
     eez-beacon:
       logging:
         driver: json-file
@@ -159,8 +147,7 @@ template:
       deploy:
         replicas: 1
         placement:
-          constraints:
-          - node.labels.platform.data == true
+          constraints: __PLACEMENT__
         update_config:
           order: stop-first
         rollback_config:
@@ -174,13 +161,8 @@ template:
           reservations:
             cpus: '0.10'
             memory: 256M
-  configs:
-    start_v3:
-      file: ../rollup/start.sh
-    fixtures_v1:
-      file: ../../localnet/fixtures/l2-fixtures.env
-    beacon_start_v1:
-      file: ../../localnet/scripts/l2-beacon-start.sh
+      environment: __BEACON_ENV__
+  configs: __L2_CONFIGS__
   volumes:
     genesis:
       external: true
@@ -201,7 +183,4 @@ template:
     l1:
       external: true
       name: __NAMESPACE___l1
-  secrets:
-    engine_jwt:
-      external: true
-      name: __NAMESPACE__-engine-jwt
+  secrets: __L2_SECRETS__

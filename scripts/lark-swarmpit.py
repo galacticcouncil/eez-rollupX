@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare and operate the dedicated EEZ Lark L1 and PBS through Swarmpit."""
+"""Prepare Lark rollup bundles and operate its dedicated L1/PBS through Swarmpit."""
 
 import argparse
 import json
@@ -21,6 +21,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "deploy/swarm/lark"))
 from lifecycle import DeploymentError, Lifecycle, State  # noqa: E402
 from pbs import PbsLifecycle  # noqa: E402
+from rollup import prepare as prepare_rollup, read_inputs  # noqa: E402
 
 
 class PreflightError(Exception):
@@ -161,6 +162,8 @@ def main():
     render = commands.add_parser("render-l1", help="render a public L1 stack to stdout, offline")
     render.add_argument("--node-id", required=True)
     render.add_argument("--fee-recipient", required=True)
+    bundle = commands.add_parser("prepare-rollup", help="prepare public L2/deploy/explorer stacks offline; no keys or deployment")
+    bundle.add_argument("--inputs", type=Path, required=True, help="public role, genesis receipt and image inputs")
     for command in ("bootstrap-l1", "l1-start", "l1-stop", "l1-status", "l1-check",
                     "bootstrap-pbs", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs", "restart-builder"):
         operation = commands.add_parser(command)
@@ -179,6 +182,8 @@ def main():
     try:
         if args.command == "inspect":
             result = inventory(Swarmpit(args.url, args.token_file))
+        elif args.command == "prepare-rollup":
+            result = prepare_rollup(read_inputs(args.inputs))
         elif args.command == "render-l1":
             result = render_l1(args.node_id, args.fee_recipient)
         else:

@@ -36,8 +36,7 @@ template:
       deploy:
         replicas: 1
         placement:
-          constraints:
-          - node.labels.platform.data == true
+          constraints: __PLACEMENT__
         update_config:
           order: stop-first
         rollback_config:
@@ -67,8 +66,7 @@ template:
       deploy:
         replicas: 1
         placement:
-          constraints:
-          - node.labels.platform.data == true
+          constraints: __PLACEMENT__
         update_config:
           order: stop-first
         rollback_config:
@@ -84,7 +82,7 @@ template:
             cpus: '0.05'
             memory: 64M
     l1-blockscout:
-      image: ${EEZ_LOCALNET_BLOCKSCOUT_IMAGE:?Select the built backend fork image}
+      image: __BLOCKSCOUT_IMAGE__
       entrypoint:
       - sh
       - /explorer-start.sh
@@ -103,8 +101,7 @@ template:
       deploy:
         replicas: 1
         placement:
-          constraints:
-          - node.labels.platform.data == true
+          constraints: __PLACEMENT__
         update_config:
           order: stop-first
         rollback_config:
@@ -143,7 +140,7 @@ template:
         MICROSERVICE_SC_VERIFIER_URL: http://verifier:8050/
         MICROSERVICE_SC_VERIFIER_TYPE: sc_verifier
         EXPLORER_CHAIN: l1
-        CHAIN_ID: '414141'
+        CHAIN_ID: __L1_CHAIN_ID__
         ETHEREUM_JSONRPC_HTTP_URL: http://execution:8545
         ETHEREUM_JSONRPC_TRACE_URL: http://execution:8545
         CHAIN_SPEC_PATH: /out/l1-genesis.json
@@ -156,7 +153,7 @@ template:
       - deployment:/out:ro
       - l1_cache:/app/dets
     l2-blockscout:
-      image: ${EEZ_LOCALNET_BLOCKSCOUT_IMAGE:?Select the built backend fork image}
+      image: __BLOCKSCOUT_IMAGE__
       entrypoint:
       - sh
       - /explorer-start.sh
@@ -175,8 +172,7 @@ template:
       deploy:
         replicas: 1
         placement:
-          constraints:
-          - node.labels.platform.data == true
+          constraints: __PLACEMENT__
         update_config:
           order: stop-first
         rollback_config:
@@ -215,7 +211,7 @@ template:
         MICROSERVICE_SC_VERIFIER_URL: http://verifier:8050/
         MICROSERVICE_SC_VERIFIER_TYPE: sc_verifier
         EXPLORER_CHAIN: l2
-        CHAIN_ID: '424242'
+        CHAIN_ID: __L2_CHAIN_ID__
         ETHEREUM_JSONRPC_HTTP_URL: http://eez-node:18688
         ETHEREUM_JSONRPC_TRACE_URL: http://eez-node:18688
         CHAIN_SPEC_PATH: /out/l2-genesis.json
@@ -228,7 +224,7 @@ template:
       - deployment:/out:ro
       - l2_cache:/app/dets
     l1-web:
-      image: ${EEZ_LOCALNET_EXPLORER_FRONTEND_IMAGE:?Select a compatible frontend image}
+      image: __EXPLORER_FRONTEND_IMAGE__
       command:
       - bash
       - /browser.sh
@@ -245,8 +241,7 @@ template:
       deploy:
         replicas: 1
         placement:
-          constraints:
-          - node.labels.platform.data == true
+          constraints: __PLACEMENT__
         update_config:
           order: stop-first
         rollback_config:
@@ -276,11 +271,11 @@ template:
         NEXT_PUBLIC_HAS_BEACON_CHAIN: 'false'
         NEXT_PUBLIC_WEB3_WALLETS: none
         NEXT_PUBLIC_API_HOST: l1-blockscout:4000
-        NEXT_PUBLIC_NETWORK_ID: '414141'
-        NEXT_PUBLIC_NETWORK_NAME: Hydration localnet L1
-        NEXT_PUBLIC_NETWORK_SHORT_NAME: localnet L1
+        NEXT_PUBLIC_NETWORK_ID: __L1_CHAIN_ID__
+        NEXT_PUBLIC_NETWORK_NAME: Hydration __DISPLAY_NAME__ L1
+        NEXT_PUBLIC_NETWORK_SHORT_NAME: __DISPLAY_NAME__ L1
     l2-web:
-      image: ${EEZ_LOCALNET_EXPLORER_FRONTEND_IMAGE:?Select a compatible frontend image}
+      image: __EXPLORER_FRONTEND_IMAGE__
       command:
       - bash
       - /browser.sh
@@ -297,8 +292,7 @@ template:
       deploy:
         replicas: 1
         placement:
-          constraints:
-          - node.labels.platform.data == true
+          constraints: __PLACEMENT__
         update_config:
           order: stop-first
         rollback_config:
@@ -328,9 +322,9 @@ template:
         NEXT_PUBLIC_HAS_BEACON_CHAIN: 'false'
         NEXT_PUBLIC_WEB3_WALLETS: none
         NEXT_PUBLIC_API_HOST: l2-blockscout:4000
-        NEXT_PUBLIC_NETWORK_ID: '424242'
-        NEXT_PUBLIC_NETWORK_NAME: Hydration localnet L2
-        NEXT_PUBLIC_NETWORK_SHORT_NAME: localnet L2
+        NEXT_PUBLIC_NETWORK_ID: __L2_CHAIN_ID__
+        NEXT_PUBLIC_NETWORK_NAME: Hydration __DISPLAY_NAME__ L2
+        NEXT_PUBLIC_NETWORK_SHORT_NAME: __DISPLAY_NAME__ L2
         NEXT_PUBLIC_VIEWS_BLOCK_HIDDEN_FIELDS: '["burnt_fees"]'
         NEXT_PUBLIC_VIEWS_TX_HIDDEN_FIELDS: '["burnt_fees"]'
     l1-gateway:
@@ -348,8 +342,7 @@ template:
       deploy:
         replicas: 1
         placement:
-          constraints:
-          - node.labels.platform.data == true
+          constraints: __PLACEMENT__
         update_config:
           order: stop-first
         rollback_config:
@@ -383,8 +376,7 @@ template:
       deploy:
         replicas: 1
         placement:
-          constraints:
-          - node.labels.platform.data == true
+          constraints: __PLACEMENT__
         update_config:
           order: stop-first
         rollback_config:

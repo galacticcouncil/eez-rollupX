@@ -292,6 +292,63 @@ Initial finality can take 30 minutes; `--timeout` defaults to 3600 seconds per p
 Interrupting the CLI leaves submitted jobs running. Inspect retained jobs before
 recovery; never regenerate credentials or blindly retry broadcasts.
 
+## Prepare the Lark rollup bundle
+
+The existing Lark L1/PBS stays in place. Its rollup bundle reuses the shared L2,
+deployment and explorer templates, with L1 **686868** / L2 **696969**, the selected
+data node, isolated storage and private role-secret references.
+
+Copy [the public input example](lark/rollup.example.json) into the private operator
+configuration directory and fill in the existing preparation receipt/node ID,
+five tested image digests, role addresses and explicit L2 prefunds:
+
+```sh
+install -m 0600 deploy/swarm/lark/rollup.example.json ~/.config/eez-lark-1/rollup-inputs.json
+# Fill the placeholders before running:
+python3 scripts/lark-swarmpit.py prepare-rollup \
+  --inputs ~/.config/eez-lark-1/rollup-inputs.json > /tmp/eez-lark-rollup-bundle.json
+```
+
+Use the exact `receipt` returned by `status`; its genesis hashes/time are checked
+against the remote prepared metadata before any contract broadcast. Deployment,
+posting, attestation, oracle-updater and keeper roles must be distinct private
+accounts. The L1 funding treasury remains separate. Treasury owner/recipient may
+reuse a declared private role. Prefunds use declared addresses and positive decimal
+wei strings; fund the roles needed for initial L2 transactions. Public localnet
+fixtures and system/predeploy addresses are rejected.
+
+The command is **offline preparation only**. It emits three stack definitions,
+content-addressed public configs, the Hydration-enabled genesis base, image
+references, and required secret/volume names. It never reads an API token,
+generates credentials, writes operator state, submits transactions or deploys
+services. Explicit inputs determine output; ambient image variables are ignored.
+Image digests are assertions until independently verified; the bundle reports
+qualification/deployment as incomplete. The example deliberately contains invalid
+placeholders.
+
+| Secret | Consumers and contents |
+| --- | --- |
+| `eez-lark-1-deployer-env` | Finite deployment job: exactly `EEZ_DEPLOY_KEY`, `EEZ_L1_POSTER_KEY`, `EEZ_PROOF_SIGNER_KEY`, one `NAME=0x…` line each; private keys must derive the declared deployer/poster/attester. |
+| `eez-lark-1-node-env` | Composer only: posting key and approved node settings. |
+| `eez-lark-1-signer-env` | Signer only: attestation key and approved signer settings. |
+| Explorer database/session secrets | Stack-contained PostgreSQL initialization and the corresponding explorer backend. |
+
+The deployment job uses the existing pinned Core deployment tooling and a finalized
+L1 anchor. It verifies prepared-genesis identity, genesis-base checksum and credential
+addresses before claiming an empty deployment volume. Failed/partial broadcasts
+retain that claim and cannot be automatically repeated. Successful output includes
+public deployment checksums; runtime services mount it read-only.
+
+The private-Ethereum runtime selector remains upstream `EEZ_L1_CHAIN=devnet` for
+both networks; this is independent of the localnet deployment name.
+
+Before activation: verify image provenance and anonymous pulls, generate/persist
+private roles and secrets, fund the L1 deployer/poster through the recorded offline
+signing path, then implement guarded Swarmpit bundle provisioning/reconciliation.
+No API activation command is provided yet. Runtime remains on private overlays;
+Lark DNS/TLS and external explorer access need explicit configuration. Backup/restore,
+new settlement/cross-chain checks and live explorer qualification remain required.
+
 ## Lark operation
 
 Use the same target and state directory for every command:
@@ -326,7 +383,7 @@ one recovery only after a confirmed pre-submission readiness timeout, retaining
 signed bytes and the original failure. Uncertain/submitted failures need diagnosis.
 
 Remaining Lark work: verified published runtime/explorer images; role-specific
-L2 secrets; a network-bound contract/genesis deployment bundle; L2/explorer API
+L2 secrets/funding; activation of the prepared contract/genesis bundle; L2/explorer API
 reconciliation and private DNS/TLS; staging fees; fresh cross-chain/explorer and
 recovery validation. ECDSA is the initial backend; ZisK/governance are separate work.
 

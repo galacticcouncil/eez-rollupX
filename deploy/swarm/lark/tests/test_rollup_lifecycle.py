@@ -178,6 +178,50 @@ class RollupLifecycleTest(unittest.TestCase):
             self.assertGreater(len(self.cast_calls),calls)  # Existing wallet addresses are revalidated, never regenerated.
             with self.assertRaisesRegex(life.DeploymentError,'resume rollup bootstrap'):operator.all_scale(0)
 
+    def test_access_installs_only_owned_gateway_and_joins_full_lifecycle(self):
+        with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+            api=RollupApi(state);operator,tool=self.base(state,api)
+            self.activate(operator,tool)
+            api.items['networks'].append({'networkName':'gateway','id':'g'*25})
+            before=deepcopy(api.items['services']);writes=len(api.writes)
+            with patch.object(roll,'verify_access',return_value={'https':True}):
+                result=operator.expose()
+            self.assertEqual(state.data['schema'],4)
+            self.assertEqual(len(result['services']),22)
+            self.assertEqual(api.items['services'][:len(before)],before)
+            stack=state.data['stacks'][roll.ACCESS]['compose']
+            self.assertNotIn('ports',stack['services']['gateway'])
+            self.assertNotIn('secrets',stack)
+            self.assertEqual(set(stack['networks']),{'gateway','l1','explorers'})
+            env=stack['services']['gateway']['environment']
+            self.assertEqual(env['L1_RPC_UPSTREAM'],'eez-lark-1-l2_eez-node:18999')
+            self.assertEqual(env['L2_RPC_UPSTREAM'],'eez-lark-1-l2_eez-node:18998')
+            self.assertTrue(all(path=='configs' or body.get('name')==roll.ACCESS for path,body in api.writes[writes:]))
+            count=len(api.writes);operator.expose();self.assertEqual(len(api.writes),count)
+            operator.all_scale(0)
+            self.assertEqual(state.data['access']['phase'],'stopped')
+            self.assertEqual(state.data['stacks'][roll.ACCESS]['compose']['services']['gateway']['deploy']['replicas'],0)
+            operator.all_scale(1)
+            self.assertEqual(state.data['access']['phase'],'started')
+            result=subprocess.run(['docker','stack','config','--compose-file','-'],input=json.dumps(stack),text=True,capture_output=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_access_requires_gateway_and_refuses_existing_hostname_routes_before_mutation(self):
+        for collision in (False,True):
+            with self.subTest(collision=collision),tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+                api=RollupApi(state);operator,tool=self.base(state,api)
+                self.activate(operator,tool)
+                if collision:
+                    api.items['networks'].append({'networkName':'gateway','id':'g'*25})
+                    api.items['services'][0]['labels']={'traefik.http.routers.existing.rule':'Host(`rpc.eez.lark.hydration.cloud`)'}
+                    # Model a separate existing service, avoiding owned runtime fingerprint drift.
+                    api.items['services'].append({**api.items['services'][0],'serviceName':'other','stack':'other','id':'x'*25})
+                    del api.items['services'][0]['labels']
+                before=len(api.writes)
+                with self.assertRaises(life.DeploymentError):operator.expose()
+                self.assertEqual(len(api.writes),before)
+                self.assertEqual(state.data['schema'],3)
+
     def test_unavailable_images_or_unknown_namespace_objects_prevent_credentials_and_mutation(self):
         for failure in ('images','collision'):
             with self.subTest(failure=failure),tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:

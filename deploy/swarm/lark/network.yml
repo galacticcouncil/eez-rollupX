@@ -23,7 +23,12 @@ values:
   - source: builder_config
     target: builder-config
   DISPLAY_NAME: Lark
+  L2_RPC_HOST: rpc.eez.lark.hydration.cloud
+  L1_RPC_HOST: rpc-l1.eez.lark.hydration.cloud
+  L2_EXPLORER_HOST: explorer.eez.lark.hydration.cloud
+  L1_EXPLORER_HOST: explorer-l1.eez.lark.hydration.cloud
 components:
+  access: {}
   l1: {}
   relay:
     values:

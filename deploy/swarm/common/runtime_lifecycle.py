@@ -12,6 +12,7 @@ UP = (
     ('l2-node',),
     ('l1-blockscout', 'l2-blockscout', 'l1-web', 'l2-web',
      'l1-gateway', 'l2-gateway', 'verifier'),
+    ('access',),
 )
 DOWN = tuple(tuple(reversed(group)) for group in reversed(UP))
 TERMINAL = frozenset(('shutdown', 'complete', 'failed', 'rejected', 'remove'))

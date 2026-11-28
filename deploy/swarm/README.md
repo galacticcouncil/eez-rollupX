@@ -134,6 +134,7 @@ artifacts follow the [release procedure](../../docs/runbooks/public-release.md).
 | Explorer PostgreSQL, two backends/frontends/gateways, verifier | Index both chains and provide browser/API/source-verification access |
 
 Localnet and fully bootstrapped Lark each have 21 runtime services with both explorers.
+Lark's optional public-access gateway brings its total to 22.
 PostgreSQL/Redis belong to each stack, never the shared server database. All data
 services use external volumes and stop-first updates on the selected data node.
 Local L1 has 64 validators, 12-second slots and Fulu/BPO1 from genesis.
@@ -432,9 +433,39 @@ an inconclusive POST is never blindly retried. Do not delete claims or create
 replacement transactions as a recovery shortcut.
 
 Images are published separately from this command. No deployment has been qualified
-merely because these scripts/tests pass. Explorer access remains overlay-only;
-private DNS/TLS, full cross-chain/blob exercises and paired backup/restore still
-need their own live qualification.
+merely because these scripts/tests pass. Access remains overlay-only until the
+gateway below is installed. Full cross-chain/blob exercises and paired
+backup/restore need their own live qualification.
+
+## Lark public endpoints
+
+After successful bootstrap, install the EEZ gateway:
+
+```sh
+python3 scripts/lark-swarmpit.py expose --url "$LARK_SWARMPIT_URL"
+```
+
+| HTTPS endpoint | Target |
+| --- | --- |
+| `rpc.eez.lark.hydration.cloud` | L2 Composer front; chain 696969 |
+| `rpc-l1.eez.lark.hydration.cloud` | L1 Composer front; chain 686868 |
+| `explorer.eez.lark.hydration.cloud` | L2 explorer |
+| `explorer-l1.eez.lark.hydration.cloud` | L1 explorer |
+
+DNS must already point to Lark. Hostnames live in `lark/network.yml`. One pinned
+Nginx service joins the existing `gateway` overlay and EEZ's private overlays;
+only this gateway receives Traefik labels. It uses the existing `websecure`
+entrypoint and `myresolver` TLS resolver without changing shared Traefik or DNS.
+RPC supports JSON-RPC POST over HTTPS, including Composer discovery/cross-chain
+methods. Raw node debug RPC, Engine and signer transports stay internal.
+Explorer browser API/WebSocket URLs follow the HTTPS page origin.
+
+The command refuses hostname collisions, saves a private state backup and upgrades
+operator state to schema 4. Older helpers must reject this extended lifecycle;
+never restore a schema-3 backup while the gateway exists. `up` starts access last,
+`down` stops it first, and `check` verifies trusted HTTPS, both chain IDs/Composer
+fronts, explorer indexing and browser-origin settings. Initial TLS readiness is
+retried for up to three minutes. No registry credentials are mounted on the gateway.
 
 ## Lark operation
 
@@ -472,9 +503,9 @@ outside Git because it contains private-network addresses. `retry-canary` permit
 one recovery only after a confirmed pre-submission readiness timeout, retaining
 signed bytes and the original failure. Uncertain/submitted failures need diagnosis.
 
-Remaining Lark work: verified published runtime/explorer images; role-specific
-Private explorer DNS/TLS; staging fees; full cross-chain/blob and independent replay checks; and
-recovery validation. ECDSA is the initial backend; ZisK/governance are separate work.
+Remaining Lark work: staging fee policy; full cross-chain/blob
+exercises and independent follower replay; complete-stack restart and paired
+backup/restore validation. ECDSA is the initial backend; ZisK/governance are separate work.
 
 ## Credentials and recovery
 

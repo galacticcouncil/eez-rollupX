@@ -173,7 +173,7 @@ def main():
     verify.add_argument("--images", type=Path, required=True)
     verify.add_argument("--runtime-manifest", type=Path, required=True)
     for command in ("bootstrap-l1", "l1-start", "l1-stop", "l1-status", "l1-check",
-                    "bootstrap-pbs", "bootstrap-rollup", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs", "restart-builder"):
+                    "bootstrap-pbs", "bootstrap-rollup", "expose", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs", "restart-builder"):
         operation = commands.add_parser(command)
         operation.add_argument("--url", required=True)
         operation.add_argument("--token-file", type=Path,
@@ -217,6 +217,8 @@ def main():
                     result = lifecycle.bootstrap_pbs(args.cast)
                 elif args.command == "bootstrap-rollup":
                     result = lifecycle.bootstrap_rollup(read_inputs(args.images), read_inputs(args.runtime_manifest), args.cast)
+                elif args.command == "expose":
+                    result = lifecycle.expose()
                 elif args.command in ("up", "down"):
                     result = lifecycle.all_scale(int(args.command == "up"))
                 elif args.command == "check":

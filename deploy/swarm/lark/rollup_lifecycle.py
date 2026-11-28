@@ -11,6 +11,7 @@ from lifecycle import PREFIX, ROOT, digest, private_write, require
 from pbs import PbsLifecycle, RUNTIME_ROLES, RELAY, BUILDER, CAST_SHA256, public_record, quantity
 from rollup import ACCOUNTS, prepare
 from images import verify as verify_images
+from access import ACCESS, prepare as prepare_access, preflight as access_preflight, verify as verify_access
 
 L2 = PREFIX+'-l2'
 EXPLORERS = PREFIX+'-explorers'
@@ -27,11 +28,44 @@ class RollupLifecycle(PbsLifecycle):
         return self.data['rollup']
 
     def runtime_roles(self):
-        return ROLLUP_ROLES if self.data.get('rollup') else super().runtime_roles()
+        roles = dict(ROLLUP_ROLES) if self.data.get('rollup') else super().runtime_roles()
+        if self.data.get('access'):roles = {**roles,'access':(ACCESS,'gateway')}
+        return roles
 
     def runtime_preflight(self):
         super().runtime_preflight()
         self.collision_check()
+        if self.data.get('access'):
+            require(access_preflight(self.api,self.data['access']) == self.data['access']['network_id'],
+                    'Lark gateway network identity changed')
+
+    def expose(self):
+        require(self.data.get('rollup',{}).get('phase') in ('ready','started'), 'start and qualify the rollup before publishing access')
+        self.guard_runtime()
+        bundle=prepare_access(self.data['node_id'])
+        network=access_preflight(self.api,bundle)
+        if self.data.get('access'):
+            require(self.data['access']['input_sha256']==digest(bundle), 'access configuration changed; reconcile before redeployment')
+            if self.data['access']['phase']=='ready' and self.data['access'].get('qualification'):return self.status()
+        else:
+            backup=self.state.directory/'state-before-access.json'
+            if backup.exists():
+                require(digest(json.loads(self.private_file('state-before-access.json')))==digest(self.data),
+                        'pre-access backup differs; inspect before recovery')
+            else:private_write(backup,json.dumps(self.data,indent=2)+'\n')
+            self.data['schema']=4
+            self.data['access']={'phase':'installing','hosts':bundle['hosts'],'network_id':network,'input_sha256':digest(bundle)}
+            self.state.save()
+        self.resource('configs',bundle['config_name'],{'configName':bundle['config_name'],'data':bundle['data']})
+        if ACCESS not in self.data['stacks']:
+            spec=deepcopy(bundle['stack']);spec['services']['gateway']['deploy']['replicas']=0
+            self.initial_stack(ACCESS,spec)
+        else:self.verify_stack(ACCESS)
+        self.scale_role(ACCESS,'gateway',1)
+        print('Waiting for public EEZ HTTPS/RPC/explorer readiness.',flush=True)
+        self.data['access']['qualification']=verify_access(bundle['hosts'])
+        self.data['access']['phase']='ready';self.state.save()
+        return self.status()
 
     def guard_runtime(self):
         self.runtime_preflight()
@@ -258,14 +292,20 @@ class RollupLifecycle(PbsLifecycle):
         self.rollup['check_count']=counter;self.state.save()
         self.job_rollup('l2-check-'+str(counter),'../common/checks/l2.sh',deployment=True)
         self.job_rollup('explorers-check-'+str(counter),'../common/checks/explorers.sh',explorers=True)
+        if self.data.get('access'):
+            self.data['access']['qualification']=verify_access(self.data['access']['hosts']);self.state.save()
         return {'phase':'ready','l1_chain_id':686868,'l2_chain_id':696969}
 
     def all_scale(self, replicas):
+        if self.data.get('access'):
+            require(self.data['access'].get('phase') in ('ready','started','stopped'), 'resume expose before lifecycle changes')
         if self.data.get('rollup'):
             require(self.rollup.get('phase') in ('ready','started','stopped'), 'resume rollup bootstrap before lifecycle changes')
         result=super().all_scale(replicas)
         if self.data.get('rollup'):
             self.rollup['phase']='started' if replicas else 'stopped';self.state.save()
+        if self.data.get('access'):
+            self.data['access']['phase']='started' if replicas else 'stopped';self.state.save()
         return self.status() if self.data.get('rollup') else result
 
     def status(self):
@@ -277,4 +317,9 @@ class RollupLifecycle(PbsLifecycle):
                     result['services'] += [{'name':s['serviceName'],'state':s.get('state'),
                                            'replicas':s.get('replicas'),'status':s.get('status',{}).get('tasks')}
                                           for s in self.api.get('stacks/'+stack+'/services')]
+        if self.data.get('access'):
+            result['access']={key:self.data['access'][key] for key in ('phase','hosts')}
+            if ACCESS in self.data['stacks']:
+                result['services'] += [{'name':s['serviceName'],'state':s.get('state'),'replicas':s.get('replicas'),
+                                       'status':s.get('status',{}).get('tasks')} for s in self.api.get('stacks/'+ACCESS+'/services')]
         return result

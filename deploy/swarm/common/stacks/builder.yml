@@ -1,0 +1,166 @@
+template:
+  version: '3.8'
+  services:
+    builder:
+      environment:
+        CL_ENDPOINT: http://builder-beacon:5052
+      logging:
+        options:
+          max-size: 20m
+          max-file: '3'
+        driver: json-file
+      networks:
+      - l1
+      deploy:
+        rollback_config:
+          order: stop-first
+        update_config:
+          order: stop-first
+        resources:
+          limits:
+            cpus: '8.0'
+            memory: 6G
+          reservations:
+            cpus: '0.25'
+            memory: 1G
+        placement:
+          constraints: __PLACEMENT__
+        restart_policy: __RESTART_POLICY__
+        replicas: __PBS_REPLICAS__
+      stop_grace_period: 2m
+      image: ethpandaops/reth-rbuilder@sha256:916ba84da2690e3e368f57da5b0c73bfd919b452de8b95f64895846e0f3a8308
+      entrypoint:
+      - /app/rbuilder
+      command:
+      - node
+      - --chain=/genesis/metadata/genesis.json
+      - --datadir=/builder
+      - --http
+      - --http.addr=0.0.0.0
+      - --http.api=eth,net,web3,flashbots,admin
+      - --authrpc.addr=0.0.0.0
+      - --authrpc.jwtsecret=/run/secrets/engine-jwt
+      - --trusted-peers=${EEZ_BUILDER_EXECUTION_PEER:?Supply execution peer}
+      - --disable-discovery
+      - --rbuilder.config=${EEZ_BUILDER_CONFIG_PATH:?Supply builder config path}
+      - --engine.persistence-threshold=0
+      - --engine.memory-block-buffer-target=0
+      - --txpool.no-local-transactions-propagation
+      - --rpc.eth-proof-window=3
+      - --builder.gaslimit=60000000
+      volumes:
+      - genesis:/genesis:ro
+      - __BUILDER_PUBLIC_MOUNTS__
+      - builder:/builder
+      secrets:
+      - source: engine_jwt
+        target: engine-jwt
+      - __BUILDER_SIGNING_MOUNTS__
+    builder-beacon:
+      secrets:
+      - source: engine_jwt
+        target: engine-jwt
+      logging:
+        options:
+          max-size: 20m
+          max-file: '3'
+        driver: json-file
+      image: sigp/lighthouse@sha256:9e71f6db59d358acb43719fcc5240952811821cc2fc4c3cfa90e57f2e4b38288
+      networks:
+      - l1
+      deploy:
+        rollback_config:
+          order: stop-first
+        update_config:
+          order: stop-first
+        resources:
+          limits:
+            cpus: '2.0'
+            memory: 2G
+          reservations:
+            cpus: '0.10'
+            memory: 256M
+        placement:
+          constraints: __PLACEMENT__
+        restart_policy: __RESTART_POLICY__
+        replicas: __PBS_REPLICAS__
+      stop_grace_period: 2m
+      entrypoint:
+      - lighthouse
+      command:
+      - bn
+      - --testnet-dir=/genesis/metadata
+      - --datadir=/beacon
+      - --execution-endpoint=http://builder:8551
+      - --execution-jwt=/run/secrets/engine-jwt
+      - --http
+      - --http-address=0.0.0.0
+      - --enable-private-discovery
+      - --boot-nodes=${EEZ_BUILDER_BEACON_BOOTSTRAP:?Supply beacon bootstrap}
+      - --libp2p-addresses=${EEZ_BUILDER_BEACON_PEER:?Supply beacon peer}
+      - --checkpoint-sync-url=http://beacon:5052
+      - --supernode
+      - --always-prepare-payload
+      - --suggested-fee-recipient=${EEZ_BUILDER_FEE_RECIPIENT:?Supply fee recipient}
+      volumes:
+      - genesis:/genesis:ro
+      - builder_beacon:/beacon
+    mev-boost:
+      logging:
+        options:
+          max-size: 20m
+          max-file: '3'
+        driver: json-file
+      image: ethpandaops/mev-boost@sha256:47ef3f0c7166cbfc5e925921b6448be7e67b6d47615e9f1f36b098b3905fb223
+      volumes:
+      - genesis:/genesis:ro
+      - pbs:/pbs:ro
+      networks:
+      - l1
+      deploy:
+        rollback_config:
+          order: stop-first
+        resources:
+          limits:
+            cpus: '0.50'
+            memory: 128M
+          reservations:
+            cpus: '0.02'
+            memory: 16M
+        update_config:
+          order: stop-first
+        placement:
+          constraints: __PLACEMENT__
+        replicas: __PBS_REPLICAS__
+        restart_policy: __RESTART_POLICY__
+      entrypoint:
+      - sh
+      - /boost-start.sh
+      configs:
+      - source: __BOOST_START_CONFIG__
+        target: /boost-start.sh
+  volumes:
+    genesis:
+      external: true
+      name: __NAMESPACE__-__L1_CHAIN_ID__-genesis
+    pbs:
+      external: true
+      name: __NAMESPACE__-__L1_CHAIN_ID__-pbs
+    builder:
+      external: true
+      name: __NAMESPACE__-__L1_CHAIN_ID__-builder
+    builder_beacon:
+      external: true
+      name: __NAMESPACE__-__L1_CHAIN_ID__-builder-beacon
+  networks:
+    l1:
+      external: true
+      name: __NAMESPACE___l1
+  secrets:
+    engine_jwt:
+      external: true
+      name: __BUILDER_ENGINE_JWT__
+    builder_config:
+      external: true
+      name: __NAMESPACE__-builder-config
+  configs: __STACK_CONFIGS__

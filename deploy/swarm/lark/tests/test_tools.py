@@ -12,7 +12,7 @@ class ToolsTest(unittest.TestCase):
             path.chmod(0o700)
             tool = path/'eth2-val-tools'
             tool.write_text('operator-owned file')
-            script = Path(__file__).resolve().parents[1]/'tools.sh'
+            script = Path(__file__).resolve().parents[1]/'scripts/tools.sh'
             result = subprocess.run(['bash', str(script), directory], capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(path.stat().st_mode & 0o777, 0o700)

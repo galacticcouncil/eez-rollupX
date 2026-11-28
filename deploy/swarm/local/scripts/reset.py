@@ -2,14 +2,12 @@
 """Replace the single-node fixture devnet, retaining images and diagnostic volumes."""
 import argparse
 import base64
-import fcntl
 import json
 import os
 from pathlib import Path
 import re
 import secrets
 import shlex
-import stat
 import subprocess
 import sys
 import time
@@ -19,6 +17,12 @@ import yaml
 
 LOCAL = Path(__file__).resolve().parents[1]
 REPO = LOCAL.parents[2]
+sys.path.insert(0,str(LOCAL.parent/"common"))
+from stack_config import render as render_compose,merge
+from runtime_lifecycle import job_complete
+sys.path.insert(0,str(LOCAL))
+from runtime import operation_lock
+from builder import start as start_builder
 STACKS = (
     "eez-devnet", "eez-devnet-414141-prep", "eez-devnet-pbs",
     "eez-devnet-pbs-bootstrap", "eez-devnet-builder", "eez-devnet-boost",
@@ -121,8 +125,19 @@ def preflight():
         files[-1] = ("explorers.yml", "explorers-access.yml")
     images = set()
     for group in files:
-        args = [arg for name in group for arg in ("-c", str(LOCAL / "stacks" / name))]
-        rendered = yaml.safe_load(docker("stack", "config", *args, env=env))
+        args = ["-c","-"]
+        composed={}
+        for name in group:composed=merge(composed,render_compose(LOCAL/'network.yml',Path(name).stem))
+        document=json.dumps(composed)
+        # These public inputs are for image/config preflight only. A fresh chain
+        # has no peers yet; never return preview values as deployment inputs.
+        preview = {**env,
+            'EEZ_BUILDER_EXECUTION_PEER':'enode://'+'0'*128+'@127.0.0.1:30303',
+            'EEZ_BUILDER_BEACON_PEER':'/dns4/beacon/tcp/9000/p2p/16Uiu2fixture',
+            'EEZ_BUILDER_BEACON_BOOTSTRAP':'/dns4/beacon/tcp/9000/p2p/16Uiu2fixture',
+            'EEZ_BUILDER_FEE_RECIPIENT':'0x'+'1'*40,
+            'EEZ_BUILDER_CONFIG_PATH':'/pbs/builder.toml'}
+        rendered = yaml.safe_load(docker("stack", "config", *args, env=preview,input=document))
         images.update(s["image"] for s in rendered["services"].values())
     for image in sorted(images):
         docker("image", "inspect", image)  # Fail before deletion; never build/pull during reset.
@@ -168,18 +183,18 @@ def wait_job(name, seconds):
         if not ids:
             return False
         tasks = json.loads(docker("inspect", *ids))
-        for task in tasks:
-            status = task["Status"]
-            if status["State"] in ("failed", "rejected", "orphaned"):
-                raise RuntimeError(f"Job {name} failed; inspect its tasks/logs before recovery.")
-        return any(t["Status"]["State"] == "complete"
-                   and t["Status"].get("ContainerStatus", {}).get("ExitCode") == 0 for t in tasks)
+        if job_complete([{'state':t['Status']['State']} for t in tasks]):
+            if tasks[0]['Status'].get('ContainerStatus',{}).get('ExitCode') != 0:
+                raise RuntimeError('one-shot job has no successful exit proof')
+            return True
+        return False
     wait_for(f"Waiting for job {name}", complete, seconds)
 
 
 def deploy(stack, *files, env):
-    args = [arg for name in files for arg in ("-c", str(LOCAL / "stacks" / name))]
-    docker("stack", "deploy", "--detach=true", "--resolve-image", "never", *args, stack, env=env)
+    composed={}
+    for name in files:composed=merge(composed,render_compose(LOCAL/'network.yml',Path(name).stem))
+    docker("stack", "deploy", "--detach=true", "--resolve-image", "never", "-c","-",stack,env=env,input=json.dumps(composed))
 
 
 def helper(action, env):
@@ -254,7 +269,7 @@ def reset(env, owned, networks, configs, containers, seconds):
     wait_job("eez-devnet-pbs-bootstrap_bootstrap", seconds)
     deploy("eez-devnet-builder-fund", "builder-fund.yml", env=env)
     wait_job("eez-devnet-builder-fund_fund", seconds)
-    deploy("eez-devnet-builder", "builder.yml", env=env)
+    start_builder(env=env,timeout=seconds)
     deploy("eez-devnet-boost", "boost.yml", env=env)
     # A quiet fresh chain may produce no bids until the builder receives work.
     deploy("eez-devnet-pbs-canary", "pbs-canary.yml", env=env)
@@ -288,18 +303,8 @@ def main():
     seconds = os.environ.get("EEZ_DEVNET_SETUP_WAIT_SECONDS", "3600")
     if not re.fullmatch(r"[1-9][0-9]{0,3}", seconds):
         parser.error("EEZ_DEVNET_SETUP_WAIT_SECONDS must be 1..9999.")
-    # Shared by reset invocations across checkouts; never lock the inode being deleted.
-    lock_dir = Path("/tmp/eez-devnet-reset")
-    lock_dir.mkdir(mode=0o700, exist_ok=True)
-    info = lock_dir.lstat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
-        raise RuntimeError("Reset lock directory must be private and owned by the current user.")
-    descriptor = os.open(lock_dir / "lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(descriptor, "r+") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as error:
-            raise RuntimeError("Another devnet reset is already running.") from error
+    # Builder startup is called in-process while this same lock is held.
+    with operation_lock():
         plan = preflight()
         env, owned, _, _, _ = plan
         print("Reset deletes current L1/L2 chains, validators, relay databases, explorer indexes and devnet secrets.")

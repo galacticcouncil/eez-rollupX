@@ -7,6 +7,9 @@ import tempfile
 import unittest
 
 import yaml
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"common"))
+from stack_config import load as load_compose
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class L2Test(unittest.TestCase):
     def test_runtime_storage_is_separate_and_public_inputs_are_read_only(self):
-        stack = yaml.safe_load((ROOT / "stacks/l2.yml").read_text())
+        stack = load_compose(ROOT/'network.yml','l2')
         for name, service in stack["services"].items():
             self.assertNotIn("ports", service)
             self.assertEqual(service["deploy"]["replicas"], 1)

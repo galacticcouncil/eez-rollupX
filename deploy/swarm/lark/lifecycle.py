@@ -15,6 +15,11 @@ import tempfile
 import time
 
 import yaml
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent.parent/"common"))
+from runtime_lifecycle import settled, job_complete, JobFailure
+from stack_config import load as load_compose
+from check_jobs import LIBRARIES,environment
 
 
 ROOT = Path(__file__).resolve().parent
@@ -97,7 +102,7 @@ class State(AbstractContextManager):
 
 
 def job_spec(node, config, prepare):
-    source = (ROOT / 'job.yml').read_text().replace(
+    source = json.dumps(load_compose(ROOT/'network.yml','job')).replace(
         '${EEZ_LARK_DATA_NODE:?Select the persistent Lark data node}', node)
     spec = yaml.safe_load(source)
     job = spec['services']['job']
@@ -194,9 +199,23 @@ class Lifecycle:
 
     def config(self, filename):
         content = (ROOT / filename).read_bytes()
-        name = PREFIX + '-' + Path(filename).stem + '-' + hashlib.sha256(content).hexdigest()[:12]
+        leaf=Path(filename).name
+        aliases={'l1.sh':'check-l1','runtime.sh':'rpc'}
+        stem=aliases.get(leaf,Path(filename).stem)
+        if leaf=='pbs.sh':stem='health' if '/lib/' in filename else 'check'
+        name=PREFIX+'-'+stem+'-'+hashlib.sha256(content).hexdigest()[:12]
         self.resource('configs', name, {'configName': name, 'data': base64.b64encode(content).decode()})
         return name
+
+    def runtime_job(self, config):
+        spec=job_spec(self.data['node_id'],config,False)
+        job=spec['services']['job']
+        job['environment']=environment(ROOT/'network.yml')
+        for label,(path,target) in LIBRARIES.items():
+            name=self.config(str(path.relative_to(ROOT.parent)).replace('common/','../common/',1))
+            job['configs'].append({'source':label,'target':target})
+            spec['configs'][label]={'external':True,'name':name}
+        return spec
 
     def submit(self, name, spec):
         require(name == PREFIX or name.startswith(PREFIX + '-'), "unowned stack name")
@@ -230,31 +249,27 @@ class Lifecycle:
             services = self.services(stack)
             if len(services) == 1:
                 tasks = self.api.get('services/' + services[0]['id'] + '/tasks')
-                require(len(tasks) <= 1, "one-shot EEZ job has multiple attempts; inspect retained evidence")
-                if tasks:
-                    status = tasks[0].get('state')
-                    require(status not in ('failed', 'rejected', 'shutdown', 'orphaned'),
-                            "EEZ one-shot job failed; inspect Swarmpit and private preparation logs")
-                    if status == 'complete':
+                try:
+                    if job_complete(tasks):
                         return services[0]['id']
+                except JobFailure as error:
+                    raise DeploymentError(str(error)) from None
             time.sleep(5)
         raise DeploymentError("EEZ job is not complete; it remains retained and will not be resubmitted")
 
     def wait_stack(self, stack, expected):
+        declared = set(self.data['stacks'][stack]['compose']['services'])
+        require(bool(expected) and set(expected) <= declared, 'unknown runtime wait target')
         deadline = time.monotonic() + self.timeout
         while time.monotonic() < deadline:
-            services = self.services(stack)
+            services = [item for item in self.services(stack)
+                        if item['serviceName'].split('_',1)[1] in expected]
             if len(services) == len(expected) and all(
                     item.get('replicas') == expected[item['serviceName'].split('_', 1)[1]]
                     and item.get('status', {}).get('tasks', {}).get('running') ==
                     expected[item['serviceName'].split('_', 1)[1]] for item in services):
-                # Counts exclude desired-shutdown tasks before the process exits.
-                # Wait for data writers to actually stop before allowing restart.
-                stopped = [item for item in services
-                           if expected[item['serviceName'].split('_', 1)[1]] == 0]
-                terminal = ('shutdown', 'complete', 'failed', 'rejected', 'remove')
-                if all(all(task.get('state') in terminal for task in
-                           self.api.get('services/'+item['id']+'/tasks')) for item in stopped):
+                if all(settled(self.api.get('services/'+item['id']+'/tasks'),
+                               expected[item['serviceName'].split('_',1)[1]]) for item in services):
                     return
             time.sleep(5)
         raise DeploymentError("EEZ runtime did not converge; inspect retained tasks without resetting state")
@@ -290,11 +305,13 @@ class Lifecycle:
     def scale_role(self, stack, role, replicas):
         entry = self.verify_stack(stack)
         if entry['compose']['services'][role]['deploy']['replicas'] != replicas:
+            if replicas == 1:
+                self.wait_stack(stack,{role:0})
+                entry = self.verify_stack(stack)
             entry['compose']['services'][role]['deploy']['replicas'] = replicas
             self.state.save()
             self.api.post('stacks/' + stack, {'name': stack, 'spec': {'compose': json.dumps(entry['compose'])}})
-        self.wait_stack(stack, {name: service['deploy']['replicas']
-                               for name, service in entry['compose']['services'].items()})
+        self.wait_stack(stack, {role:replicas})
 
     def bootstrap(self, node, tool):
         if 'node_id' not in self.data:
@@ -313,7 +330,7 @@ class Lifecycle:
             self.resource('volumes', volume, {'volumeName': volume, 'driver': 'local', 'options': []})
         preparation = PREFIX + '-prepare'
         if preparation not in self.data['stacks']:
-            config = self.config('prepare.sh')
+            config = self.config('scripts/prepare.sh')
             self.submit(preparation, job_spec(node, config, True))
         else:
             self.submit(preparation, self.data['stacks'][preparation]['compose'])
@@ -345,8 +362,8 @@ class Lifecycle:
         self.state.save()
         stamp = datetime.now(timezone.utc).strftime('%y%m%d%H%M')
         name = f'{PREFIX}-check-{stamp}-{counter}'
-        config = self.config('check-l1.sh')
-        self.submit(name, job_spec(self.data['node_id'], config, False))
+        config = self.config('../common/checks/l1.sh')
+        self.submit(name, self.runtime_job(config))
         return name
 
     def finish_check(self, name):

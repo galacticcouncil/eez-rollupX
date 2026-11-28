@@ -1,0 +1,63 @@
+template:
+  version: '3.8'
+  services:
+    canary:
+      image: ${EEZ_DEVNET_DEPLOY_IMAGE:?Select the matching deployment image}
+      entrypoint:
+      - bash
+      - /sign-fixture.sh
+      configs:
+      - source: canary_v2
+        target: /canary.sh
+      - source: fixture_signer_v1
+        target: /sign-fixture.sh
+      - source: fixtures_v1
+        target: /l2-fixtures.env
+      - source: health_v1
+        target: /pbs-health.sh
+      - source: rpc_v1
+        target: /rpc.sh
+      - source: genesis_v1
+        target: /genesis.sh
+      networks:
+      - l1
+      logging:
+        driver: json-file
+        options:
+          max-size: 20m
+          max-file: '3'
+      deploy:
+        replicas: 1
+        placement:
+          constraints:
+          - node.labels.platform.data == true
+        restart_policy:
+          condition: none
+      environment: __CHECK_ENV__
+      volumes:
+      - genesis:/public:ro
+      - pbs:/pbs
+  configs:
+    canary_v2:
+      file: ../checks/canary.sh
+    fixture_signer_v1:
+      file: ../../local/sign-fixture.sh
+    fixtures_v1:
+      file: ../../local/fixtures/l2-fixtures.env
+    health_v1:
+      file: ../checks/lib/pbs.sh
+    rpc_v1:
+      file: ../checks/lib/runtime.sh
+    genesis_v1:
+      file: ../checks/lib/genesis.sh
+  networks:
+    l1:
+      external: true
+      name: __NAMESPACE___l1
+  volumes:
+    genesis:
+      external: true
+      name: __NAMESPACE__-__L1_CHAIN_ID__-genesis
+    pbs:
+      external: true
+      name: __NAMESPACE__-__L1_CHAIN_ID__-pbs

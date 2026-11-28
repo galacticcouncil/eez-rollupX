@@ -1,5 +1,6 @@
 """Exercise lifecycle admission without a Docker daemon or live state."""
 import os
+import sys
 from pathlib import Path
 import subprocess
 import tempfile
@@ -43,13 +44,16 @@ if [[ "$1 $2" == 'service ps' ]]; then printf '%s\\n' "$PREP_STATE"; exit 0; fi
     def test_completed_preparation_selects_intended_stack(self):
         result, commands = self.run_command("start", "Complete 2 minutes ago")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("stack deploy --detach=true -c stacks/l1.yml eez-devnet", commands)
+        self.assertIn("stack deploy --detach=true -c - eez-devnet", commands)
 
     def test_stop_targets_only_devnet_writers_and_keeps_storage(self):
-        result, commands = self.run_command("stop")
+        result, commands = WholeNetworkTest().run_action("stop")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(commands.strip(), "service scale --detach=true eez-devnet_validator=0 "
-                         "eez-devnet_beacon=0 eez-devnet_execution=0")
+        scales=[line for line in commands.splitlines() if line.startswith('service scale')]
+        self.assertEqual(len(scales),3)
+        self.assertIn('eez-devnet_validator=0',scales[0])
+        self.assertIn('eez-devnet_beacon=0',scales[1])
+        self.assertIn('eez-devnet_execution=0',scales[2])
 
     def test_existing_l2_deployment_cannot_be_submitted_again(self):
         result, commands = self.run_command("l2-deploy", EEZ_DEVNET_DEPLOY_IMAGE="fixture:deploy")
@@ -64,16 +68,19 @@ if [[ "$1 $2" == 'service ps' ]]; then printf '%s\\n' "$PREP_STATE"; exit 0; fi
                 EEZ_DEVNET_NODE_IMAGE="fixture:node", EEZ_DEVNET_SIGNER_IMAGE="fixture:signer")
             if state.startswith("Complete"):
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("stack deploy --detach=true --resolve-image never -c stacks/l2.yml eez-devnet-l2", commands)
+                self.assertIn("stack deploy --detach=true --resolve-image never -c - eez-devnet-l2", commands)
             else:
                 self.assertNotEqual(result.returncode, 0)
                 self.assertNotIn("stack deploy", commands)
 
     def test_l2_stop_keeps_l1_pbs_and_all_volumes(self):
-        result, commands = self.run_command("l2-stop")
+        result, commands = WholeNetworkTest().run_action("l2-stop")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(commands.strip(), "service scale --detach=true eez-devnet-l2_eez-node=0 "
-                         "eez-devnet-l2_eez-beacon=0 eez-devnet-l2_eez-proof-signer=0")
+        scales=[line for line in commands.splitlines() if line.startswith('service scale')]
+        self.assertEqual(len(scales),3)
+        self.assertIn('eez-devnet-l2_eez-node=0',scales[0])
+        self.assertIn('eez-devnet-l2_eez-beacon=0',scales[1])
+        self.assertIn('eez-devnet-l2_eez-proof-signer=0',scales[2])
 
 
 class WholeNetworkTest(unittest.TestCase):
@@ -81,39 +88,48 @@ class WholeNetworkTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="eez-network-lifecycle-") as directory:
             root = Path(directory)
             docker = root / "docker"
-            docker.write_text('''#!/usr/bin/env bash
-set -eu
-printf '%s\\n' "$*" >> "$COMMAND_LOG"
-case "$1 $2" in
-    'service inspect')
-        if [[ "${@: -1}" == eez-devnet-explorers_postgres ]]; then
-            test "${EXPLORERS_INSTALLED:-0}" = 1
-        else
-            test "${MISSING_SERVICE:-0}" = 0
-        fi ;;
-    'service scale')
-        shift 3
-        for assignment in "$@"; do
-            printf '%s' "${assignment##*=}" > "$STATE_DIR/${assignment%=*}"
-        done ;;
-    'service ps')
-        name="${@: -1}"
-        if [[ "$name" == "${FAULT_SERVICE:-}" ]]; then
-            echo 'Running 2 minutes ago'
-        elif [[ "$(cat "$STATE_DIR/$name")" == 1 ]]; then
-            echo 'Running 1 second ago'
-        else
-            echo 'Shutdown 1 second ago'
-        fi ;;
-    *) exit 91 ;;
-esac
+            docker.write_text('''#!/usr/bin/env python3
+import json,os,sys
+from pathlib import Path
+args=sys.argv[1:]; root=Path(os.environ['STATE_DIR'])
+with Path(os.environ['COMMAND_LOG']).open('a') as stream:stream.write(' '.join(args)+'\\n')
+def wanted(name):
+ p=root/name
+ return int(p.read_text()) if p.exists() else int(os.environ['INITIAL_REPLICAS'])
+if args[:2]==['service','inspect']:
+ if os.environ.get('MISSING_SERVICE')=='1':sys.exit(1)
+ print(json.dumps([{'ID':'id-'+name,'Spec':{'Name':name,'Labels':{
+  'com.docker.stack.namespace':name.split('_',1)[0]},'Mode':{'Replicated':{'Replicas':wanted(name)}}}} for name in args[2:]]))
+elif args[:2]==['service','ls']:
+ if os.environ.get('EXPLORERS_INSTALLED')=='1':
+  print('\\n'.join('eez-devnet-explorers_'+r for r in ('postgres','l1-blockscout','l2-blockscout','l1-web','l2-web','l1-gateway','l2-gateway','verifier')))
+elif args[:2]==['service','scale']:
+ for value in args[3:]:
+  name,count=value.rsplit('=',1);(root/name).write_text(count)
+elif args[:2]==['service','ps']:
+ print('task-'+args[-1])
+elif args[:3]==['inspect','--type','task']:
+ tasks=[]
+ for identity in args[3:]:
+  name=identity.removeprefix('task-'); active=wanted(name)==1 or name==os.environ.get('FAULT_SERVICE')
+  tasks.append({'Status':{'State':'running' if active else 'shutdown'},'DesiredState':'running' if wanted(name) else 'shutdown'})
+ print(json.dumps(tasks))
+else:sys.exit(91)
 ''')
+            launcher = root/'python3'
+            launcher.write_text('''#!/bin/sh
+if [ "$1" = "$RUNTIME_SCRIPT" ]; then
+    exec "$REAL_PYTHON" -c 'import sys,os;from pathlib import Path;sys.path.insert(0,str(Path(sys.argv[1]).parent));import runtime;runtime.LOCK_DIR=Path(os.environ["STATE_DIR"])/"guard";sys.argv=sys.argv[1:];runtime.main()' "$@"
+fi
+exec "$REAL_PYTHON" "$@"
+''')
+            launcher.chmod(0o755)
             docker.chmod(0o755)
             log = root / "commands"
             result = subprocess.run(["bash", str(SCRIPT), action], text=True,
                 capture_output=True, timeout=15, env={**os.environ,
                 "PATH": f"{root}:{os.environ['PATH']}", "COMMAND_LOG": str(log),
-                "STATE_DIR": str(root), **extra})
+                "STATE_DIR": str(root), "REAL_PYTHON":sys.executable,"RUNTIME_SCRIPT":str(SCRIPT.parents[1]/"deploy/swarm/local/runtime.py"), "INITIAL_REPLICAS":"0" if action=="up" else "1", **extra})
             return result, log.read_text() if log.exists() else ""
 
     def test_down_waits_for_writers_then_stops_only_thirteen_owned_services(self):
@@ -121,7 +137,7 @@ esac
         self.assertEqual(result.returncode, 0, result.stderr)
         scales = [line for line in log.splitlines() if line.startswith('service scale')]
         self.assertIn('eez-devnet-l2_eez-node=0', scales[0])
-        self.assertIn('eez-devnet_validator=0', scales[1])
+        self.assertLess(next(i for i,s in enumerate(scales) if 'eez-devnet_validator=0' in s),next(i for i,s in enumerate(scales) if 'eez-devnet_beacon=0' in s))
         self.assertIn('eez-devnet_execution=0', scales[-1])
         assignments = [word for line in scales for word in line.split() if word.endswith('=0')]
         self.assertEqual(len(set(assignments)), 13)
@@ -134,7 +150,7 @@ esac
         self.assertEqual(result.returncode, 0, result.stderr)
         scales = [line for line in log.splitlines() if line.startswith('service scale')]
         self.assertIn('eez-devnet-pbs_postgres=1', scales[0])
-        self.assertIn('eez-devnet-l2_eez-proof-signer=1', scales[1])
+        self.assertLess(next(i for i,s in enumerate(scales) if 'eez-devnet-l2_eez-proof-signer=1' in s),next(i for i,s in enumerate(scales) if 'eez-devnet-l2_eez-node=1' in s))
         self.assertIn('eez-devnet-l2_eez-node=1', scales[-1])
         assignments = [word for line in scales for word in line.split() if word.endswith('=1')]
         self.assertEqual(len(set(assignments)), 13)
@@ -168,3 +184,16 @@ esac
             result, log = self.run_action("down", EEZ_DEVNET_WAIT_SECONDS=value)
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(log, "")
+
+
+class OperationLockTest(unittest.TestCase):
+    def test_local_operations_reuse_the_reset_lock_without_reentrancy(self):
+        import tempfile
+        from unittest.mock import patch
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+        import runtime
+        with tempfile.TemporaryDirectory() as directory, patch.object(runtime,'LOCK_DIR',Path(directory)/'lock-dir'):
+            with runtime.operation_lock():
+                with self.assertRaisesRegex(RuntimeError,'operation is running'):
+                    with runtime.operation_lock():pass
+            with runtime.operation_lock():pass

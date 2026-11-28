@@ -40,7 +40,9 @@ class FakeApi:
             service = next(s for s in self.items['services'] if s['id'] == path.split('/')[1])
             assert service['stack'].startswith(life.PREFIX)
             if path.endswith('/tasks'):
-                return [{'state': 'failed' if self.failed_job else 'complete'}]
+                if service['serviceName'].endswith('_job'):
+                    return [{'state': 'failed' if self.failed_job else 'complete'}]
+                return [{'state':'running','desiredState':'running'}] if service['replicas'] else []
             if '-prepare' in service['stack']:
                 return [{'line': 'LARK_PREPARED ' + json.dumps(RECEIPT)}]
             return [{'line': 'LARK_L1_READY chain=686868 head=0x10 finalized=0x8'}]

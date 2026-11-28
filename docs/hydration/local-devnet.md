@@ -21,15 +21,15 @@ through the ordinary L2 mempool; cross-chain fronts reject protocol transactions
 intended for the Live-block prefix. Roles identify authorities; oracle/PEPL
 applications still need deployment.
 
-Use the [Swarm lifecycle](../../deploy/swarm/local/README.md) and
-[L2 runbook](../../deploy/swarm/local/docs/L2.md) for commands; the
+Use the [Swarm lifecycle](../../deploy/swarm/README.md#run-check-and-stop) and
+[L2 runbook](../../deploy/swarm/README.md#services-and-interfaces) for commands; the
 [block lifecycle](block-production-lifecycle.md) explains execution and settlement.
 
 ## Local validation
 
-Use the [counter canary](../../deploy/swarm/local/docs/L2.md#counter-canary) for
+Use the [counter canary](../../deploy/swarm/README.md#fees-and-counter-canary) for
 counter execution and settlement, and the
-[cross-chain checks](../../deploy/swarm/local/docs/VALIDATION.md) for bidirectional
+[cross-chain checks](../../deploy/swarm/README.md#cross-chain-validation) for bidirectional
 and nested calls. These do not establish complete Hydration ordering coverage,
 independent follower replay, crash/queue durability, restore or Chiado deployment.
 

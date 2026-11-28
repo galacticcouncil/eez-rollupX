@@ -4,6 +4,9 @@ from pathlib import Path
 import unittest
 
 import yaml
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"common"))
+from stack_config import load as load_compose
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,7 +16,7 @@ class DevnetStackTest(unittest.TestCase):
     def test_all_runtime_roles_have_valid_limits_and_reservations(self):
         count = 0
         for name in ('l1', 'l2', 'relay', 'builder', 'boost', 'explorers'):
-            stack = yaml.safe_load((ROOT / 'stacks' / f'{name}.yml').read_text())
+            stack = load_compose(ROOT/'network.yml',name)
             for role, service in stack['services'].items():
                 resource = service['deploy']['resources']
                 limits, reserved = resource['limits'], resource['reservations']
@@ -28,8 +31,8 @@ class DevnetStackTest(unittest.TestCase):
         self.assertEqual(count, 21)
 
     def setUp(self):
-        self.stack = yaml.safe_load((ROOT / "stacks/l1.yml").read_text())
-        self.prepare = yaml.safe_load((ROOT / "stacks/prepare.yml").read_text())
+        self.stack = load_compose(ROOT/'network.yml','l1')
+        self.prepare = load_compose(ROOT/'network.yml','prepare')
 
     def test_images_are_immutable_and_ports_private(self):
         for service in self.stack["services"].values():
@@ -66,13 +69,13 @@ class DevnetStackTest(unittest.TestCase):
         self.assertEqual(manifest["l1_chain_id"], 414141)
         self.assertEqual(manifest["l2_chain_id"], 424242)
         self.assertIn(f'export CHAIN_ID={manifest["l1_chain_id"]} ', (ROOT / "scripts/prepare.sh").read_text())
-        self.assertIn(hex(manifest["l1_chain_id"]), (ROOT / "checks/check.sh").read_text())
+        self.assertEqual(int(yaml.safe_load((ROOT/"network.yml").read_text())["checks"]["EEZ_L1_CHAIN_ID"]),manifest["l1_chain_id"])
 
     def test_every_runtime_and_setup_task_has_bounded_logs(self):
         for filename in ("stacks/l1.yml", "stacks/relay.yml", "stacks/builder.yml", "stacks/boost.yml", "stacks/l2.yml",
                          "stacks/prepare.yml", "stacks/pbs-bootstrap.yml", "stacks/builder-fund.yml",
                          "stacks/pbs-canary.yml", "stacks/l2-deploy.yml", "stacks/l2-canary.yml"):
-            stack = yaml.safe_load((ROOT / filename).read_text())
+            stack = load_compose(ROOT/'network.yml',Path(filename).stem)
             for name, service in stack["services"].items():
                 self.assertEqual(service["logging"], {
                     "driver": "json-file", "options": {"max-size": "20m", "max-file": "3"}},

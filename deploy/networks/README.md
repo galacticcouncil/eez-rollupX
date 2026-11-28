@@ -1,7 +1,7 @@
 # Network planning
 
-Qualification moves from the [local Swarm devnet](../swarm/local/README.md) to
-[Lark staging](../swarm/lark/README.md), then public Chiado.
+Qualification moves from the [local Swarm devnet](../swarm/README.md#run-check-and-stop) to
+[Lark staging](../swarm/README.md#lark-bootstrap), then public Chiado.
 Lark uses its own private Ethereum PoS L1; the Hydration Lark chain is not the
 settlement chain. Lark deployment will use the Swarmpit API, separately from CI
 image preparation/testing.
@@ -50,5 +50,5 @@ require completed CI qualification and the existing
 [artifact verifier](../../scripts/ci/prepare-runtime-artifacts.sh) before execution.
 Promote the same tested digests between environments, with separate genesis,
 keys and deployment bundles. Plans provide no migration or rollback mechanism.
-Unknown schema versions are rejected. See [Lark inputs](../swarm/lark/README.md)
+Unknown schema versions are rejected. See [Lark inputs](../swarm/README.md#lark-bootstrap)
 for L1 bootstrap and the remaining PBS/L2/explorer assembly work.

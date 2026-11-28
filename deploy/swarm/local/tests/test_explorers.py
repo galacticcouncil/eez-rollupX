@@ -6,6 +6,9 @@ import tempfile
 import unittest
 
 import yaml
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"common"))
+from stack_config import load as load_compose
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ExplorersTest(unittest.TestCase):
     def setUp(self):
-        self.stack = yaml.safe_load((ROOT / "stacks/explorers.yml").read_text())
+        self.stack = load_compose(ROOT/'network.yml','explorers')
 
     def test_services_use_private_networks_and_bounded_logs(self):
         self.assertEqual(set(self.stack["networks"]), {"l1", "explorers"})
@@ -28,7 +31,7 @@ class ExplorersTest(unittest.TestCase):
             secrets = {s["source"] for s in service.get("secrets", [])}
             self.assertEqual("postgres_password" in secrets, name == "postgres")
         self.assertEqual(self.stack["services"]["postgres"]["networks"], ["explorers"])
-        self.assertIn("NOSUPERUSER NOCREATEDB NOCREATEROLE", (ROOT / "../components/explorers/postgres-init.sh").read_text())
+        self.assertIn("NOSUPERUSER NOCREATEDB NOCREATEROLE", (ROOT / "../common/explorers/postgres-init.sh").read_text())
 
     def test_each_chain_has_its_own_runtime_credentials_and_genesis(self):
         for chain, chain_id in (("l1", 414141), ("l2", 424242)):
@@ -63,7 +66,7 @@ echo "$url" >> "$REQUEST_LOG"
 if [[ "$url" == */api/v2/stats ]]; then printf '%s\\n' "$STATS_JSON"; fi
 ''')
             curl.chmod(0o755)
-            result = subprocess.run(["bash", str(ROOT / "checks/check-explorers.sh")],
+            result = subprocess.run(["bash", str(ROOT.parent / "common/checks/explorers.sh")],
                 text=True, capture_output=True, env={**os.environ,
                     "PATH": f"{root}:{os.environ['PATH']}", "STATS_JSON": stats,
                     "FAIL_URL": failure, "REQUEST_LOG": str(root / "requests")})

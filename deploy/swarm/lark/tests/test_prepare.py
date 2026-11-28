@@ -50,7 +50,7 @@ for name in ('genesis.ssz','config.yaml','deposit_contract.txt','deposit_contrac
 print('PRIVATESEED')
 ''')
         generator.chmod(0o755)
-        script = (ROOT / 'prepare.sh').read_text()
+        script = (ROOT / 'scripts/prepare.sh').read_text()
         script = re.sub(r'(?<![a-zA-Z0-9_/])/(public|validators|data)\b',
                         lambda match: str(root / match[1]), script)
         script = script.replace('/run/secrets/validator-mnemonic', str(secret))
@@ -119,12 +119,19 @@ else: print(json.dumps({'data':{'is_optimistic':False}}))
             sleep = root/'bin/sleep'
             sleep.write_text('#!/bin/sh\nexit 0\n')
             sleep.chmod(0o755)
-            script = (ROOT/'check-l1.sh').read_text().replace('/public', str(root/'public'))
-            env = {**os.environ, 'TEST_ROOT':str(root), 'PATH':str(root/'bin')+':'+os.environ['PATH']}
+            script = (ROOT.parent/'common/checks/l1.sh').read_text().replace('/public', str(root/'public'))
+            common=ROOT.parent/'common/checks/lib'
+            for name,filename in (('health','pbs.sh'),('genesis','genesis.sh'),('rpc','runtime.sh')):
+                content=(common/filename).read_text().replace('/pbs-health.sh',str(root/'health.sh')).replace('/genesis.sh',str(root/'genesis.sh'))
+                (root/(name+'.sh')).write_text(content)
+            script=script.replace('/rpc.sh',str(root/'rpc.sh'))
+            env = {**os.environ, 'TEST_ROOT':str(root),'EEZ_L1_CHAIN_ID':'686868',
+                'EEZ_GENESIS_SOURCE':'prepared','EEZ_GENESIS_ROOT':str(root/'public'),'EEZ_CHECK_PREFIX':'LARK',
+                'PATH':str(root/'bin')+':'+os.environ['PATH']}
             good = subprocess.run(['bash','-c',script],capture_output=True,text=True,env=env)
             self.assertEqual(good.returncode, 0, good.stderr)
             self.assertIn('LARK_L1_READY chain=686868', good.stdout)
             bad = subprocess.run(['bash','-c',script],capture_output=True,text=True,
                                  env={**env,'GENESIS_BYTE':'6'})
             self.assertNotEqual(bad.returncode, 0)
-            self.assertIn('Execution genesis does not match', bad.stderr)
+            self.assertIn('L1 identity does not match', bad.stderr)

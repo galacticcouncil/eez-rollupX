@@ -1,31 +1,405 @@
-# Swarm layout
+# Swarm testnets
 
-| Directory | Purpose |
+Run commands from the repository root. Python 3 with PyYAML and Docker Swarm are
+required. Local deployment uses Docker; Lark deployment uses the Swarmpit API.
+Image building/testing is separate from deployment.
+
+| Network | L1 / L2 | Available |
+| --- | --- | --- |
+| Local | 414141 / 424242 | Full devnet, contracts, ECDSA signer, both explorers |
+| Lark | 686868 / 696969 | Private L1 and PBS; L2/contracts/explorers pending |
+
+## Run, check and stop
+
+For an installed local devnet:
+
+```sh
+sudo bash scripts/local-devnet.sh up
+sudo bash scripts/local-devnet.sh status-all
+sudo bash scripts/local-devnet.sh check-all
+sudo bash scripts/local-devnet.sh check-explorers
+sudo bash scripts/local-devnet.sh down
+```
+
+`up` resumes installed images, configuration and fee settings. It does not rebuild,
+regenerate genesis, deploy contracts or fund wallets. `down` preserves all state.
+Both wait for task completion in dependency order. Unsettled request queues are
+in memory; clients may need to resubmit after restart.
+
+Checks print a finite job name. Require `Complete` with exit 0:
+
+```sh
+sudo docker service ps JOB_NAME --no-trunc
+sudo docker service logs --tail 100 JOB_NAME
+```
+
+Checks bind L1 execution/consensus to expected genesis, require advancement/finality,
+validate PBS and inspect L2 deployment checksums, counter and safe head. Explorer
+checks require working APIs and indexed blocks. They do not establish independent
+follower replay, ZisK proving, durable queues or tested backup restoration.
+
+PBS checks require a retained canonical-delivery proof. Reset creates it. For an
+existing installation without `/pbs/canary.json`, select its matching deployment
+image and explicitly send one 0.01 test-ETH private bundle:
+
+```sh
+sudo env EEZ_DEVNET_DEPLOY_IMAGE=YOUR_DEPLOY_IMAGE bash scripts/local-devnet.sh probe-pbs
+sudo bash scripts/local-devnet.sh check-pbs
+```
+
+The probe waits for builder readiness, journals signed bytes before submission and
+submits to one target block. Partial journals fail closed; missed targets are not
+automatically retried. Successful inclusion saves the proof in the PBS volume.
+Read-only checks require the expected builder identity/coinbase, canonical receipt,
+relay delivery, matching execution heads and validator registrations. An idle
+builder need not produce empty bids; retained proof does not prove a fresh delivery.
+
+`start`/`stop` control L1 only; `l2-start`/`l2-stop` control L2;
+`explorer-stop` controls explorers. Use `up`/`down` for the whole installed network.
+`EEZ_DEVNET_WAIT_SECONDS` sets lifecycle timeouts (default 180, range 1–9999).
+After a timeout inspect the reported task before retrying. Do not run concurrent
+setup/lifecycle operations or share validator keys/writable datadirs.
+
+## Reset the whole devnet
+
+Preview first, then explicitly erase and recreate the local network:
+
+```sh
+sudo bash scripts/local-devnet.sh reset
+sudo bash scripts/local-devnet.sh reset --yes
+```
+
+Reset deletes current local chains, validators, relay/explorer databases, caches
+and devnet secrets. It generates fresh state, deploys the pinned Core/rollup
+contracts, funds the builder with 100 fixture ETH, proves a PBS delivery, starts L2
+with synthetic fee quotes, increments the fresh native counter and starts both
+explorers. It does not remove unrelated services, images, caches or saved evidence.
+Erased state has no rollback; use `down`/`up` to retain the chain.
+
+Requires a single-node Swarm with `platform.data=true` on the data node. Images
+must already exist locally. Reset infers node/signer/deploy/backend/frontend images
+and private-host explorer access from installed services. For a fresh installation
+or missing services, select all five explicitly:
+
+```sh
+sudo env EEZ_DEVNET_NODE_IMAGE=YOUR_NODE_IMAGE \
+  EEZ_DEVNET_SIGNER_IMAGE=YOUR_SIGNER_IMAGE EEZ_DEVNET_DEPLOY_IMAGE=YOUR_DEPLOY_IMAGE \
+  EEZ_DEVNET_BLOCKSCOUT_IMAGE=YOUR_BACKEND_IMAGE \
+  EEZ_DEVNET_EXPLORER_FRONTEND_IMAGE=YOUR_FRONTEND_IMAGE \
+  bash scripts/local-devnet.sh reset --yes
+```
+
+The pinned upstream builder image must also exist locally:
+
+```sh
+sudo docker pull ethpandaops/reth-rbuilder@sha256:916ba84da2690e3e368f57da5b0c73bfd919b452de8b95f64895846e0f3a8308
+```
+
+Reset checks images and ownership before deleting state. Initial finality can take
+30 minutes or more. `EEZ_DEVNET_SETUP_WAIT_SECONDS` controls each phase's timeout
+(default 3600, range 1–9999). Failed jobs remain for inspection. No automatic retry
+of uncertain funding or contract broadcasts is allowed; inspect receipts/state.
+For another full reset after partial setup, supply missing image selections again.
+
+Source builds use [Dockerfile.runtime](../../Dockerfile.runtime),
+[Dockerfile.signer](../../Dockerfile.signer) and the
+[deployment tooling image](../../testing/kurtosis/Dockerfile.deploy), with matching
+source/protocol revisions. Build sequentially to bound memory. Explorer image
+sources are documented [beside their assets](../explorers/README.md). Public release
+artifacts follow the [release procedure](../../docs/runbooks/public-release.md).
+
+## Services and interfaces
+
+| Services | Purpose |
 | --- | --- |
-| [components/](components/README.md) | Reusable PBS, node/signer and explorer startup code |
-| [local/](local/README.md) | L1 414141 / L2 424242 stacks, fixtures, setup, checks and tests |
-| [lark/](lark/README.md) | L1 686868 and builder/relay API bootstrap/lifecycle; L2 696969 assembly pending |
+| Execution, beacon, validator | Canonical PoS L1; validators propose through MEV-Boost |
+| Relay PostgreSQL, Redis | Stack-contained durable relay records and fast coordination |
+| Relay housekeeper, API | Duties/database migrations; receive bids and deliver winning payloads |
+| Builder execution, builder beacon | Separate chain views/datadirs used to construct payloads |
+| MEV-Boost | Connect proposer to relay bids and payloads |
+| Composer, proof signer, L2 beacon | L2 execution/cross-chain scheduling, independent ECDSA attestation and L1 consensus access |
+| Explorer PostgreSQL, two backends/frontends/gateways, verifier | Index both chains and provide browser/API/source-verification access |
 
-Under `local/`, `stacks/` defines services/setup jobs, `scripts/` owns genesis and
-deployment, `fixtures/` holds public test inputs, `checks/` holds probes/canaries,
-`access/` holds the private-port firewall helper and `docs/` holds runbooks.
-Use the [scripts/local-devnet.sh](../../scripts/local-devnet.sh) entrypoint.
+Local has 21 runtime services with both explorers; Lark currently has ten.
+PostgreSQL/Redis belong to each stack, never the shared server database. All data
+services use external volumes and stop-first updates on the selected data node.
+Local L1 has 64 validators, 12-second slots and Fulu/BPO1 from genesis.
 
-## Deployment compatibility
+Contract deployment binds genesis to the selected network, deploys pinned Core
+contracts and registers rollup 1. A persistent start marker prevents blind
+rebroadcast after partial failure. Runtime startup verifies deployment checksums.
+[Hydration configuration](../../docs/hydration/local-devnet.md) owns genesis hooks;
+[block production](../../docs/hydration/block-production-lifecycle.md) explains execution.
 
-Source relocation does not update running tasks. Existing stack, service,
-network, volume and secret names are retained; no data moves.
-An explicit [whole-devnet reset](local/README.md#reset-the-whole-devnet) instead
-discards current local state and installs these definitions from scratch.
+On local overlay `eez-devnet_l1`:
 
-Changed launchers use immutable configs `relay_start_v4`, `postgres_init_v2`
-and `start_v3`. Apply complete stack definitions together with their inputs:
-the relay requires `EEZ_RELAY_DATABASE` (locally still `eez_devnet_relay`);
-the local rollup launcher explicitly receives its public fixture env file,
-applied after deployment bindings.
+| Endpoint | Purpose |
+| --- | --- |
+| `execution:8545` / `beacon:5052` | L1 execution / consensus RPC |
+| `eez-node:18688` | Standard L2 RPC, including `debug_*` |
+| `eez-node:18999` / `eez-node:18998` | L1 / L2 cross-chain fronts; `eez_*` on Composer fronts |
+| `eez-proof-signer:50061` | Internal prover gRPC |
+| `eez-beacon:5252` | Dedicated L1 beacon API |
 
-Existing PostgreSQL volumes skip initialization. Changing the database setting
-does not rename data or migrate roles. Rollback requires retained older configs
-and matching definitions. Restart may discard in-memory queues.
+Embedded L1 RPC is loopback-only inside Composer at `127.0.0.1:18545`.
+No chain administrative/RPC host ports are published.
 
-Run the [validation checks](local/docs/VALIDATION.md) after deployment.
+## Fees and counter canary
+
+`l2-start` applies the fee-disabled base; ordinary L2 gas fees remain. Whole reset
+enables synthetic application fee quotes in both directions. To apply that profile
+manually, keep the same installed images:
+
+```sh
+definition="$(python3 scripts/render-swarm.py local l2 l2-fees)"
+sudo env EEZ_DEVNET_NODE_IMAGE=YOUR_NODE_IMAGE EEZ_DEVNET_SIGNER_IMAGE=YOUR_SIGNER_IMAGE \
+  docker stack deploy --detach=true --resolve-image never -c - eez-devnet-l2 <<< "$definition"
+```
+
+This restarts Composer. Wait for rollout/catch-up and reconcile unsettled requests.
+The profile assumes test ETH parity, zero fixed costs/risk, 20% profit allowance
+and 90% L1 refund request. It is not Lark pricing. Daily `up` preserves it;
+`l2-start` deliberately reapplies the base without reversing historical fees.
+
+A finite counter exercise spends fixture gas and verifies canonical settlement:
+
+```sh
+definition="$(python3 scripts/render-swarm.py local l2-canary)"
+sudo env EEZ_DEVNET_DEPLOY_IMAGE=YOUR_DEPLOY_IMAGE docker stack deploy --detach=true \
+  --resolve-image never -c - eez-devnet-l2-canary <<< "$definition"
+sudo docker service ps eez-devnet-l2-canary_canary --no-trunc
+sudo docker service logs --tail 100 eez-devnet-l2-canary_canary
+```
+
+Require `Complete`/exit 0 and `PASS`. Reset includes this exercise. An unchanged
+stack deploy does not rerun it; an intentional new run uses
+`sudo docker service update --force --detach=true eez-devnet-l2-canary_canary`.
+
+## Explorers
+
+Reset installs both explorers. To install them separately after L2 deployment:
+
+```sh
+sudo bash scripts/local-devnet.sh explorer-prepare
+sudo env EEZ_DEVNET_BLOCKSCOUT_IMAGE=YOUR_BACKEND_IMAGE \
+  EEZ_DEVNET_EXPLORER_FRONTEND_IMAGE=YOUR_FRONTEND_IMAGE \
+  bash scripts/local-devnet.sh explorer-start
+```
+
+The default is overlay-only access. For private-host access, install the firewall
+helper before publishing ports; this changes host firewall configuration:
+
+```sh
+sudo install -m 0755 deploy/swarm/local/access/explorer-private-ports.sh /usr/local/sbin/eez-explorer-private-ports
+sudo install -m 0644 deploy/swarm/local/access/explorer-private-ports.service /etc/systemd/system/eez-explorer-private-ports.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now eez-explorer-private-ports.service
+sudo env EEZ_DEVNET_BLOCKSCOUT_IMAGE=YOUR_BACKEND_IMAGE \
+  EEZ_DEVNET_EXPLORER_FRONTEND_IMAGE=YOUR_FRONTEND_IMAGE EEZ_DEVNET_EXPLORER_ACCESS=private-host \
+  bash scripts/local-devnet.sh explorer-start
+```
+
+The helper reserves local ports 18110 (L2) and 18112 (L1). Check they are free first.
+Tunnel from your workstation:
+
+```sh
+ssh -N -L 18110:127.0.0.1:18110 -L 18112:127.0.0.1:18112 USER@SERVER
+```
+
+Open `http://localhost:18110` or `http://localhost:18112`; inspect `/api/v2/stats`
+and run `check-explorers` above. Compare indexed heads/receipts to canonical RPC.
+For permanent tailnet access, inspect `tailscale serve status` and preserve all
+existing routes. Add private routes only on free ports; never enable public Funnel.
+Solidity source verification is enabled; Vyper is disabled for the pinned verifier.
+
+## Cross-chain validation
+
+Requires healthy L1/PBS/L2 and application fees enabled in both directions. Select
+an existing validation image matching deployed contracts, protocol and checkout.
+The finite Swarm job spends fixture gas and deploys test contracts. It exercises
+`counter`, `counterL2` and `nestedCounter`, with execution/state-table assertions
+and independent canonical receipt, causal, KZG/blob and native-semantics checks.
+
+```sh
+sudo docker volume create eez-devnet-protocol-84a5b520-out
+sudo docker volume create eez-devnet-protocol-84a5b520-cache
+stamp=$(date -u +%y%m%d%H%M)
+evidence="eez-devnet-validation-$stamp"
+sudo docker volume create "$evidence"
+definition="$(python3 scripts/render-swarm.py local cross-chain)"
+sudo env EEZ_DEVNET_VALIDATION_IMAGE=YOUR_VALIDATION_IMAGE \
+  "EEZ_DEVNET_VALIDATION_VOLUME=$evidence" "EEZ_DEVNET_CHECKOUT=$PWD" \
+  docker stack deploy --detach=true --resolve-image never -c - "eez-devnet-validation-$stamp" <<< "$definition"
+sudo docker service ps "eez-devnet-validation-${stamp}_check" --no-trunc
+sudo docker service logs -f "eez-devnet-validation-${stamp}_check"
+```
+
+Require `Complete`/exit 0 and passing `protocol-e2e/summary.json` in the evidence
+volume. Retain failures before retrying. Use a unique evidence volume per run and
+never run workloads sharing funding accounts concurrently. Cache names above bind
+Core pin `84a5b520`; update template/cache names for another pin.
+
+The [validation image](common/checks/Dockerfile.validation) inherits a matching
+deployment-tool image and adds independent verifier tools plus GNU awk. Build only
+when needed. The job mounts deployment/Git metadata read-only, with no node data,
+Docker socket or published ports. These three scenarios do not qualify the full
+protocol suite, builder refunds, follower replay, crash recovery or ZisK proving.
+Store run evidence outside Git.
+
+## Lark bootstrap
+
+Store the user-supplied API key in `~/.config/lark-swarmpit-token` (mode `600`).
+Set `LARK_SWARMPIT_URL` to the HTTPS origin and select `LARK_DATA_NODE` from inventory.
+Initial provisioning requires a single active amd64 manager, since the Swarmpit
+volume API creates local volumes there. No unrelated services or node labels change.
+
+```sh
+python3 scripts/lark-swarmpit.py inspect --url "$LARK_SWARMPIT_URL"
+sudo bash deploy/swarm/lark/scripts/tools.sh /tmp/eez-lark-tools
+python3 scripts/lark-swarmpit.py bootstrap-l1 \
+  --url "$LARK_SWARMPIT_URL" --node-id "$LARK_DATA_NODE" \
+  --validator-tool /tmp/eez-lark-tools/eth2-val-tools
+sudo bash deploy/swarm/lark/scripts/tools.sh /tmp/eez-lark-tools "$EEZ_DEPLOY_TOOL_IMAGE"
+python3 scripts/lark-swarmpit.py bootstrap-pbs \
+  --url "$LARK_SWARMPIT_URL" --cast /tmp/eez-lark-tools/cast
+```
+
+The tool script extracts verified binaries from pinned existing images; it does
+not build images or start the extraction container. The deployment-tool image
+must contain pinned Foundry 1.7.1. Bootstrap uses fresh genesis/credentials, provisions
+only `eez-lark-1-*`, waits for first finality, adds isolated relay storage, funds the
+fresh builder with 1000 test ETH and proves a private bundle reached canonical L1.
+The builder uses a 0.01 test-ETH subsidy and private peer discovery; no public peer
+ports open. Local fixture keys/genesis and synthetic fee pricing are unsupported.
+
+State defaults to `~/.config/eez-lark-1/`; `--state-dir` may select another directory
+outside Git. Confirmed submissions resume from saved state. Partial genesis,
+resource collisions, missing ownership state and ambiguous POSTs fail closed.
+Initial finality can take 30 minutes; `--timeout` defaults to 3600 seconds per phase.
+Interrupting the CLI leaves submitted jobs running. Inspect retained jobs before
+recovery; never regenerate credentials or blindly retry broadcasts.
+
+## Lark operation
+
+Use the same target and state directory for every command:
+
+```sh
+python3 scripts/lark-swarmpit.py status --url "$LARK_SWARMPIT_URL"
+python3 scripts/lark-swarmpit.py down --url "$LARK_SWARMPIT_URL"
+python3 scripts/lark-swarmpit.py up --url "$LARK_SWARMPIT_URL"
+python3 scripts/lark-swarmpit.py check --url "$LARK_SWARMPIT_URL"
+```
+
+Stop/start retain configuration, keys and volumes. The controller checks saved
+Swarmpit definitions and live configuration fingerprints before replica changes;
+reconcile intentional UI changes first. Existing operation-state schema 2 is retained;
+never restore a pre-PBS schema-1 backup while PBS is installed. L1-only start/stop
+refuse once PBS exists. There is no automatic destructive Lark reset.
+
+To restart builder execution alone, or explicitly exercise a new start cycle:
+
+```sh
+python3 scripts/lark-swarmpit.py restart-builder --url "$LARK_SWARMPIT_URL"
+python3 scripts/lark-swarmpit.py check --url "$LARK_SWARMPIT_URL"
+python3 scripts/lark-swarmpit.py probe-pbs --url "$LARK_SWARMPIT_URL" --cast /tmp/eez-lark-tools/cast
+```
+
+`restart-builder` waits for the old execution writer; other services remain running.
+`probe-pbs` signs one 0.01 test-ETH transfer per full start cycle. Repeats retain the
+same bytes/proof; a no-op `up` creates no new cycle. `check` is read-only and uses
+retained delivery evidence. `diagnose` reports public heads/peers; retain output
+outside Git because it contains private-network addresses. `retry-canary` permits
+one recovery only after a confirmed pre-submission readiness timeout, retaining
+signed bytes and the original failure. Uncertain/submitted failures need diagnosis.
+
+Remaining Lark work: verified published runtime/explorer images; role-specific
+L2 secrets; a network-bound contract/genesis deployment bundle; L2/explorer API
+reconciliation and private DNS/TLS; staging fees; fresh cross-chain/explorer and
+recovery validation. ECDSA is the initial backend; ZisK/governance are separate work.
+
+## Credentials and recovery
+
+Local blockchain signing keys/mnemonic are public fixtures; Lark generates a fresh
+mnemonic, builder wallet and BLS keys. Both generate random database passwords and
+Engine JWTs. Local also generates random explorer database/session secrets.
+Lark uses Python's cryptographic randomness, pinned mnemonic tooling and Foundry
+wallet generation. Its private files are plaintext with directory `700`/files
+`600`, outside Git; back them up securely alongside operation state.
+
+Required credentials become Swarm secrets; services mount only their needed files
+under `/run/secrets/`. Database launchers read passwords inside tasks. Relay uses a
+restricted non-superuser database login, not the PostgreSQL administrator. Builder
+signing configuration mounts only on builder execution. Validator keystores and
+password files live on its persistent volume. Lark treasury transactions are signed
+locally; remote jobs receive signed bytes. The API token stays with the operator.
+Public metadata/configs must contain no private keys or passwords.
+
+Down/up reuse credentials. Local reset replaces them; Lark has no automatic key
+rotation. Replacing a secret does not change a password in an existing database.
+Preserve genesis, validator slashing state, JWTs, PBS keys/bindings, deployment
+bindings and paired databases together. Do not restore over live shared services.
+The host's shared PostgreSQL backup job does not cover these stack-owned databases.
+For relay logical backups, stop relay writers, use PostgreSQL 17 `pg_dump -Fc
+--no-owner --no-acl` in an owned task, and store output privately. Test restoration
+with `pg_restore --no-owner --no-acl --exit-on-error --single-transaction` in isolation
+before reconnecting writers. Complete paired backup/restore remains unqualified.
+
+Runtime budgets include scheduling reservations and CPU/memory ceilings. Composer
+currently has a 16 GiB ceiling pending investigation. Logs rotate at 20 MB × 3 files
+per task; old task containers and build caches need separate inspection. Never
+prune chain/witness data for routine disk reclamation. Inspect tasks/logs in Swarmpit
+or `sudo docker service ps SERVICE` / `sudo docker service logs --tail 100 SERVICE`.
+
+## Source layout and compatibility
+
+| Path | Purpose |
+| --- | --- |
+| `common/stacks/` | Shared templates and optional overlays |
+| `common/checks/` | Shared probes, canonical-delivery checks and helper libraries |
+| `common/pbs/`, `common/rollup/`, `common/explorers/` | Shared policy/startup code |
+| `local/network.yml`, `lark/network.yml` | Public identities, placement, enabled components and check context |
+| `local/`, `lark/` Python files | Docker/Swarmpit transports and target-specific orchestration |
+| `local/scripts/`, `lark/scripts/` | Fixture versus private-network preparation/deployment/funding |
+| `local/fixtures/`, `local/access/` | Public fixture inputs and fixed local host-port firewall policy |
+| `local/tests/`, `lark/tests/` | Target-specific controller and process regressions |
+| `common/tests/` | Shared renderer and lifecycle-engine regressions |
+
+Templates deliberately cannot be deployed directly. The loader preserves typed
+values/empty lists/zero replicas, selects enabled roles and resolves config paths.
+Render complete definitions first; the normal local/API commands do this for you:
+
+```sh
+python3 scripts/render-swarm.py local relay > /tmp/eez-relay.json
+sudo docker stack config -c /tmp/eez-relay.json
+python3 -m unittest discover -s deploy/swarm/common/tests -v
+python3 -m unittest discover -s deploy/swarm/local/tests -v
+python3 -m unittest discover -s deploy/swarm/lark/tests -v
+```
+
+Tests live beside the code they exercise. Shared tests use synthetic profiles and
+transport adapters; target tests cover concrete configuration, signing and operations.
+
+The common lifecycle engine owns dependency order and task completion; adapters
+own exact resource IDs/names, configuration fences, signing and recovery state.
+Local reset/lifecycle/builder/probe operations reuse the existing reset lock; other
+manual setup commands require coordination. Credentials never belong in profiles.
+
+Both builders use the same pinned upstream image/arguments and shared TOML policy.
+Local `builder-start` explicitly upgrades older wrapper-based builder services,
+using a read-only genesis/peer binding job and stop-first updates. It preserves
+keys/datadirs. Daily `up`/`down` retain installed definitions. Keep old images/configs
+and a complete matching checkout for rollback; do not mix helper/payload versions.
+Check local fixture policy with:
+
+```sh
+python3 deploy/swarm/common/pbs/builder_config.py \
+  deploy/swarm/local/fixtures/builder-profile.json \
+  --check deploy/swarm/local/fixtures/builder.template.toml
+```
+
+Source relocation alone changes no live services, resource names or state schema.
+New local PBS jobs use the retained proof described above. Launcher config versions
+are `relay_start_v4`, `postgres_init_v2`, `start_v3`; relay requires
+`EEZ_RELAY_DATABASE`, and local rollup startup applies public fixture inputs after
+deployment bindings. Existing PostgreSQL volumes skip initialization. Identity or
+genesis changes require a fresh network; no data migration is provided.

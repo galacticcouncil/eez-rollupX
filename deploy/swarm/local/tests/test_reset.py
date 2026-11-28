@@ -55,6 +55,10 @@ class ResetTest(unittest.TestCase):
         if args[:2] == ("container", "inspect"):
             return json.dumps(self.container_list)
         if args[:2] == ("stack", "config"):
+            self.assertEqual(args[2:4],('-c','-'))
+            document=json.loads(kwargs['input'])
+            self.assertIn('services',document)
+            self.assertNotIn('base',document)
             return json.dumps({"services": {"test": {"image": "fixture:image"}}})
         if args[:2] == ("image", "inspect"):
             if self.missing_image:
@@ -73,6 +77,8 @@ class ResetTest(unittest.TestCase):
         env, owned, _, _, _ = self.plan()
         self.assertEqual(env["EEZ_DEVNET_NODE_IMAGE"], "fixture:eez-devnet-l2_eez-node")
         self.assertEqual(env["EEZ_DEVNET_EXPLORER_ACCESS"], "overlay")
+        self.assertNotIn('EEZ_BUILDER_EXECUTION_PEER',env)
+        self.assertNotIn('EEZ_BUILDER_CONFIG_PATH',env)
         names = {s["Spec"]["Name"] for s in owned}
         self.assertNotIn("platform_postgres", names)
         self.assertIn("eez-devnet-validation-123_check", names)
@@ -114,7 +120,8 @@ class ResetTest(unittest.TestCase):
             if args[:2] == ("container", "ls"):
                 return "live-container"
             raise AssertionError(f"Destruction continued after a running container: {args}")
-        with patch.object(reset, "docker", fake_docker), \
+        with patch.object(reset, "start_builder") as start_builder, \
+             patch.object(reset, "docker", fake_docker), \
              patch.object(reset.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "", "running")) as command:
             with self.assertRaisesRegex(RuntimeError, "Container still holds"):
                 reset.reset({}, [], [], [], ["live-container"], 1)
@@ -136,7 +143,7 @@ class ResetTest(unittest.TestCase):
 
     def test_default_command_only_previews_and_requires_explicit_yes(self):
         with tempfile.TemporaryDirectory() as directory, \
-             patch.object(reset, "Path", return_value=Path(directory)), \
+             patch.object(reset, "operation_lock"), \
              patch.object(reset.sys, "argv", ["reset.py"]), \
              patch.object(reset, "preflight", return_value=({}, [], [], [], [])), \
              patch.object(reset, "reset") as execute, \
@@ -156,14 +163,14 @@ class ResetTest(unittest.TestCase):
         tasks = [{"Status": {"State": "complete", "ContainerStatus": {"ExitCode": 0}}},
                  {"Status": {"State": "failed", "ContainerStatus": {"ExitCode": 1}}}]
         with patch.object(reset, "docker", side_effect=["task-a task-b", json.dumps(tasks)]):
-            with self.assertRaisesRegex(RuntimeError, "failed"):
+            with self.assertRaisesRegex(RuntimeError, "multiple attempts"):
                 reset.wait_job("fixture_job", 1)
 
     def test_completed_job_requires_zero_exit(self):
         tasks = [{"Status": {"State": "complete", "ContainerStatus": {"ExitCode": 1}}}]
         with patch.object(reset, "docker", side_effect=["task", json.dumps(tasks)]), \
              patch.object(reset.time, "monotonic", side_effect=[0, 2]):
-            with self.assertRaisesRegex(RuntimeError, "Timed out"):
+            with self.assertRaisesRegex(RuntimeError, "successful exit proof"):
                 reset.wait_job("fixture_job", 1)
 
     def test_reset_only_deletes_allowlisted_state_and_recreates_fees_and_explorers(self):
@@ -175,17 +182,19 @@ class ResetTest(unittest.TestCase):
             if args[:2] == ("service", "logs"):
                 return "Using BLS key: 0x" + "a" * 96
             return ""
-        with patch.object(reset, "docker", fake_docker), \
+        with patch.object(reset, "start_builder") as start_builder, \
+             patch.object(reset, "docker", fake_docker), \
              patch.object(reset, "objects", return_value=[]), \
              patch.object(reset, "helper", return_value=""), \
              patch.object(reset, "wait_job"), patch.object(reset, "check"), \
              patch.object(reset, "wait_for", side_effect=lambda _, f, __: self.assertTrue(f())):
             reset.reset({}, [], [], [], [], 1)
+        start_builder.assert_called_once()
         removed = {args[2] for args, _ in calls if args[:2] == ("volume", "rm")}
         self.assertEqual(removed, set(reset.VOLUMES))
         self.assertTrue(all("prune" not in args for args, _ in calls))
         deployments = [args for args, _ in calls if args[:2] == ("stack", "deploy")]
-        self.assertTrue(any(str(reset.LOCAL / "stacks/l2-fees.yml") in args for args in deployments))
+        self.assertTrue(any(json.loads(kwargs["input"]).get("services",{}).get("eez-node",{}).get("environment",{}).get("EEZ_FEES_L1_TO_L2_ENABLED")=="true" for args,kwargs in calls if args[:2]==("stack","deploy")))
         created = [(args, kw) for args, kw in calls if args[:2] == ("secret", "create")]
         self.assertEqual({args[2] for args, _ in created}, set(reset.SECRETS))
         self.assertTrue(all(args[-1] == "-" and "input" in kw for args, kw in created))

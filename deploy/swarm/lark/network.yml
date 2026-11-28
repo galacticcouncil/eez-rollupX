@@ -1,0 +1,44 @@
+schema: 1
+values:
+  NAMESPACE: eez-lark-1
+  L1_CHAIN_ID: 686868
+  L2_CHAIN_ID: 696969
+  PLACEMENT:
+  - node.id == ${EEZ_LARK_DATA_NODE:?Select the persistent Lark data node}
+  RESTART_POLICY:
+    condition: on-failure
+    delay: 10s
+  PBS_REPLICAS: 0
+  L1_FEE_RECIPIENT: ${EEZ_LARK_FEE_RECIPIENT:?Select a fresh Lark account}
+  L1_BEACON_FLAGS: []
+  L1_VALIDATOR_FLAGS: []
+  RELAY_DATABASE: eez_lark_relay
+  RELAY_TABLE_PREFIX: eez_lark
+  RELAY_START_CONFIG: relay_start
+  POSTGRES_INIT_CONFIG: postgres_init
+  BOOST_START_CONFIG: boost_start
+  BUILDER_ENGINE_JWT: eez-lark-1-builder-engine-jwt
+  BUILDER_PUBLIC_MOUNTS: []
+  BUILDER_SIGNING_MOUNTS:
+  - source: builder_config
+    target: builder-config
+components:
+  l1: {}
+  relay:
+    values:
+      STACK_CONFIGS: {}
+  builder:
+    services:
+    - builder
+    - builder-beacon
+    - mev-boost
+    values:
+      STACK_CONFIGS: {}
+  job: {}
+checks:
+  EEZ_L1_CHAIN_ID: '686868'
+  EEZ_GENESIS_SOURCE: prepared
+  EEZ_CHECK_PREFIX: LARK
+  EEZ_PBS_PROOF: /input.json
+  EEZ_EXPECTED_BUILDER: ''
+  EEZ_EXPECTED_BUILDER_KEY: ''

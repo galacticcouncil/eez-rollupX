@@ -12,7 +12,7 @@ from unittest.mock import patch
 from test_lifecycle import FakeApi, NODE, RECEIPT, runtime
 import test_lifecycle as l1tests
 import lifecycle as life
-from pbs.lifecycle import PbsLifecycle, RELAY, BUILDER, load_stack, quantity
+from pbs import PbsLifecycle, RELAY, BUILDER, load_stack, quantity
 
 WALLET = {'address':'0x'+'34'*20, 'private_key':'0x'+'77'*32}
 ENR = 'enr:'+'a'*100+'__________'  # URL-safe base64 can contain repeated underscores.
@@ -81,7 +81,7 @@ class PbsTest(unittest.TestCase):
         tool.write_text('test cast')
         self.cast_calls = []
         operator = PbsLifecycle(api,state,runtime,30)
-        with patch('pbs.lifecycle.CAST_SHA256',hashlib.sha256(tool.read_bytes()).hexdigest()), \
+        with patch('pbs.CAST_SHA256',hashlib.sha256(tool.read_bytes()).hexdigest()), \
                 patch.object(operator,'cast',side_effect=self.cast), redirect_stdout(io.StringIO()):
             result = operator.bootstrap_pbs(tool)
         return operator, result
@@ -140,15 +140,55 @@ class PbsTest(unittest.TestCase):
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(operator.pbs_check()['phase'],'ready')
 
+    def test_builder_restart_scales_only_builder_and_preserves_saved_configuration(self):
+        with tempfile.TemporaryDirectory() as directory, life.State(Path(directory),'target') as state:
+            api = PbsApi(state)
+            self.base(state,api)
+            operator,_ = self.bootstrap(state,api)
+            before = json.loads(json.dumps(state.data['stacks'][BUILDER]['compose']))
+            start = len(api.writes)
+            operator.restart_builder()
+            updates = [(path,body) for path,body in api.writes[start:] if path.startswith('stacks/')]
+            self.assertEqual([path for path,_ in updates],['stacks/'+BUILDER]*2)
+            for (_,body),count in zip(updates,(0,1)):
+                services = json.loads(body['spec']['compose'])['services']
+                self.assertEqual(services['builder']['deploy']['replicas'],count)
+                self.assertTrue(all(s['deploy']['replicas']==1 for role,s in services.items() if role!='builder'))
+            self.assertEqual(state.data['stacks'][BUILDER]['compose'],before)
+
+    def test_down_does_not_wait_for_an_unhealthy_beacon_to_recover(self):
+        with tempfile.TemporaryDirectory() as directory, life.State(Path(directory),'target') as state:
+            api = PbsApi(state)
+            self.base(state,api)
+            operator,_ = self.bootstrap(state,api)
+            get = api.get
+            def unhealthy(path):
+                result = get(path)
+                if path.endswith('/services'):
+                    for service in result:
+                        if service['serviceName']==life.PREFIX+'_beacon' and service['replicas']==1:
+                            service['status']['tasks']['running']=0
+                if path.endswith('/tasks'):
+                    service=next(s for s in api.items['services'] if s['id']==path.split('/')[1])
+                    if service['serviceName']==life.PREFIX+'_beacon' and service['replicas']==1:
+                        return [{'state':'failed','desiredState':'running'}]
+                return result
+            tick=iter(range(1000))
+            with patch.object(api,'get',side_effect=unhealthy), \
+                    patch('lifecycle.time.monotonic',side_effect=lambda:next(tick)), \
+                    patch('lifecycle.time.sleep'):
+                result=operator.all_scale(0)
+            self.assertEqual(result['pbs']['phase'],'stopped')
+
     def test_public_inputs_and_secret_mounts_reach_the_right_services(self):
         relay = load_stack('relay.yml',NODE)
         self.assertEqual(relay['services']['postgres']['networks'],['relay'])
         self.assertEqual(relay['services']['redis']['networks'],['relay'])
         self.assertEqual(relay['services']['relay-api']['environment']['EEZ_RELAY_DATABASE'],'eez_lark_relay')
         builder = load_stack('builder.yml',NODE,(
-            ('__EXECUTION_PEER__',BINDINGS['execution_peer']),('__BEACON_PEER__',BINDINGS['beacon_peer']),
-            ('__BEACON_ENR__',ENR),
-            ('__TREASURY__',RECEIPT['treasury'])))
+            ('EEZ_BUILDER_EXECUTION_PEER',BINDINGS['execution_peer']),('EEZ_BUILDER_BEACON_PEER',BINDINGS['beacon_peer']),
+            ('EEZ_BUILDER_BEACON_BOOTSTRAP',ENR),
+            ('EEZ_BUILDER_FEE_RECIPIENT',RECEIPT['treasury']),('EEZ_BUILDER_CONFIG_PATH','/run/secrets/builder-config')))
         self.assertIn('--trusted-peers='+BINDINGS['execution_peer'],builder['services']['builder']['command'])
         self.assertIn('--boot-nodes='+ENR,builder['services']['builder-beacon']['command'])
         self.assertIn('--libp2p-addresses='+BINDINGS['beacon_peer'],builder['services']['builder-beacon']['command'])
@@ -250,7 +290,7 @@ class PbsTest(unittest.TestCase):
             operator.all_scale(0)
             operator.all_scale(1)
             tool = state.directory/'cast'
-            with patch('pbs.lifecycle.CAST_SHA256',hashlib.sha256(tool.read_bytes()).hexdigest()), \
+            with patch('pbs.CAST_SHA256',hashlib.sha256(tool.read_bytes()).hexdigest()), \
                     patch.object(operator,'cast',side_effect=self.cast):
                 result = operator.probe(tool)
                 self.assertFalse(result['retained'])

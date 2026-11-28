@@ -13,12 +13,14 @@ import urllib.parse
 import urllib.request
 
 import yaml
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"deploy/swarm/common"))
+from stack_config import load as load_compose
 
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "deploy/swarm/lark"))
 from lifecycle import DeploymentError, Lifecycle, State  # noqa: E402
-from pbs.lifecycle import PbsLifecycle  # noqa: E402
+from pbs import PbsLifecycle  # noqa: E402
 
 
 class PreflightError(Exception):
@@ -140,7 +142,7 @@ def render_l1(node_id, fee_recipient):
               if int(value.get("balance", "0"), 0) > 0}
     if fee_recipient.lower().removeprefix("0x") in {a.removeprefix("0x") for a in funded}:
         raise PreflightError("Lark requires its own accounts, not funded local fixtures")
-    source = (REPO / "deploy/swarm/lark/l1.yml").read_text()
+    source = json.dumps(load_compose(REPO / "deploy/swarm/lark/network.yml","l1"))
     for name, value in (("EEZ_LARK_DATA_NODE", node_id),
                         ("EEZ_LARK_FEE_RECIPIENT", fee_recipient.lower())):
         source = re.sub(r"\$\{" + name + r":\?[^}]+\}", value, source)
@@ -160,7 +162,7 @@ def main():
     render.add_argument("--node-id", required=True)
     render.add_argument("--fee-recipient", required=True)
     for command in ("bootstrap-l1", "l1-start", "l1-stop", "l1-status", "l1-check",
-                    "bootstrap-pbs", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs"):
+                    "bootstrap-pbs", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs", "restart-builder"):
         operation = commands.add_parser(command)
         operation.add_argument("--url", required=True)
         operation.add_argument("--token-file", type=Path,
@@ -170,7 +172,7 @@ def main():
         if command == "bootstrap-l1":
             operation.add_argument("--node-id", required=True)
             operation.add_argument("--validator-tool", type=Path, required=True,
-                                   help="eth2-val-tools extracted by deploy/swarm/lark/tools.sh")
+                                   help="eth2-val-tools extracted by deploy/swarm/lark/scripts/tools.sh")
         if command in ("bootstrap-pbs", "probe-pbs"):
             operation.add_argument("--cast", type=Path, required=True, help="pinned Foundry 1.7.1 cast binary")
     args = parser.parse_args()
@@ -205,6 +207,8 @@ def main():
                     result = lifecycle.retry_canary()
                 elif args.command == "probe-pbs":
                     result = lifecycle.probe(args.cast)
+                elif args.command == "restart-builder":
+                    result = lifecycle.restart_builder()
                 else:
                     result = lifecycle.status()
         # JSON is valid YAML and is accepted as a Compose document by Swarm.

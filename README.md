@@ -25,7 +25,7 @@ sudo docker service logs --tail 100 JOB_NAME
 ```
 
 Replace `JOB_NAME` with that printed name.
-[Check explorer HTTP separately](deploy/swarm/local/docs/EXPLORERS.md#open-and-check).
+[Check explorer HTTP separately](deploy/swarm/README.md#explorers).
 
 Stop the complete devnet while retaining its data:
 
@@ -41,10 +41,10 @@ sudo bash scripts/local-devnet.sh reset --yes  # delete state and provision agai
 ```
 
 Reset reuses installed images and recreates L1, PBS, L2 and both explorers.
-See [reset requirements and recovery](deploy/swarm/local/README.md#reset-the-whole-devnet).
+See [reset requirements and recovery](deploy/swarm/README.md#reset-the-whole-devnet).
 
 `up` reuses existing images, configuration, keys and volumes. It does not
-provision a new network. See [first-time setup and operations](deploy/swarm/local/README.md)
+provision a new network. See [first-time setup and operations](deploy/swarm/README.md#run-check-and-stop)
 for installation, explorer access, logs and recovery. Pending unsettled requests
 are in memory and may need resubmission after restart.
 
@@ -55,7 +55,7 @@ are in memory and may need resubmission after restart.
 | Disposable Kurtosis protocol network | [Kurtosis guide](testing/kurtosis/README.md) |
 | Public Chiado L2 | [Chiado quick start](docs/runbooks/chiado-quickstart.md) |
 | Join an existing Chiado rollup | [Existing-rollup procedure](docs/runbooks/chiado-existing-rollup.md) |
-| Lark staging | [Lark bootstrap and operations](deploy/swarm/lark/README.md) |
+| Lark staging | [Lark bootstrap and operations](deploy/swarm/README.md#lark-bootstrap) |
 | Deployment source layout | [Deployment index](deploy/README.md) |
 
 ## How it works
@@ -77,7 +77,7 @@ there is no migration of an existing network into this profile.
 
 All `eez_*` methods and wallet discovery use Composer fronts. Standard
 `debug_*` calls use the regular node RPC. Swarm RPCs stay on private overlays;
-[local endpoints](deploy/swarm/local/docs/L2.md#interfaces) and
+[local endpoints](deploy/swarm/README.md#services-and-interfaces) and
 [Chiado endpoints](docs/runbooks/chiado-deployment.md) describe their respective access.
 
 Front witnesses require Composer's HTTP `debug` namespace; restrict both fronts
@@ -127,7 +127,7 @@ which this protocol does not currently define.
 
 ## Exercise it
 
-Use the [local Swarm validation guide](deploy/swarm/local/docs/VALIDATION.md) for
+Use the [local Swarm validation guide](deploy/swarm/README.md#cross-chain-validation) for
 cross-chain/blob checks, or the [Kurtosis workloads](testing/kurtosis/README.md)
 for disposable networks. [scripts/xchain-test.sh](scripts/xchain-test.sh) is the
 existing mixed cross-chain driver.

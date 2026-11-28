@@ -133,7 +133,7 @@ artifacts follow the [release procedure](../../docs/runbooks/public-release.md).
 | Composer, proof signer, L2 beacon | L2 execution/cross-chain scheduling, independent ECDSA attestation and L1 consensus access |
 | Explorer PostgreSQL, two backends/frontends/gateways, verifier | Index both chains and provide browser/API/source-verification access |
 
-Local has 21 runtime services with both explorers; Lark currently has ten.
+Localnet and fully bootstrapped Lark each have 21 runtime services with both explorers.
 PostgreSQL/Redis belong to each stack, never the shared server database. All data
 services use external volumes and stop-first updates on the selected data node.
 Local L1 has 64 validators, 12-second slots and Fulu/BPO1 from genesis.
@@ -346,11 +346,49 @@ both networks; this is independent of the localnet deployment name.
 
 Use the five GHCR digests in an images JSON object with `node`, `signer`, `deploy`,
 `explorer_backend` and `explorer_frontend` keys. The first three must match the
-original schema-2 manifest from a fully qualified runtime build at this checkout's
-revision and Core pin. Keep that manifest unchanged. A manifest is an assertion,
-not CI attestation: obtain it from the completed build/test pipeline, following the
-[artifact/release procedure](../../docs/runbooks/public-release.md). Moving tags and
-unpublished runtime candidates are rejected.
+original schema-2 manifest from a runtime build at this checkout's revision and
+Core pin. Keep that manifest unchanged. Production releases follow the
+[artifact/release procedure](../../docs/runbooks/public-release.md). Lark also
+supports the manual staging build below, without GitHub CI. A manifest records
+image identity; it does not prove that CI passed. Moving tags and unpublished
+runtime candidates are rejected.
+
+For manual Lark builds, authenticate Docker to GHCR, then run from a clean checkout:
+
+```sh
+sudo bash deploy/swarm/common/build-images.sh \
+  ghcr.io/your-account/eez-lark /absolute/path/to/new-build-output
+```
+
+Use a namespace where your account can publish; organization policy may restrict
+classic PAT access. The registry prefix is a command argument, not a profile or
+application setting. Authenticate with a classic PAT carrying `write:packages`;
+the token is needed only by the publisher, never by Lark services. Use the Docker
+credential configuration belonging to the command's user, or pass its private
+directory with `sudo env DOCKER_CONFIG=...`. Never pass token values on the command
+line. The command builds node, signer and deployment images from
+committed sources, sequentially with a six-CPU/24-GiB cap, then pushes unique
+`manual-<UTC timestamp>-<commit>` tags. It does not change release or `latest` tags.
+Its `manifest.json` explicitly records `build_method: manual` and pending live
+qualification. The accompanying binary archive contains the five shipping
+executables/helpers; it is not a CI native-test payload. Retain the output and
+build log. A failed push may leave earlier images in GHCR; it never deploys them.
+The local manifest is saved before publication. After resolving registry access,
+resume with the same Docker credential configuration, without rebuilding:
+
+```sh
+sudo python3 deploy/swarm/common/publish-images.py /absolute/path/to/build-output/manifest.json
+```
+
+The publisher checks all three image IDs, source labels and the binary archive
+before uploading. The manifest stays unpublished until all three pushes succeed.
+Set the packages' visibility to public in GitHub before anonymous verification.
+
+Copy the resulting manifest to the private operator directory and put its three
+digest references, plus the two explorer digests, in `rollup-images.json`. GHCR
+packages must allow anonymous pulls before the verifier below will accept them.
+Manual builds skip hosted CI; bootstrap's receipt, settlement and readiness checks
+still run. Full cross-chain/blob and recovery qualification remain separate.
 
 Verify availability before provisioning:
 
@@ -435,7 +473,7 @@ one recovery only after a confirmed pre-submission readiness timeout, retaining
 signed bytes and the original failure. Uncertain/submitted failures need diagnosis.
 
 Remaining Lark work: verified published runtime/explorer images; role-specific
-L2 bootstrap/live qualification and private DNS/TLS; staging fees; fresh cross-chain/explorer and
+Private explorer DNS/TLS; staging fees; full cross-chain/blob and independent replay checks; and
 recovery validation. ECDSA is the initial backend; ZisK/governance are separate work.
 
 ## Credentials and recovery

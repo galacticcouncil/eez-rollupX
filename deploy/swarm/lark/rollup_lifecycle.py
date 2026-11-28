@@ -149,7 +149,7 @@ class RollupLifecycle(PbsLifecycle):
             spec['configs']['input']={'external':True,'name':data}
             job['environment']['EEZ_L2_CHAIN_ID']='696969'
             if filename in ('../common/checks/l2.sh','../common/checks/explorers.sh'):
-                job['entrypoint']=['bash','-c','deadline=$((SECONDS+1800)); while ((SECONDS<deadline)); do bash /job.sh && exit 0; sleep 12; done; exit 1']
+                job['entrypoint']=['timeout','1800','bash','-c','until bash /job.sh; do sleep 12; done']
             if deployment:
                 job['volumes'].append('deployment:/out:ro')
                 spec['volumes']['deployment']={'external':True,'name':PREFIX+'-696969-deployment'}
@@ -229,7 +229,7 @@ class RollupLifecycle(PbsLifecycle):
         self.submit(deployment,bundle['stacks'][deployment])
         identity=self.wait_job(deployment)
         logs=self.api.get('services/'+identity+'/logs?since=1970-01-01T00:00:00Z')
-        require(any(item.get('line')=='LARK_ROLLUP_DEPLOYED l1=686868 l2=696969' for item in logs),
+        require(any(item.get('line','').strip()=='LARK_ROLLUP_DEPLOYED l1=686868 l2=696969' for item in logs),
                 'deployment has no expected completion marker')
         self.rollup['phase']='runtime';self.state.save()
         for stack in (L2,EXPLORERS):

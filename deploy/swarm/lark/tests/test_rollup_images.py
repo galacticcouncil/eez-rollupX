@@ -60,6 +60,9 @@ class ImagesTest(unittest.TestCase):
             evidence=images.verify(refs,manifest)
             self.assertEqual(len(evidence),5)
             self.assertEqual(inspect.call_count,5)
+            manifest['build_method']='manual'
+            manifest['qualification']='live-staging-checks-pending'
+            self.assertEqual(images.verify(refs,manifest),evidence)
             labels['io.eez.protocol.revision']='0'*40
             with self.assertRaisesRegex(DeploymentError,'identity mismatch'):images.verify(refs,manifest)
         for key,value in (('published',False),('root_commit','0'*40),('profile','debug')):

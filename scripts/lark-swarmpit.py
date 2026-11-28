@@ -71,7 +71,10 @@ class Swarmpit:
         fields = {"volumes": "volumeName", "secrets": "secretName", "configs": "configName"}
         if resource in fields:
             name = body.get(fields[resource], "")
-            allowed = bool(re.fullmatch(r"eez-lark-1-[a-z0-9-]+", name))
+            # File-derived config names can retain an extension (nginx.conf).
+            pattern = (r"eez-lark-1-[a-z0-9-]+(?:\.[a-z0-9-]+)*" if resource == "configs"
+                       else r"eez-lark-1-[a-z0-9-]+")
+            allowed = bool(re.fullmatch(pattern, name))
         elif resource == "stacks" or re.fullmatch(r"stacks/eez-lark-1(?:-[a-z0-9-]+)?", resource):
             name = body.get("name", "")
             allowed = (name == "eez-lark-1" or bool(re.fullmatch(r"eez-lark-1-[a-z0-9-]+", name)))
@@ -185,7 +188,7 @@ def main():
             operation.add_argument("--cast", type=Path, required=True, help="pinned Foundry 1.7.1 cast binary")
         if command == "bootstrap-rollup":
             operation.add_argument("--images", type=Path, required=True, help="JSON object with five GHCR digest references")
-            operation.add_argument("--runtime-manifest", type=Path, required=True, help="qualified CI schema-2 runtime manifest")
+            operation.add_argument("--runtime-manifest", type=Path, required=True, help="schema-2 runtime manifest (CI release or manual staging build)")
     args = parser.parse_args()
     try:
         if args.command == "inspect":

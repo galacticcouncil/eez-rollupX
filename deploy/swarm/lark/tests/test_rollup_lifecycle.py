@@ -7,6 +7,8 @@ import io
 import json
 from pathlib import Path
 import tempfile
+import shutil
+import subprocess
 import unittest
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -41,7 +43,8 @@ class RollupApi(PbsApi):
             service=next(s for s in self.items['services'] if s['id']==path.split('/')[1])
             stack=service['stack']
             if stack==life.PREFIX+'-l2-deploy':
-                return [{'line':'LARK_ROLLUP_DEPLOYED l1=686868 l2=696969'}]
+                # Swarmpit may retain transport padding on Docker log lines.
+                return [{'line':' LARK_ROLLUP_DEPLOYED l1=686868 l2=696969\r'}]
             prefix=life.PREFIX+'-rollup-'
             if stack.startswith(prefix):
                 step=stack[len(prefix):]
@@ -148,6 +151,19 @@ class RollupLifecycleTest(unittest.TestCase):
             service['command']=['operator-edit']
             with self.assertRaisesRegex(life.DeploymentError,'runtime settings changed'):operator.all_scale(0)
             self.assertEqual(len(api.writes),before)
+
+    @unittest.skipUnless(shutil.which('docker'), 'Docker CLI required for static Swarm rendering')
+    def test_readiness_jobs_pass_real_swarm_compose_interpolation(self):
+        with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+            api=RollupApi(state);operator,tool=self.base(state,api)
+            self.activate(operator,tool)
+            for step in ('l2-check-1','explorers-check-1'):
+                name=state.data['rollup']['jobs'][step]
+                spec=state.data['stacks'][name]['compose']
+                result=subprocess.run(['docker','stack','config','--compose-file','-'],
+                    input=json.dumps(spec),text=True,capture_output=True)
+                self.assertEqual(result.returncode,0,result.stderr)
+                self.assertEqual(spec['services']['job']['entrypoint'][:2],['timeout','1800'])
 
     def test_failed_deployment_remains_owned_and_does_not_resign_or_start_readers(self):
         with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:

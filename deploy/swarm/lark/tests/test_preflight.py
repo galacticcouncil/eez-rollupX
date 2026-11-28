@@ -75,6 +75,26 @@ class ApiTest(unittest.TestCase):
             with self.assertRaises(lark.PreflightError):
                 client.get('services/'+NODE+'/logs?since=0')
 
+    def test_prepared_rollup_config_names_pass_the_actual_api_boundary(self):
+        from test_rollup import inputs
+        bundle = lark.prepare_rollup(inputs())
+        with tempfile.TemporaryDirectory() as directory:
+            client = self.client(directory)
+            client.request = Mock(return_value=None)
+            for name, config in bundle['configs'].items():
+                client.post('configs', {'configName': name, 'data': config['data']})
+            self.assertEqual(client.request.call_count, len(bundle['configs']))
+            self.assertTrue(any('nginx.conf-' in name for name in bundle['configs']))
+            client.request.reset_mock()
+            for kind, field, name in [('configs', 'configName', 'eez-lark-10-config'),
+                                      ('configs', 'configName', 'eez-lark-1-../config'),
+                                      ('configs', 'configName', 'eez-lark-1-a..b'),
+                                      ('secrets', 'secretName', 'eez-lark-1-a.b'),
+                                      ('volumes', 'volumeName', 'eez-lark-1-a.b')]:
+                with self.subTest(kind=kind, name=name), self.assertRaises(lark.PreflightError):
+                    client.post(kind, {field: name})
+            client.request.assert_not_called()
+
     def test_redirects_and_server_error_bodies_cannot_expose_token(self):
         with self.assertRaises(lark.PreflightError):
             lark.NoRedirects().redirect_request(None, None, 302, '', {}, 'https://elsewhere.org')

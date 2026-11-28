@@ -28,6 +28,9 @@ class L2Test(unittest.TestCase):
             else:
                 self.assertIn("deployment:/out:ro", service["volumes"])
                 self.assertNotIn("genesis:/genesis:ro", service["volumes"])
+        # Shipping binaries select the private-Ethereum engine with this enum value.
+        # A network/resource rename must not change the accepted runtime selector.
+        self.assertEqual(stack["services"]["eez-node"]["environment"]["EEZ_L1_CHAIN"], "devnet")
         self.assertNotIn("secrets", stack["services"]["eez-proof-signer"])
         self.assertEqual(stack["volumes"]["node"]["name"], "eez-localnet-424242-node")
         self.assertEqual(stack["volumes"]["beacon"]["name"], "eez-localnet-424242-beacon")

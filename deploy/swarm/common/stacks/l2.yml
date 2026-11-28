@@ -19,7 +19,8 @@ template:
       - source: fixtures_v1
         target: /l2-fixtures.env
       environment:
-        EEZ_L1_CHAIN: localnet
+        # Private-Ethereum runtime mode; independent of the network/resource name.
+        EEZ_L1_CHAIN: devnet
         EEZ_L1_CHAIN_PATH: /out/l1-genesis.json
         EEZ_L1_CHAIN_CONFIG: /out/l1-genesis.json
         EEZ_L1_JWT_SECRET: /run/secrets/engine-jwt

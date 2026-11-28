@@ -1,4 +1,4 @@
-# Kurtosis local devnet
+# Kurtosis localnet
 
 This package runs a disposable local EEZ network for development and testing.
 It deploys the protocol contracts, generates a deployment-bound L2 genesis, and

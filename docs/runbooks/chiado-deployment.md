@@ -107,7 +107,7 @@ or local target-RPC URLs. The startup and teardown scripts support named stacks.
 | --- | --- |
 | [xchain-test.sh](../../scripts/xchain-test.sh) | Uses the default L1/L2 RPC and front ports even when `NODE_CONTAINER` is overridden. |
 | [run-chiado-mixed-validation.sh](../../scripts/run-chiado-mixed-validation.sh) and [run-chiado-fee-load.sh](../../scripts/run-chiado-fee-load.sh) | Use fixed default RPC/front ports and node/signer container names. Selecting another deployment directory alone still targets those endpoints. |
-| [devnet-test.sh](../../scripts/devnet-test.sh) | Defaults to the Chiado stack. For another stack, use its checkout and set `L1_RPC`, `L2_RPC`, `XCHAIN_L1` and `NODE_CONTAINER`. |
+| [localnet-test.sh](../../scripts/localnet-test.sh) | Defaults to the Chiado stack. For another stack, use its checkout and set `L1_RPC`, `L2_RPC`, `XCHAIN_L1` and `NODE_CONTAINER`. |
 | [run-chiado-staged-performance.sh](../../scripts/run-chiado-staged-performance.sh) | Reads RPCs, fronts and bindings from `DEVNET_ENV` (default `eez-core-protocol/chain.env`). Select the intended profile and matching `EEZ_STAGED_L2_CHAIN_ID`. |
 
 L2 HTTP, both fronts, and the L1 engine API bind all host interfaces. Restrict

@@ -61,7 +61,7 @@ L2_RECIPIENT="${L2_RECIPIENT:-0x$(openssl rand -hex 20)}"
 FILLER_RECIPIENT=0x2222222222222222222222222222222222222222
 
 # Snapshot of the composer log for the tally (docker logs, not a file).
-NODE_LOG="$(mktemp /tmp/devnet-test-nodelog.XXXXXX)"
+NODE_LOG="$(mktemp /tmp/localnet-test-nodelog.XXXXXX)"
 refresh_log() { docker logs "$NODE_CONTAINER" >"$NODE_LOG" 2>&1 || true; }
 cleanup() { rm -f "$NODE_LOG"; }
 trap cleanup EXIT
@@ -111,7 +111,7 @@ set -a; source "$REPO/deployments.env"; set +a
 L1_CHAIN_ID=$(cast chain-id --rpc-url "$L1_RPC")
 L2_CHAIN_ID=$(cast chain-id --rpc-url "$L2_RPC")
 USER_ADDR=$(cast wallet address --private-key "$EEZ_USER_KEY")
-echo "==> devnet cross-chain test"
+echo "==> localnet cross-chain test"
 echo "    L1 (internal) = $L1_RPC  (chain $L1_CHAIN_ID, head $L1_UP)"
 echo "    L2            = $L2_RPC  (chain $L2_CHAIN_ID, head $L2_UP)"
 echo "    registry      = $EEZ_REGISTRY_ADDRESS  rollupId=$EEZ_ROLLUP_ID"
@@ -331,9 +331,9 @@ for ok in "$ALL_PB_OK" "$L1_L2_OK" "$SETTER_OK" "$DEPOSIT_OK" "$DIV_OK"; do
     [[ "$ok" == "1" ]] || ALL_OK=0
 done
 if [[ "$ALL_OK" == "1" ]]; then
-    echo "==> DEVNET TEST PASSED ($WAVE_COUNT waves, ${#ALL_USER_TX_HASHES[@]} cross-chain ops, $PB_COUNT PBs)"
+    echo "==> LOCALNET TEST PASSED ($WAVE_COUNT waves, ${#ALL_USER_TX_HASHES[@]} cross-chain ops, $PB_COUNT PBs)"
     exit 0
 else
-    echo "==> DEVNET TEST FAILED"
+    echo "==> LOCALNET TEST FAILED"
     exit 1
 fi

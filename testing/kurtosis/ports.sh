@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Print the local devnet endpoints. Source this file to export them as
+# Print the localnet endpoints. Source this file to export them as
 # EEZ_LOCALNET_* variables in the current shell.
 
 eez_localnet_ports_main() {

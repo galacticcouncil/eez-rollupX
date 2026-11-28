@@ -78,9 +78,10 @@ class State(AbstractContextManager):
                 fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             self.data = json.loads(self.path.read_text()) if self.path.exists() else {
                 'schema': 1, 'target': self.target, 'resources': {}, 'stacks': {}, 'services': {}}
-            require(type(self.data.get('schema')) is int and self.data['schema'] in (1, 2)
+            require(type(self.data.get('schema')) is int and self.data['schema'] in (1, 2, 3)
                     and self.data.get('target') == self.target,
                     "saved Lark state belongs to another target or schema")
+            require(bool(self.data.get('rollup')) == (self.data['schema'] == 3), "rollup state requires schema 3")
         except (BlockingIOError, OSError, ValueError, DeploymentError):
             if self.lock:
                 self.lock.close()

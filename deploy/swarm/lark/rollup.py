@@ -34,6 +34,13 @@ def read_inputs(path):
     return json.loads(raw, object_pairs_hook=unique)
 
 
+def validate_images(images):
+    require(isinstance(images, dict) and set(images) == IMAGES, 'expected five image references')
+    for image in images.values():
+        require(isinstance(image, str) and '://' not in image and bool(re.fullmatch(
+            r'[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}', image)), 'images require immutable digest references')
+
+
 def validate(value):
     require(isinstance(value, dict) and set(value) == {
         'schema', 'node_id', 'receipt', 'images', 'accounts', 'l2_prefunds'}, 'invalid public rollup inputs')
@@ -41,10 +48,7 @@ def validate(value):
     require(isinstance(value['node_id'], str) and bool(re.fullmatch(r'[a-z0-9]{25}', value['node_id'])),
             'invalid Lark data-node ID')
     receipt_from_logs([{'line': 'LARK_PREPARED ' + json.dumps(value['receipt'])}])
-    require(isinstance(value['images'], dict) and set(value['images']) == IMAGES, 'expected five image references')
-    for image in value['images'].values():
-        require(isinstance(image, str) and '://' not in image and bool(re.fullmatch(
-            r'[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}', image)), 'images require immutable digest references')
+    validate_images(value['images'])
     require(isinstance(value['accounts'], dict) and set(value['accounts']) == ACCOUNTS, 'invalid public role addresses')
     fixtures = json.loads((REPO / 'genesis.dev.json').read_text())['alloc']
     forbidden = {address.lower().removeprefix('0x') for address, entry in fixtures.items()

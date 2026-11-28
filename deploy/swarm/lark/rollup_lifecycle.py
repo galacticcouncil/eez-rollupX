@@ -1,0 +1,280 @@
+"""Guarded Lark rollup provisioning over the existing namespace/state transport."""
+import base64
+from copy import deepcopy
+import hashlib
+import json
+import re
+import secrets
+from pathlib import Path
+
+from lifecycle import PREFIX, ROOT, digest, private_write, require
+from pbs import PbsLifecycle, RUNTIME_ROLES, RELAY, BUILDER, CAST_SHA256, public_record, quantity
+from rollup import ACCOUNTS, prepare
+from images import verify as verify_images
+
+L2 = PREFIX+'-l2'
+EXPLORERS = PREFIX+'-explorers'
+ROLLUP_ROLES = {**RUNTIME_ROLES, 'proof-signer':(L2,'eez-proof-signer'),
+                'l2-beacon':(L2,'eez-beacon'), 'l2-node':(L2,'eez-node'),
+                'explorer-db':(EXPLORERS,'postgres'),
+                **{name:(EXPLORERS,name) for name in (
+                    'l1-blockscout','l2-blockscout','l1-web','l2-web','l1-gateway','l2-gateway','verifier')}}
+
+
+class RollupLifecycle(PbsLifecycle):
+    @property
+    def rollup(self):
+        return self.data['rollup']
+
+    def runtime_roles(self):
+        return ROLLUP_ROLES if self.data.get('rollup') else super().runtime_roles()
+
+    def runtime_preflight(self):
+        super().runtime_preflight()
+        self.collision_check()
+
+    def guard_runtime(self):
+        self.runtime_preflight()
+
+    def collision_check(self):
+        # Check exact names/IDs; never adopt a task or secret created outside this state.
+        auto_networks = set()
+        for stack, entry in self.data['stacks'].items():
+            definitions = entry['compose'].get('networks', {'default':{}})
+            auto_networks.update(definition.get('name', stack+'_'+name) for name, definition in definitions.items()
+                                 if not definition.get('external'))
+        for kind, field in (('stacks','stackName'), ('services','serviceName'), ('volumes','volumeName'),
+                            ('secrets','secretName'), ('configs','configName'), ('networks','networkName')):
+            recorded = self.data[kind] if kind in ('stacks','services') else self.data['resources'].get(kind,{})
+            for item in self.api.get(kind):
+                name = item.get(field,'')
+                if not (name == PREFIX or name.startswith((PREFIX+'-',PREFIX+'_'))):continue
+                if kind == 'networks' and name in auto_networks:continue
+                require(name in recorded, 'unknown EEZ resource exists; refusing rollup resource adoption')
+                if kind not in ('stacks',):
+                    require(recorded[name] != 'pending' and recorded[name] == item.get('id'),
+                            'EEZ resource identity changed or an earlier POST is inconclusive')
+
+    def claim_rollup(self, images, manifest, evidence):
+        require(self.data.get('pbs',{}).get('qualified'), 'qualify the existing PBS before adding the rollup')
+        self.guard_runtime()
+        require(all(service['deploy']['replicas']==1 for stack in (PREFIX,RELAY,BUILDER)
+                    for service in self.data['stacks'][stack]['compose']['services'].values()),
+                'start the existing L1/PBS before rollup bootstrap')
+        self.collision_check()
+        credential_names={'deployer-env','node-env','signer-env',
+            'explorer-postgres-password','explorer-l1-password','explorer-l2-password',
+            'explorer-l1-web-secret','explorer-l2-web-secret'}
+        for role in ACCOUNTS:
+            stem='rollup-'+role.replace('_','-')
+            credential_names.update((stem+'.json',stem+'-mnemonic'))
+        require(not any((self.state.directory/name).exists() for name in credential_names),
+                'rollup credential files exist without ownership state; inspect before adoption')
+        backup=self.state.directory/'state-before-rollup.json'
+        if backup.exists():
+            require(digest(json.loads(self.private_file('state-before-rollup.json')))==digest(self.data),
+                    'pre-rollup backup differs; inspect before recovery')
+        else:private_write(backup,json.dumps(self.data,indent=2)+'\n')
+        self.data['schema'] = 3  # Older L1/PBS-only helpers must reject this extended lifecycle.
+        self.data['rollup'] = {'phase':'credentials','images':images,'manifest_sha256':digest(manifest),
+                              'image_checks':evidence,'accounts':{},'jobs':{},'transactions':{}}
+        self.state.save()
+
+    def credentials_rollup(self, tool):
+        for role in sorted(ACCOUNTS):
+            stem='rollup-'+role.replace('_','-')
+            filename=stem+'.json'
+            path=self.state.directory/filename
+            mnemonic_name=stem+'-mnemonic'
+            mnemonic_path=self.state.directory/mnemonic_name
+            if not mnemonic_path.exists():
+                require(not path.exists(), 'rollup wallet exists without its mnemonic; recover rather than regenerate')
+                generated=json.loads(self.cast(tool,'wallet','new-mnemonic','--words','24','--json'))
+                mnemonic=generated.get('mnemonic') if isinstance(generated,dict) else None
+                require(isinstance(mnemonic,str) and bool(re.fullmatch(r'(?:[a-z]+ ){23}[a-z]+',mnemonic)),
+                        'invalid generated rollup mnemonic')
+                private_write(mnemonic_path,mnemonic)
+            require(bool(re.fullmatch(r'(?:[a-z]+ ){23}[a-z]+',self.private_file(mnemonic_name))), 'invalid private mnemonic file')
+            wallet_args=['--mnemonic',str(mnemonic_path),'--mnemonic-derivation-path',"m/44'/60'/0'/0/0"]
+            address=self.cast(tool,'wallet','address',*wallet_args).lower()
+            private=self.cast(tool,'wallet','private-key',*wallet_args).lower()
+            require(bool(re.fullmatch(r'0x[0-9a-f]{40}',address)) and
+                    bool(re.fullmatch(r'0x[0-9a-f]{64}',private)) and int(private,16)>0, 'invalid derived private wallet')
+            if not path.exists():private_write(path,json.dumps({'address':address,'private_key':private}))
+            wallet=json.loads(self.private_file(filename))
+            require(wallet.get('address')==address and wallet.get('private_key')==private,
+                    'private rollup wallet does not match its mnemonic')
+            require(role not in self.rollup['accounts'] or self.rollup['accounts'][role] == address,
+                    'private rollup wallet changed; refusing credential replacement')
+            self.rollup['accounts'][role]=address
+            self.state.save()
+        def key(role):
+            return json.loads(self.private_file('rollup-'+role.replace('_','-')+'.json'))['private_key']
+        files={'deployer-env':'EEZ_DEPLOY_KEY='+key('deployer')+'\nEEZ_L1_POSTER_KEY='+key('poster')+'\nEEZ_PROOF_SIGNER_KEY='+key('attester')+'\n',
+               'node-env':'EEZ_L1_POSTER_KEY='+key('poster')+'\n',
+               'signer-env':'EEZ_PROOF_SIGNER_KEY='+key('attester')+'\n'}
+        for name, content in files.items():
+            path=self.state.directory/name
+            if not path.exists():private_write(path,content)
+            require(self.private_file(name)==content.strip(), 'private role file changed; reconcile before deployment')
+        for name in ('explorer-postgres-password','explorer-l1-password','explorer-l2-password',
+                     'explorer-l1-web-secret','explorer-l2-web-secret'):
+            path=self.state.directory/name
+            if not path.exists():private_write(path,secrets.token_hex(64 if name.endswith('web-secret') else 32))
+            require(bool(re.fullmatch(r'[0-9a-f]{128}' if name.endswith('web-secret') else r'[0-9a-f]{64}',self.private_file(name))),
+                    'invalid explorer credential file')
+        values={'schema':1,'node_id':self.data['node_id'],'receipt':self.data['receipt'],
+                'images':self.rollup['images'],'accounts':self.rollup['accounts'],
+                'l2_prefunds':{address:str(10**24) for address in self.rollup['accounts'].values()}}
+        bundle=prepare(values)
+        if 'bundle' in self.rollup:
+            require(digest(self.rollup['bundle']) == digest(bundle), 'rollup source/configuration changed; use the matching checkout')
+        else:
+            self.rollup['bundle']=bundle
+            self.state.save()
+        return bundle
+
+    def job_rollup(self, step, filename, value=None, *, deployment=False, explorers=False):
+        name=self.rollup['jobs'].get(step)
+        if name is None:
+            name=PREFIX+'-rollup-'+step
+            self.rollup['jobs'][step]=name;self.state.save()
+        if name not in self.data['stacks']:
+            config=self.config(filename)
+            spec=self.runtime_job(config)
+            job=spec['services']['job']
+            job['image']=self.rollup['images']['deploy']
+            data=self.public_config('rollup-'+step,value or {})
+            job['configs'].append({'source':'input','target':'/input.json'})
+            spec['configs']['input']={'external':True,'name':data}
+            job['environment']['EEZ_L2_CHAIN_ID']='696969'
+            if filename in ('../common/checks/l2.sh','../common/checks/explorers.sh'):
+                job['entrypoint']=['bash','-c','deadline=$((SECONDS+1800)); while ((SECONDS<deadline)); do bash /job.sh && exit 0; sleep 12; done; exit 1']
+            if deployment:
+                job['volumes'].append('deployment:/out:ro')
+                spec['volumes']['deployment']={'external':True,'name':PREFIX+'-696969-deployment'}
+            if explorers:
+                job['networks'].append('explorers')
+                spec['networks']['explorers']={'external':True,'name':EXPLORERS+'_explorers'}
+            self.submit(name,spec)
+        else:self.submit(name,self.data['stacks'][name]['compose'])
+        identity=self.wait_job(name)
+        return self.api.get('services/'+identity+'/logs?since=1970-01-01T00:00:00Z')
+
+    def signed_rollup_transaction(self, step, tool, target, recipient, amount, data='0x'):
+        if step in self.rollup['transactions']:return self.rollup['transactions'][step]
+        require((target=='l1' and data=='0x') or (target=='l2' and data=='0xd09de08a'), 'unsupported bootstrap transaction')
+        sender=self.data['receipt']['treasury'].lower() if target=='l1' else self.rollup['accounts']['poster']
+        snapshot=public_record(self.job_rollup(step+'-snapshot','scripts/rollup-snapshot.sh',
+            {'sender':sender,'target':target},deployment=target=='l2'),'LARK_ROLLUP_SNAPSHOT')
+        require(snapshot.get('sender') == sender and snapshot.get('target') == target, 'wrong transaction snapshot')
+        nonce,balance,fee=(quantity(snapshot.get(key)) for key in ('nonce','balance','base_fee'))
+        gas=21000 if target=='l1' else 100000
+        price=2*fee+2_000_000_000
+        require(nonce < 2**64 and balance >= amount+gas*price, 'rollup transaction nonce/balance is invalid')
+        before=quantity(snapshot.get('counter')) if target=='l2' else 0
+        require(before<1000000,'counter is outside the initial canary range')
+        if target=='l1':wallet=['--mnemonic',str(self.state.directory/'validator-mnemonic'),
+                               '--mnemonic-derivation-path',"m/44'/60'/0'/0/0"]
+        else:
+            wallet=['--mnemonic',str(self.state.directory/'rollup-poster-mnemonic'),
+                    '--mnemonic-derivation-path',"m/44'/60'/0'/0/0"]
+        require(self.cast(tool,'wallet','address',*wallet).lower()==sender, 'rollup funding signer does not match genesis')
+        raw=self.cast(tool,'mktx','--legacy','--chain','686868' if target=='l1' else '696969',
+                      '--nonce',str(nonce),'--gas-limit',str(gas),'--gas-price',str(price),'--value',str(amount),
+                      '--rpc-url','http://127.0.0.1:1','--rpc-timeout','1',*wallet,recipient,*(['increment()'] if target=='l2' else []))
+        require(bool(re.fullmatch(r'0x[0-9a-f]+',raw)) and len(raw)>130, 'invalid signed rollup transaction')
+        tx_hash=self.cast(tool,'keccak',raw)
+        require(bool(re.fullmatch(r'0x[0-9a-f]{64}',tx_hash)), 'invalid signed transaction hash')
+        result={'sender':sender,'recipient':recipient,'target':target,'nonce':hex(nonce),'value':hex(amount),
+                'data':data,'raw':raw,'hash':tx_hash}
+        if target=='l2':
+            result['expected_counter_after']=str(before+1)
+        self.rollup['transactions'][step]=result;self.state.save()
+        return result
+
+    def transfer_rollup(self, step, transaction):
+        proof=public_record(self.job_rollup(step,'scripts/rollup-transfer.sh',transaction),'LARK_ROLLUP_TRANSFER')
+        require(proof.get('hash')==transaction['hash'] and proof.get('target')==transaction['target'], 'wrong rollup transaction receipt')
+        self.rollup.setdefault('receipts',{})[step]=proof;self.state.save()
+        return proof
+
+    def bootstrap_rollup(self, images, manifest, tool):
+        require(self.data.get('pbs',{}).get('qualified'), 'qualify PBS first')
+        if self.data.get('rollup'):
+            require(self.rollup['images']==images and self.rollup['manifest_sha256']==digest(manifest),
+                    'rollup inputs changed; no automatic redeployment or key rotation')
+            if self.rollup.get('phase') in ('ready','started','stopped'):
+                self.guard_runtime();self.collision_check()
+                return self.status()
+        require(hashlib.sha256(tool.read_bytes()).hexdigest()==CAST_SHA256,'use the pinned Foundry tool')
+        evidence=verify_images(images,manifest)  # Before private file creation or remote mutation.
+        if not self.data.get('rollup'):self.claim_rollup(images,manifest,evidence)
+        self.guard_runtime();self.collision_check()
+        bundle=self.credentials_rollup(tool)
+        for name, definition in bundle['configs'].items():
+            self.resource('configs',name,{'configName':name,'data':definition['data']})
+        for name in bundle['required_volumes']:
+            self.resource('volumes',name,{'volumeName':name,'driver':'local','options':[]})
+        for name in bundle['required_secrets']:
+            if name==PREFIX+'-engine-jwt':continue
+            require(name.startswith(PREFIX+'-'),'foreign rollup secret')
+            self.secret(name[len(PREFIX)+1:])
+        for role, amount in (('deployer',1000*10**18),('poster',1000*10**18)):
+            step='fund-'+role
+            transaction=self.signed_rollup_transaction(step,tool,'l1',self.rollup['accounts'][role],amount)
+            self.transfer_rollup(step,transaction)
+        self.rollup['phase']='deploying';self.state.save()
+        deployment=PREFIX+'-l2-deploy'
+        self.submit(deployment,bundle['stacks'][deployment])
+        identity=self.wait_job(deployment)
+        logs=self.api.get('services/'+identity+'/logs?since=1970-01-01T00:00:00Z')
+        require(any(item.get('line')=='LARK_ROLLUP_DEPLOYED l1=686868 l2=696969' for item in logs),
+                'deployment has no expected completion marker')
+        self.rollup['phase']='runtime';self.state.save()
+        for stack in (L2,EXPLORERS):
+            if stack not in self.data['stacks']:
+                spec=deepcopy(bundle['stacks'][stack])
+                for service in spec['services'].values():service['deploy']['replicas']=0
+                self.initial_stack(stack,spec)
+            else:self.verify_stack(stack)
+        # Existing L1/PBS roles are already running; only new owned roles change.
+        from pbs import SwarmpitRuntime
+        from runtime_lifecycle import change
+        change(SwarmpitRuntime(self),1)
+        self.rollup['phase']='canary';self.state.save()
+        transaction=self.signed_rollup_transaction('counter',tool,'l2','0x0000000000000000000000000000000000000800',0,'0xd09de08a')
+        proof=self.transfer_rollup('counter',transaction)
+        self.job_rollup('settlement','scripts/rollup-settlement.sh',{**transaction,**proof},deployment=True)
+        self.rollup_check()
+        self.rollup['phase']='ready';self.state.save()
+        return self.status()
+
+    def rollup_check(self):
+        require(L2 in self.data['stacks'] and EXPLORERS in self.data['stacks'], 'resume rollup bootstrap before checking it')
+        self.guard_runtime()
+        self.pbs_check()
+        counter=self.rollup.get('check_count',0)+1
+        self.rollup['check_count']=counter;self.state.save()
+        self.job_rollup('l2-check-'+str(counter),'../common/checks/l2.sh',deployment=True)
+        self.job_rollup('explorers-check-'+str(counter),'../common/checks/explorers.sh',explorers=True)
+        return {'phase':'ready','l1_chain_id':686868,'l2_chain_id':696969}
+
+    def all_scale(self, replicas):
+        if self.data.get('rollup'):
+            require(self.rollup.get('phase') in ('ready','started','stopped'), 'resume rollup bootstrap before lifecycle changes')
+        result=super().all_scale(replicas)
+        if self.data.get('rollup'):
+            self.rollup['phase']='started' if replicas else 'stopped';self.state.save()
+        return self.status() if self.data.get('rollup') else result
+
+    def status(self):
+        result=super().status()
+        if self.data.get('rollup'):
+            result['rollup']={key:self.rollup.get(key) for key in ('phase','accounts','images')}
+            for stack in (L2,EXPLORERS):
+                if stack in self.data['stacks']:
+                    result['services'] += [{'name':s['serviceName'],'state':s.get('state'),
+                                           'replicas':s.get('replicas'),'status':s.get('status',{}).get('tasks')}
+                                          for s in self.api.get('stacks/'+stack+'/services')]
+        return result

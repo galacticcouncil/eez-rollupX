@@ -1,0 +1,225 @@
+"""Full rollup activation against a scoped API, with deterministic private test wallets."""
+from contextlib import redirect_stdout
+from copy import deepcopy
+import base64
+import hashlib
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from unittest.mock import patch
+
+import lifecycle as life
+import rollup_lifecycle as roll
+import test_pbs as pbs_tests
+from test_pbs import PbsApi, RELAY, BUILDER
+from test_lifecycle import runtime, RECEIPT
+from test_rollup import inputs
+
+
+class RollupApi(PbsApi):
+    def __init__(self,state):
+        super().__init__(state)
+        self.items['configs']=[]
+        self.fail_deployment=False
+        self.fail_secret=False
+
+    def post(self,path,body):
+        if self.fail_secret and path=='secrets' and body.get('secretName','').endswith('deployer-env'):
+            raise life.DeploymentError('lost resource response')
+        return super().post(path,body)
+
+    def get(self,path):
+        if path.startswith('services/') and path.endswith('/tasks'):
+            service=next(s for s in self.items['services'] if s['id']==path.split('/')[1])
+            if service['stack']==life.PREFIX+'-l2-deploy':
+                return [{'state':'failed' if self.fail_deployment else 'complete'}]
+        if path.startswith('services/') and '/logs' in path:
+            service=next(s for s in self.items['services'] if s['id']==path.split('/')[1])
+            stack=service['stack']
+            if stack==life.PREFIX+'-l2-deploy':
+                return [{'line':'LARK_ROLLUP_DEPLOYED l1=686868 l2=696969'}]
+            prefix=life.PREFIX+'-rollup-'
+            if stack.startswith(prefix):
+                step=stack[len(prefix):]
+                if step.endswith('-snapshot'):
+                    target='l2' if step.startswith('counter') else 'l1'
+                    funded=len(self.state.data['rollup'].get('receipts',{}))
+                    result={'schema':1,'target':target,
+                        'sender':RECEIPT['treasury'] if target=='l1' else self.state.data['rollup']['accounts']['poster'],
+                        'nonce':hex(3+funded) if target=='l1' else '0x0',
+                        'balance':hex(10**25),'base_fee':'0x7','counter':'0x0'}
+                    return [{'line':'LARK_ROLLUP_SNAPSHOT '+json.dumps(result)}]
+                if step in ('fund-deployer','fund-poster','counter'):
+                    tx=self.state.data['rollup']['transactions'][step]
+                    return [{'line':'LARK_ROLLUP_TRANSFER '+json.dumps({'schema':1,'target':tx['target'],
+                        'hash':tx['hash'],'block_hash':'0x'+'ab'*32,'block_number':'0x100'})}]
+                return [{'line':'LARK_ROLLUP_SETTLED'}]
+        return super().get(path)
+
+
+class RollupLifecycleTest(unittest.TestCase):
+    def base(self,state,api):
+        helper=pbs_tests.PbsTest()
+        helper.base(state,api)
+        helper.bootstrap(state,api)
+        self.sequence=100
+        self.cast_calls=[]
+        tool=state.directory/'cast'
+        operator=roll.RollupLifecycle(api,state,runtime,30)
+        return operator,tool
+
+    def cast(self,tool,*args):
+        self.cast_calls.append(args)
+        if args[:2]==('wallet','new-mnemonic'):
+            self.sequence+=1
+            return json.dumps({'mnemonic':' '.join(['seed'+chr(97+self.sequence-101)]*24)})
+        if args[0]=='wallet' and args[1] in ('address','private-key'):
+            filename=Path(args[args.index('--mnemonic')+1])
+            if filename.name=='validator-mnemonic':return RECEIPT['treasury']
+            number=101+ord(filename.read_text().split()[0][-1])-ord('a')
+            return '0x'+format(number,'064x') if args[1]=='private-key' else '0x'+format(4096+number,'040x')
+        if args[0]=='mktx':return '0x'+'ab'*100+format(len(self.cast_calls),'04x')
+        if args[0]=='keccak':return '0x'+hashlib.sha256(args[1].encode()).hexdigest()
+        raise AssertionError('unexpected cast command')
+
+    def activate(self,operator,tool):
+        with patch.object(roll,'CAST_SHA256',hashlib.sha256(tool.read_bytes()).hexdigest()), \
+             patch.object(roll,'verify_images',return_value={'verified':'test'}), \
+             patch.object(operator,'cast',side_effect=self.cast),redirect_stdout(io.StringIO()):
+            return operator.bootstrap_rollup(inputs()['images'],{'manifest':'test'},tool)
+
+    def test_bootstrap_and_restart_reuse_keys_bytes_definitions_and_unrelated_services(self):
+        with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+            api=RollupApi(state);operator,tool=self.base(state,api)
+            before=deepcopy(api.items['services'])
+            start=len(api.writes)
+            (state.directory/'rollup-images.json').write_text('{}')
+            result=self.activate(operator,tool)
+            self.assertEqual(result['rollup']['phase'],'ready')
+            self.assertEqual(state.data['schema'],3)
+            self.assertEqual(len(result['services']),21)
+            self.assertEqual(api.items['services'][:len(before)],before)
+            self.assertEqual(sum(args[:2]==('wallet','new-mnemonic') for args in self.cast_calls),7)
+            self.assertEqual(sum(args[0]=='mktx' for args in self.cast_calls),3)
+            self.assertTrue(all('--private-key' not in args for args in self.cast_calls))
+            self.assertTrue((state.directory/'state-before-rollup.json').exists())
+            for file in state.directory.iterdir():
+                if file.name != 'rollup-images.json' and file.name.startswith(('rollup-','deployer-env','node-env','signer-env','explorer-')):
+                    self.assertEqual(file.stat().st_mode & 0o777,0o600)
+            private_keys=[json.loads((state.directory/('rollup-'+role.replace('_','-')+'.json')).read_text())['private_key']
+                          for role in roll.ACCOUNTS]
+            for path,body in api.writes[start:]:
+                if path=='configs':
+                    content=base64.b64decode(body['data']).decode()
+                    for key in private_keys:self.assertNotIn(key,content)
+                if path.startswith('stacks/'):
+                    self.assertNotIn(path,('stacks/'+life.PREFIX,'stacks/'+RELAY,'stacks/'+BUILDER))
+            keys={path.name:path.read_bytes() for path in state.directory.glob('rollup-*.json')}
+            transactions=deepcopy(state.data['rollup']['transactions'])
+            writes=len(api.writes);calls=len(self.cast_calls)
+            self.activate(operator,tool)
+            self.assertEqual(len(api.writes),writes)
+            self.assertEqual(len(self.cast_calls),calls)
+            down=operator.all_scale(0)
+            self.assertEqual(down['rollup']['phase'],'stopped')
+            self.assertTrue(all(service['replicas']==0 for service in api.items['services'] if service['stack'] in (life.PREFIX,RELAY,BUILDER,roll.L2,roll.EXPLORERS)))
+            operator.all_scale(1)
+            self.assertEqual(state.data['rollup']['phase'],'started')
+            self.assertEqual(transactions,state.data['rollup']['transactions'])
+            self.assertEqual(keys,{path.name:path.read_bytes() for path in state.directory.glob('rollup-*.json')})
+            self.assertEqual(api.items['services'][0],before[0])
+            self.assertEqual(state.data['pbs']['start_count'],1)
+
+    def test_old_state_backup_and_live_runtime_edits_cannot_authorize_partial_lifecycle(self):
+        with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+            api=RollupApi(state);operator,tool=self.base(state,api)
+            self.activate(operator,tool)
+            installed=deepcopy(state.data)
+            state.data=json.loads((state.directory/'state-before-rollup.json').read_text())
+            before=len(api.writes)
+            with self.assertRaisesRegex(life.DeploymentError,'unknown EEZ resource'):operator.all_scale(0)
+            self.assertEqual(len(api.writes),before)
+            state.data=installed
+            service=next(item for item in api.items['services'] if item['serviceName']==roll.L2+'_eez-node')
+            service['command']=['operator-edit']
+            with self.assertRaisesRegex(life.DeploymentError,'runtime settings changed'):operator.all_scale(0)
+            self.assertEqual(len(api.writes),before)
+
+    def test_failed_deployment_remains_owned_and_does_not_resign_or_start_readers(self):
+        with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+            api=RollupApi(state);operator,tool=self.base(state,api);api.fail_deployment=True
+            with self.assertRaisesRegex(life.DeploymentError,'one-shot job failed'):self.activate(operator,tool)
+            self.assertNotIn(roll.L2,state.data['stacks'])
+            calls=len(self.cast_calls);writes=len(api.writes)
+            with self.assertRaisesRegex(life.DeploymentError,'one-shot job failed'):self.activate(operator,tool)
+            self.assertEqual(len(api.writes),writes)
+            self.assertEqual(sum(args[0]=='mktx' for args in self.cast_calls),2)
+            self.assertEqual(sum(args[:2]==('wallet','new-mnemonic') for args in self.cast_calls),7)
+            self.assertGreater(len(self.cast_calls),calls)  # Existing wallet addresses are revalidated, never regenerated.
+            with self.assertRaisesRegex(life.DeploymentError,'resume rollup bootstrap'):operator.all_scale(0)
+
+    def test_unavailable_images_or_unknown_namespace_objects_prevent_credentials_and_mutation(self):
+        for failure in ('images','collision'):
+            with self.subTest(failure=failure),tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+                api=RollupApi(state);operator,tool=self.base(state,api)
+                if failure=='collision':api.items['secrets'].append({'secretName':life.PREFIX+'-node-env','id':'foreign'})
+                before=deepcopy(state.data);writes=len(api.writes)
+                with patch.object(roll,'CAST_SHA256',hashlib.sha256(tool.read_bytes()).hexdigest()), \
+                     patch.object(roll,'verify_images',side_effect=life.DeploymentError('unavailable') if failure=='images' else None):
+                    with self.assertRaises(life.DeploymentError):operator.bootstrap_rollup(inputs()['images'],{},tool)
+                self.assertEqual(before,state.data)
+                self.assertEqual(len(api.writes),writes)
+                self.assertFalse(list(state.directory.glob('rollup-*.json')))
+
+    def test_uncertain_secret_post_and_changed_inputs_never_retry_or_adopt(self):
+        with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+            api=RollupApi(state);operator,tool=self.base(state,api);api.fail_secret=True
+            with self.assertRaisesRegex(life.DeploymentError,'lost resource response'):self.activate(operator,tool)
+            self.assertEqual(state.data['resources']['secrets'][life.PREFIX+'-deployer-env'],'pending')
+            with self.assertRaisesRegex(life.DeploymentError,'earlier resource POST is inconclusive'):self.activate(operator,tool)
+            changed=inputs()['images'];changed['node']='ghcr.io/other/node@sha256:'+'f'*64
+            with self.assertRaisesRegex(life.DeploymentError,'inputs changed'):
+                operator.bootstrap_rollup(changed,{'manifest':'test'},tool)
+            self.assertEqual(sum(args[0]=='mktx' for args in self.cast_calls),0)
+
+
+class NativeWalletTest(unittest.TestCase):
+    def test_pinned_foundry_generates_private_roles_and_signs_counter_without_rpc_or_key_arguments(self):
+        import shutil,subprocess
+        tool=shutil.which('cast')
+        if not tool or hashlib.sha256(Path(tool).read_bytes()).hexdigest()!=roll.CAST_SHA256:
+            self.skipTest('requires the pinned Foundry 1.7.1 cast on PATH')
+        with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+            state.data.update(schema=3,node_id='a'*25,receipt=RECEIPT,
+                rollup={'accounts':{},'transactions':{},'images':inputs()['images']})
+            operator=roll.RollupLifecycle(None,state,runtime,30)
+            original=operator.cast;arguments=[]
+            def capture(tool,*args):
+                arguments.append(args)
+                return original(tool,*args)
+            with patch.object(operator,'cast',side_effect=capture):
+                bundle=operator.credentials_rollup(Path(tool))
+                keys={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in state.directory.glob('rollup-*')}
+                operator.credentials_rollup(Path(tool))
+                self.assertEqual(keys,{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in state.directory.glob('rollup-*')})
+                self.assertEqual(len(set(bundle['accounts'].values())),7)
+                snapshot={'schema':1,'sender':state.data['rollup']['accounts']['poster'],'target':'l2',
+                          'nonce':'0x0','balance':hex(10**24),'base_fee':'0x7','counter':'0x0'}
+                with patch.object(operator,'job_rollup',return_value=[{'line':'LARK_ROLLUP_SNAPSHOT '+json.dumps(snapshot)}]) as job:
+                    tx=operator.signed_rollup_transaction('counter',Path(tool),'l2',
+                        '0x0000000000000000000000000000000000000800',0,'0xd09de08a')
+                    self.assertEqual(tx,operator.signed_rollup_transaction('counter',Path(tool),'l2',
+                        '0x0000000000000000000000000000000000000800',0,'0xd09de08a'))
+                    self.assertEqual(job.call_count,1)
+                self.assertTrue(all('--private-key' not in args for args in arguments))
+                self.assertEqual(sum(args[:2]==('wallet','new-mnemonic') for args in arguments),7)
+            decoded=json.loads(subprocess.check_output([tool,'decode-transaction',tx['raw'],'--json'],text=True))
+            if isinstance(decoded,str):decoded=json.loads(decoded)
+            self.assertEqual(int(decoded['chainId'],0) if isinstance(decoded['chainId'],str) else decoded['chainId'],696969)
+            self.assertEqual(decoded['to'].lower(),'0x0000000000000000000000000000000000000800')
+            self.assertEqual(decoded['input'],'0xd09de08a')
+            self.assertEqual(tx['expected_counter_after'],'1')

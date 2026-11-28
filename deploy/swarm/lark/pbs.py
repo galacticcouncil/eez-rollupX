@@ -40,15 +40,10 @@ RUNTIME_ROLES = {
 class SwarmpitRuntime:
     def __init__(self, operator):
         self.operator = operator
-        self.roles = {key:value for key,value in RUNTIME_ROLES.items() if value[0] in operator.data['stacks']}
+        self.roles = {key:value for key,value in operator.runtime_roles().items() if value[0] in operator.data['stacks']}
 
     def preflight(self):
-        operator = self.operator
-        operator.validate_node(operator.data['node_id'])
-        for stack in (PREFIX,RELAY,BUILDER):
-            if stack not in operator.data['stacks']:
-                continue
-            operator.verify_stack(stack)
+        self.operator.runtime_preflight()
 
     def apply(self, roles, replicas):
         changed = False
@@ -90,6 +85,14 @@ def quantity(value):
 
 
 class PbsLifecycle(Lifecycle):
+    def runtime_roles(self):
+        return RUNTIME_ROLES
+
+    def runtime_preflight(self):
+        self.validate_node(self.data['node_id'])
+        for stack in sorted({value[0] for value in self.runtime_roles().values()}):
+            if stack in self.data['stacks']:self.verify_stack(stack)
+
     @property
     def pbs(self):
         return self.data['pbs']

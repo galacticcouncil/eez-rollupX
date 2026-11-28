@@ -21,6 +21,8 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "deploy/swarm/lark"))
 from lifecycle import DeploymentError, Lifecycle, State  # noqa: E402
 from pbs import PbsLifecycle  # noqa: E402
+from rollup_lifecycle import RollupLifecycle  # noqa: E402
+from images import verify as verify_rollup_images  # noqa: E402
 from rollup import prepare as prepare_rollup, read_inputs  # noqa: E402
 
 
@@ -59,7 +61,7 @@ class Swarmpit:
         self.opener = urllib.request.build_opener(NoRedirects())
 
     def get(self, resource):
-        if (resource not in ("version", "nodes", "services", "stacks", "networks", "volumes", "secrets")
+        if (resource not in ("version", "nodes", "services", "stacks", "networks", "volumes", "secrets", "configs")
                 and not re.fullmatch(r"services/[a-z0-9]{25}/(?:tasks|logs\?since=1970-01-01T00:00:00Z)", resource)
                 and not re.fullmatch(r"stacks/eez-lark-1(?:-[a-z0-9-]+)?/(?:file|services)", resource)):
             raise PreflightError("unsupported preflight resource")
@@ -164,8 +166,11 @@ def main():
     render.add_argument("--fee-recipient", required=True)
     bundle = commands.add_parser("prepare-rollup", help="prepare public L2/deploy/explorer stacks offline; no keys or deployment")
     bundle.add_argument("--inputs", type=Path, required=True, help="public role, genesis receipt and image inputs")
+    verify = commands.add_parser("verify-rollup-images", help="verify anonymous GHCR access and runtime manifest identities")
+    verify.add_argument("--images", type=Path, required=True)
+    verify.add_argument("--runtime-manifest", type=Path, required=True)
     for command in ("bootstrap-l1", "l1-start", "l1-stop", "l1-status", "l1-check",
-                    "bootstrap-pbs", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs", "restart-builder"):
+                    "bootstrap-pbs", "bootstrap-rollup", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs", "restart-builder"):
         operation = commands.add_parser(command)
         operation.add_argument("--url", required=True)
         operation.add_argument("--token-file", type=Path,
@@ -176,12 +181,17 @@ def main():
             operation.add_argument("--node-id", required=True)
             operation.add_argument("--validator-tool", type=Path, required=True,
                                    help="eth2-val-tools extracted by deploy/swarm/lark/scripts/tools.sh")
-        if command in ("bootstrap-pbs", "probe-pbs"):
+        if command in ("bootstrap-pbs", "probe-pbs", "bootstrap-rollup"):
             operation.add_argument("--cast", type=Path, required=True, help="pinned Foundry 1.7.1 cast binary")
+        if command == "bootstrap-rollup":
+            operation.add_argument("--images", type=Path, required=True, help="JSON object with five GHCR digest references")
+            operation.add_argument("--runtime-manifest", type=Path, required=True, help="qualified CI schema-2 runtime manifest")
     args = parser.parse_args()
     try:
         if args.command == "inspect":
             result = inventory(Swarmpit(args.url, args.token_file))
+        elif args.command == "verify-rollup-images":
+            result = verify_rollup_images(read_inputs(args.images), read_inputs(args.runtime_manifest))
         elif args.command == "prepare-rollup":
             result = prepare_rollup(read_inputs(args.inputs))
         elif args.command == "render-l1":
@@ -191,7 +201,7 @@ def main():
                 raise PreflightError("timeout must be between 30 and 7200 seconds")
             api = Swarmpit(args.url, args.token_file)
             with State(args.state_dir, api.base, readonly=args.command in ("l1-status", "status")) as state:
-                lifecycle = PbsLifecycle(api, state, render_l1, args.timeout)
+                lifecycle = RollupLifecycle(api, state, render_l1, args.timeout)
                 if args.command == "bootstrap-l1":
                     result = lifecycle.bootstrap(args.node_id, args.validator_tool)
                 elif args.command == "l1-start":
@@ -202,10 +212,12 @@ def main():
                     result = lifecycle.check()
                 elif args.command == "bootstrap-pbs":
                     result = lifecycle.bootstrap_pbs(args.cast)
+                elif args.command == "bootstrap-rollup":
+                    result = lifecycle.bootstrap_rollup(read_inputs(args.images), read_inputs(args.runtime_manifest), args.cast)
                 elif args.command in ("up", "down"):
                     result = lifecycle.all_scale(int(args.command == "up"))
                 elif args.command == "check":
-                    result = lifecycle.pbs_check() if state.data.get('pbs') else lifecycle.check()
+                    result = lifecycle.rollup_check() if state.data.get('rollup') else lifecycle.pbs_check() if state.data.get('pbs') else lifecycle.check()
                 elif args.command == "diagnose":
                     result = lifecycle.diagnose()
                 elif args.command == "retry-canary":

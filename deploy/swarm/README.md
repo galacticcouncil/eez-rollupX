@@ -342,12 +342,61 @@ public deployment checksums; runtime services mount it read-only.
 The private-Ethereum runtime selector remains upstream `EEZ_L1_CHAIN=devnet` for
 both networks; this is independent of the localnet deployment name.
 
-Before activation: verify image provenance and anonymous pulls, generate/persist
-private roles and secrets, fund the L1 deployer/poster through the recorded offline
-signing path, then implement guarded Swarmpit bundle provisioning/reconciliation.
-No API activation command is provided yet. Runtime remains on private overlays;
-Lark DNS/TLS and external explorer access need explicit configuration. Backup/restore,
-new settlement/cross-chain checks and live explorer qualification remain required.
+## Activate the Lark rollup
+
+Use the five GHCR digests in an images JSON object with `node`, `signer`, `deploy`,
+`explorer_backend` and `explorer_frontend` keys. The first three must match the
+original schema-2 manifest from a fully qualified runtime build at this checkout's
+revision and Core pin. Keep that manifest unchanged. A manifest is an assertion,
+not CI attestation: obtain it from the completed build/test pipeline, following the
+[artifact/release procedure](../../docs/runbooks/public-release.md). Moving tags and
+unpublished runtime candidates are rejected.
+
+Verify availability before provisioning:
+
+```sh
+python3 scripts/lark-swarmpit.py verify-rollup-images \
+  --images ~/.config/eez-lark-1/rollup-images.json \
+  --runtime-manifest ~/.config/eez-lark-1/runtime-manifest.json
+```
+
+Requires Docker CLI/Buildx, but no local Docker daemon. Registry inspection uses
+an empty temporary credential configuration; it checks digest, linux/amd64 and,
+for runtime images, revision/source/protocol/profile labels. It downloads image
+metadata only, and does not push images or change package visibility.
+
+After L1/PBS is running and qualified, use the pinned Foundry tool:
+
+```sh
+python3 scripts/lark-swarmpit.py bootstrap-rollup \
+  --url "$LARK_SWARMPIT_URL" --cast /tmp/eez-lark-tools/cast \
+  --images ~/.config/eez-lark-1/rollup-images.json \
+  --runtime-manifest ~/.config/eez-lark-1/runtime-manifest.json
+```
+
+The command runs image checks again before creating credentials. It claims only
+unused EEZ names, backs up operation state, generates seven independent role
+wallets/mnemonics and explorer passwords in the private state directory, then
+constructs the bundle from their public addresses. Private values stay out of
+public configs and host command arguments. Existing wallet files are reused and
+checked; they are never silently replaced. Each private L2 role receives 1,000,000
+test ETH in fresh genesis. The existing L1 treasury funds the separate deployer
+and poster with 1,000 test ETH each, using recorded, locally signed transactions.
+The treasury mnemonic never goes to a remote job.
+
+Bootstrap uploads only owned configs/secrets, deploys contracts once, starts L2
+and both explorers through the common dependency engine, then submits one signed
+counter increment. It requires the exact receipt/effect and canonical L1 registry
+commitment advancement before accepting L2/explorer readiness. A lost response,
+failed one-shot job or partial contract broadcast stops the sequence and retains
+its state. Rerun with the same inputs/checkout to observe confirmed submissions;
+an inconclusive POST is never blindly retried. Do not delete claims or create
+replacement transactions as a recovery shortcut.
+
+Images are published separately from this command. No deployment has been qualified
+merely because these scripts/tests pass. Explorer access remains overlay-only;
+private DNS/TLS, full cross-chain/blob exercises and paired backup/restore still
+need their own live qualification.
 
 ## Lark operation
 
@@ -362,8 +411,11 @@ python3 scripts/lark-swarmpit.py check --url "$LARK_SWARMPIT_URL"
 
 Stop/start retain configuration, keys and volumes. The controller checks saved
 Swarmpit definitions and live configuration fingerprints before replica changes;
-reconcile intentional UI changes first. Existing operation-state schema 2 is retained;
-never restore a pre-PBS schema-1 backup while PBS is installed. L1-only start/stop
+reconcile intentional UI changes first. L1/PBS-only state remains schema 2. Rollup bootstrap upgrades to schema 3, so older
+helpers reject it rather than stopping only ten services. Upgrade the operator
+helper before bootstrapping; keep schema 3 while L2/explorers exist. Never restore
+the pre-rollup schema-2 or pre-PBS schema-1 backup over an installed extended stack.
+An unfinished rollup bootstrap must be reconciled before `up`/`down`. L1-only start/stop
 refuse once PBS exists. There is no automatic destructive Lark reset.
 
 To restart builder execution alone, or explicitly exercise a new start cycle:
@@ -383,8 +435,7 @@ one recovery only after a confirmed pre-submission readiness timeout, retaining
 signed bytes and the original failure. Uncertain/submitted failures need diagnosis.
 
 Remaining Lark work: verified published runtime/explorer images; role-specific
-L2 secrets/funding; activation of the prepared contract/genesis bundle; L2/explorer API
-reconciliation and private DNS/TLS; staging fees; fresh cross-chain/explorer and
+L2 bootstrap/live qualification and private DNS/TLS; staging fees; fresh cross-chain/explorer and
 recovery validation. ECDSA is the initial backend; ZisK/governance are separate work.
 
 ## Credentials and recovery
@@ -401,7 +452,10 @@ under `/run/secrets/`. Database launchers read passwords inside tasks. Relay use
 restricted non-superuser database login, not the PostgreSQL administrator. Builder
 signing configuration mounts only on builder execution. Validator keystores and
 password files live on its persistent volume. Lark treasury transactions are signed
-locally; remote jobs receive signed bytes. The API token stays with the operator.
+locally; remote jobs receive signed bytes. The API token stays with the operator. Rollup role mnemonics and wallet JSON files
+remain owner-private on the operator machine; back up both alongside state. The
+finite contract-deployment job temporarily receives the deployment/posting/signing
+keys required by existing deployment tooling; runtime node/signer secrets stay separate.
 Public metadata/configs must contain no private keys or passwords.
 
 Down/up reuse credentials. Local reset replaces them; Lark has no automatic key

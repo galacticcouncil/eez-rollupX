@@ -78,6 +78,90 @@ class RollupLifecycle(PbsLifecycle):
         logs=self.job_rollup('peers-'+str(counter),'scripts/rollup-peers.sh')
         return public_record(logs,'LARK_ROLLUP_PEERS')
 
+    def repair_l1_sync(self):
+        require(self.data.get('rollup'), 'install the rollup before repairing its L1 sync')
+        operations=((PREFIX,'beacon_udp_repair'),(BUILDER,'builder_beacon_udp_repair'),(L2,'rollup_beacon_udp_repair'),
+                    (PREFIX,'beacon_mesh_repair_v2'),(BUILDER,'builder_beacon_mesh_repair_v2'),(L2,'rollup_beacon_mesh_repair_v2'))
+        for stack,name in operations:
+            if self.pbs.get(name,{}).get('status')=='pending':self.transition(stack,name,lambda spec:None)
+        self.guard_runtime()
+        if 'l1_sync_repair' not in self.rollup:
+            backup=self.state.directory/'state-before-l1-sync-repair.json'
+            if backup.exists():
+                require(digest(json.loads(self.private_file(backup.name)))==digest(self.data), 'repair backup differs; inspect before recovery')
+            else:private_write(backup,json.dumps(self.data,indent=2)+'\n')
+            self.rollup['l1_sync_repair']={'phase':'updating'};self.state.save()
+        repair=self.rollup['l1_sync_repair']
+        if 'peer_ids' not in repair:
+            before=self.diagnose()
+            ids={role:node['identity']['peer_id'] for role,node in before['nodes'].items()}
+            require(set(ids)=={'beacon','builder-beacon','eez-beacon'} and
+                    all(re.fullmatch(r'[a-zA-Z0-9]{6,128}',peer) for peer in ids.values()), 'invalid private beacon identities')
+            require(self.pbs['bindings']['beacon_peer'].endswith('/'+ids['beacon']), 'canonical peer identity changed')
+            repair['peer_ids']=ids;self.state.save()
+        repair['phase']='updating';self.state.save()
+        ids=repair['peer_ids']
+        launcher=self.config('scripts/lighthouse-start.sh')
+        def discovery(spec,role):
+            service=spec['services'][role]
+            command=service['command']
+            command[:]=[arg for arg in command if arg not in ('--disable-discovery','--disable-enr-auto-update','--debug-level=debug')
+                        and not arg.startswith(('--enr-address=','--enr-udp-port=','--discovery-port=','--libp2p-addresses='))]
+            command += ['--discovery-port=9000','--enr-udp-port=9000','--disable-enr-auto-update',
+                        '--libp2p-addresses='+','.join('/dns4/'+host+'/tcp/9000/p2p/'+peer for host,peer in sorted(ids.items()) if host!=role)]
+            service['entrypoint']=['bash','/lighthouse-start.sh']
+            spec.setdefault('configs',{})['discovery_start_v1']={'external':True,'name':launcher}
+            mounts=service.setdefault('configs',[])
+            if not any(mount.get('target')=='/lighthouse-start.sh' for mount in mounts):
+                mounts.append({'source':'discovery_start_v1','target':'/lighthouse-start.sh'})
+        def launcher_projection(item,role,spec):
+            if role not in ('beacon','builder-beacon'):return
+            item['entrypoint']=spec['services'][role]['entrypoint']
+            mounts=item.setdefault('configs',[])
+            mount=next((m for m in mounts if m.get('configTarget')=='/lighthouse-start.sh'),None)
+            if mount is None:
+                mount={'configTarget':'/lighthouse-start.sh','uid':'0','gid':'0','mode':292};mounts.append(mount)
+            mount.update(id=self.data['resources']['configs'][launcher],configName=launcher)
+        self.transition(PREFIX,'beacon_mesh_repair_v2',lambda spec:discovery(spec,'beacon'),launcher_projection)
+        if 'bootstrap_enr' not in repair:
+            repair['peer_info_attempt']=repair.get('peer_info_attempt',0)+1;self.state.save()
+            peer=public_record(self.run_job('repair-mesh-peer-info-'+str(repair['peer_info_attempt']),'peer-info.sh'),'LARK_BEACON_PEER')
+            enr=peer.get('beacon_enr','')
+            require(bool(re.fullmatch(r'enr:[a-zA-Z0-9_-]{64,2048}',enr)), 'invalid canonical bootstrap ENR')
+            require(ids['beacon']==peer.get('peer_id'), 'canonical peer identity changed')
+            repair['bootstrap_enr']=enr;self.state.save()
+        enr=repair['bootstrap_enr']
+        def builder(spec):
+            discovery(spec,'builder-beacon')
+            command=spec['services']['builder-beacon']['command']
+            command[:]=['--boot-nodes='+enr if arg.startswith('--boot-nodes=') else arg for arg in command]
+            command[:]=[arg for arg in command if arg!='--subscribe-all-subnets']
+        self.transition(BUILDER,'builder_beacon_mesh_repair_v2',builder,launcher_projection)
+        config=self.config('../common/rollup/beacon-start.sh')
+        def rollup(spec):
+            require(spec['services']['eez-beacon']['entrypoint']==['bash','/l2-beacon-start.sh'], 'unexpected dedicated beacon launcher')
+            spec['configs']['beacon_start_v1']={'external':True,'name':config}
+            spec['services']['eez-beacon'].setdefault('environment',{})['EEZ_BEACON_BOOTSTRAP_ENR']=enr
+        def project(item,role,spec):
+            if role!='eez-beacon':return
+            matches=[value for value in item.get('configs',[]) if value.get('configTarget')=='/l2-beacon-start.sh']
+            require(len(matches)==1,'unexpected beacon config mounts')
+            matches[0].update(id=self.data['resources']['configs'][config],configName=config)
+            item['variables']=[{'name':key,'value':value} for key,value in sorted(spec['services'][role]['environment'].items())]
+        self.transition(L2,'rollup_beacon_mesh_repair_v2',rollup,project)
+        repair['phase']='checking';self.state.save()
+        self.rollup_check()
+        after=self.diagnose()
+        require(int(after['canonical_l1']['number'],16)-int(after['embedded_l1']['number'],16) in range(4),
+                'embedded L1 has not caught up to canonical L1')
+        for node in after['nodes'].values():
+            require(any(peer['connection_status']['status']=='connected' for peer in node['peers']) and
+                    int(node['sync']['sync_distance'])<3 and not node['sync']['el_offline'] and
+                    not node['sync'].get('is_syncing',False) and not node['sync'].get('is_optimistic',False), 'private beacon has not reconnected and caught up')
+        repair.update(phase='ready',canonical_l1=after['canonical_l1'],embedded_l1=after['embedded_l1'])
+        self.state.save()
+        return self.status()
+
     def collision_check(self):
         # Check exact names/IDs; never adopt a task or secret created outside this state.
         auto_networks = set()
@@ -169,6 +253,10 @@ class RollupLifecycle(PbsLifecycle):
                 'images':self.rollup['images'],'accounts':self.rollup['accounts'],
                 'l2_prefunds':{address:str(10**24) for address in self.rollup['accounts'].values()}}
         bundle=prepare(values)
+        commands=self.data['stacks'][BUILDER]['compose']['services']['builder-beacon']['command']
+        bootstrap=[command.split('=',1)[1] for command in commands if command.startswith('--boot-nodes=enr:')]
+        require(len(bootstrap)==1,'qualified PBS must supply the canonical beacon ENR')
+        bundle['stacks'][L2]['services']['eez-beacon']['environment']['EEZ_BEACON_BOOTSTRAP_ENR']=bootstrap[0]
         if 'bundle' in self.rollup:
             require(digest(self.rollup['bundle']) == digest(bundle), 'rollup source/configuration changed; use the matching checkout')
         else:

@@ -173,7 +173,7 @@ def main():
     verify.add_argument("--images", type=Path, required=True)
     verify.add_argument("--runtime-manifest", type=Path, required=True)
     for command in ("bootstrap-l1", "l1-start", "l1-stop", "l1-status", "l1-check",
-                    "bootstrap-pbs", "bootstrap-rollup", "fund-test-wallets", "expose", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs", "restart-builder"):
+                    "bootstrap-pbs", "bootstrap-rollup", "fund-test-wallets", "repair-l1-sync", "expose", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs", "restart-builder"):
         operation = commands.add_parser(command)
         operation.add_argument("--url", required=True)
         operation.add_argument("--token-file", type=Path,
@@ -221,6 +221,8 @@ def main():
                     result = lifecycle.expose()
                 elif args.command == "fund-test-wallets":
                     result = lifecycle.fund_test_wallets(args.cast)
+                elif args.command == "repair-l1-sync":
+                    result = lifecycle.repair_l1_sync()
                 elif args.command in ("up", "down"):
                     result = lifecycle.all_scale(int(args.command == "up"))
                 elif args.command == "check":

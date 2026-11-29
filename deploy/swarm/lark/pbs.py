@@ -273,7 +273,7 @@ class PbsLifecycle(Lifecycle):
             entry = self.verify_stack(stack)
             spec = copy.deepcopy(entry['compose'])
             change(spec)
-            live = self.services(stack)
+            live = copy.deepcopy(self.services(stack))
             for item in live:
                 role = item['serviceName'].split('_',1)[1]
                 if 'command' in spec['services'][role]:

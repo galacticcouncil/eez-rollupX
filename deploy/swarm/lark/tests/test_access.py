@@ -3,6 +3,7 @@ import io
 import json
 from pathlib import Path
 import ssl
+import time
 import sys
 import unittest
 from unittest.mock import patch
@@ -29,6 +30,7 @@ class AccessCheckTest(unittest.TestCase):
                     chain=686868 if 'rpc-l1.' in request.full_url else 696969
                     data={'result':hex(1 if failure=='chain' else chain)}
                 elif method=='eez_composerInfo':data={} if failure=='discovery' else {'result':{'version':9}}
+                elif method=='eth_getBlockByNumber':data={'result':{'timestamp':hex(0 if failure=='stale' else int(time.time()))}}
                 elif method=='debug_traceTransaction':data={'error':{'code':-32602 if failure=='debug' else -32601}}
                 else:self.fail('unexpected RPC method')
                 return Response(json.dumps(data).encode())
@@ -47,6 +49,6 @@ class AccessCheckTest(unittest.TestCase):
         self.assertEqual(result['rpc-l1.eez.lark.hydration.cloud']['chain_id'],686868)
 
     def test_invalid_public_readiness_cannot_be_accepted(self):
-        for failure in ('tls','chain','discovery','debug','index','origin'):
+        for failure in ('tls','chain','discovery','debug','index','origin','stale'):
             with self.subTest(failure=failure),self.assertRaisesRegex(access.DeploymentError,'readiness did not pass'):
                 self.check(failure)

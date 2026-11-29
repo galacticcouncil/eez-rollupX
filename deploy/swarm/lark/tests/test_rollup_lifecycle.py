@@ -64,6 +64,24 @@ class RollupApi(PbsApi):
         return super().get(path)
 
 
+class NativeMetadataApi(RollupApi):
+    """Include the real Swarmpit config/env shape for transition projections."""
+    def post(self,path,body):
+        result=super().post(path,body)
+        if path=='stacks' or path.startswith('stacks/'):
+            spec=json.loads(body['spec']['compose'])
+            for role,definition in spec['services'].items():
+                item=next(s for s in self.items['services'] if s['serviceName']==body['name']+'_'+role)
+                item['entrypoint']=definition.get('entrypoint')
+                item['variables']=[{'name':key,'value':value} for key,value in sorted((definition.get('environment') or {}).items())]
+                item['configs']=[]
+                for mount in definition.get('configs',[]):
+                    name=spec['configs'][mount['source']]['name']
+                    item['configs'].append({'id':self.state.data['resources']['configs'][name],
+                        'configName':name,'configTarget':mount['target'],'uid':'0','gid':'0','mode':292})
+        return result
+
+
 class RollupLifecycleTest(unittest.TestCase):
     def base(self,state,api):
         helper=pbs_tests.PbsTest()
@@ -236,6 +254,47 @@ class RollupLifecycleTest(unittest.TestCase):
                     operator.fund_test_wallets(tool)
                 self.assertEqual(len(api.writes),before)
 
+    def test_beacon_repair_changes_only_three_consensus_services_and_reuses_intents(self):
+        with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+            api=NativeMetadataApi(state);operator,tool=self.base(state,api)
+            self.activate(operator,tool)
+            before=deepcopy(api.items['services'])
+            after={'canonical_l1':{'number':'0x200'},'embedded_l1':{'number':'0x200'},
+                   'nodes':{name:{'identity':{'peer_id':peer},'sync':{'sync_distance':'0','el_offline':False},
+                       'peers':[{'connection_status':{'status':'connected'}}]}
+                       for name,peer in [('beacon','16Uiu2'),('builder-beacon','16Uiu3'),('eez-beacon','16Uiu4')]}}
+            with patch.object(operator,'rollup_check',return_value={}),patch.object(operator,'diagnose',return_value=after):
+                operator.repair_l1_sync()
+                self.assertEqual(state.data['rollup']['l1_sync_repair']['phase'],'ready')
+                for stack,role in ((life.PREFIX,'beacon'),(BUILDER,'builder-beacon')):
+                    self.assertIn('--enr-udp-port=9000',state.data['stacks'][stack]['compose']['services'][role]['command'])
+                beacon=state.data['stacks'][roll.L2]['compose']['services']['eez-beacon']
+                self.assertEqual(beacon['environment']['EEZ_BEACON_BOOTSTRAP_ENR'],pbs_tests.ENR)
+                changed={life.PREFIX+'_beacon',BUILDER+'_builder-beacon',roll.L2+'_eez-beacon'}
+                for old in before:
+                    if old['serviceName'] not in changed:
+                        self.assertEqual(next(item for item in api.items['services'] if item['serviceName']==old['serviceName']),old)
+                writes=len(api.writes)
+                operator.repair_l1_sync()
+                self.assertEqual(len(api.writes),writes)
+
+    def test_repair_cannot_report_ready_with_an_isolated_or_stale_builder(self):
+        for disconnected in (False,True):
+            with self.subTest(disconnected=disconnected),tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+                api=NativeMetadataApi(state);operator,tool=self.base(state,api)
+                self.activate(operator,tool)
+                evidence={'canonical_l1':{'number':'0x200'},'embedded_l1':{'number':'0x200'},
+                          'nodes':{name:{'identity':{'peer_id':peer},'sync':{'sync_distance':'0','el_offline':False},
+                                   'peers':[{'connection_status':{'status':'connected'}}]}
+                                   for name,peer in [('beacon','16Uiu2'),('builder-beacon','16Uiu3'),('eez-beacon','16Uiu4')]}}
+                builder=evidence['nodes']['builder-beacon']
+                if disconnected:builder['peers']=[]
+                else:builder['sync']['sync_distance']='10'
+                with patch.object(operator,'rollup_check',return_value={}),patch.object(operator,'diagnose',return_value=evidence):
+                    with self.assertRaisesRegex(life.DeploymentError,'private beacon has not reconnected'):
+                        operator.repair_l1_sync()
+                self.assertEqual(state.data['rollup']['l1_sync_repair']['phase'],'checking')
+
     def test_access_requires_gateway_and_refuses_existing_hostname_routes_before_mutation(self):
         for collision in (False,True):
             with self.subTest(collision=collision),tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
@@ -251,6 +310,38 @@ class RollupLifecycleTest(unittest.TestCase):
                 with self.assertRaises(life.DeploymentError):operator.expose()
                 self.assertEqual(len(api.writes),before)
                 self.assertEqual(state.data['schema'],3)
+
+    def test_beacon_repair_reconciles_a_lost_reply_without_reposting(self):
+        for accepted in (False,True):
+            with self.subTest(accepted=accepted),tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+                api=NativeMetadataApi(state);operator,tool=self.base(state,api)
+                self.activate(operator,tool)
+                # Fresh PBS already has the corrected flags. Reproduce the
+                # installed pre-fix command before testing its upgrade failure.
+                def legacy(spec):
+                    command=spec['services']['beacon']['command']
+                    command[:]=[arg for arg in command if not arg.startswith(('--enr-udp-port=','--discovery-port='))]
+                operator.transition(life.PREFIX,'fixture_legacy_discovery',legacy)
+                original=api.post
+                def lost(path,body):
+                    if path=='stacks/'+life.PREFIX:
+                        if accepted:original(path,body)
+                        raise life.DeploymentError('lost transition reply')
+                    return original(path,body)
+                before=len(api.writes)
+                initial={'nodes':{name:{'identity':{'peer_id':peer}} for name,peer in [('beacon','16Uiu2'),('builder-beacon','16Uiu3'),('eez-beacon','16Uiu4')]}}
+                with patch.object(operator,'diagnose',return_value=initial),patch.object(api,'post',side_effect=lost),self.assertRaisesRegex(life.DeploymentError,'lost transition reply'):
+                    operator.repair_l1_sync()
+                after={'canonical_l1':{'number':'0x200'},'embedded_l1':{'number':'0x200'},
+                       'nodes':{name:{'identity':{'peer_id':peer},'sync':{'sync_distance':'0','el_offline':False},
+                       'peers':[{'connection_status':{'status':'connected'}}]}
+                       for name,peer in [('beacon','16Uiu2'),('builder-beacon','16Uiu3'),('eez-beacon','16Uiu4')]}}
+                with patch.object(operator,'rollup_check',return_value={}),patch.object(operator,'diagnose',return_value=after):
+                    if accepted:operator.repair_l1_sync()
+                    else:
+                        with self.assertRaisesRegex(life.DeploymentError,'inconclusive'):operator.repair_l1_sync()
+                canonical=[entry for entry in api.writes[before:] if entry[0]=='stacks/'+life.PREFIX]
+                self.assertEqual(len(canonical),int(accepted))
 
     def test_unavailable_images_or_unknown_namespace_objects_prevent_credentials_and_mutation(self):
         for failure in ('images','collision'):
@@ -286,6 +377,7 @@ class NativeWalletTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
             state.data.update(schema=3,node_id='a'*25,receipt=RECEIPT,
                 rollup={'accounts':{},'transactions':{},'images':inputs()['images']})
+            state.data['stacks'][BUILDER]={'compose':{'services':{'builder-beacon':{'command':['--boot-nodes='+pbs_tests.ENR]}}}}
             operator=roll.RollupLifecycle(None,state,runtime,30)
             original=operator.cast;arguments=[]
             def capture(tool,*args):

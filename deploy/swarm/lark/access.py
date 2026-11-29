@@ -51,8 +51,8 @@ def preflight(api, installed):
 
 def verify(hosts, timeout=180):
     """Require trusted HTTPS, correct RPC fronts and working explorer origins."""
-    def fetch(host, path='/', method=None):
-        body = json.dumps({'jsonrpc':'2.0','id':1,'method':method,'params':[]}).encode() if method else None
+    def fetch(host, path='/', method=None, params=None):
+        body = json.dumps({'jsonrpc':'2.0','id':1,'method':method,'params':params or []}).encode() if method else None
         request = urllib.request.Request('https://'+host+path,data=body,
             headers={'Content-Type':'application/json'} if body else {})
         remaining=deadline-time.monotonic()
@@ -70,6 +70,8 @@ def verify(hosts, timeout=180):
                 host = hosts[layer+'_RPC_HOST']
                 value = json.loads(fetch(host,method='eth_chainId'))
                 require(int(value['result'],16) == chain, 'wrong public RPC chain')
+                head=json.loads(fetch(host,method='eth_getBlockByNumber',params=['latest',False]))['result']
+                require(-2 <= time.time()-int(head['timestamp'],16) <= 60, 'public RPC head is stale')
                 require(isinstance(json.loads(fetch(host,method='eez_composerInfo')).get('result'),dict),
                         'public RPC must use the Composer front')
                 require(json.loads(fetch(host,method='debug_traceTransaction')).get('error',{}).get('code') == -32601,

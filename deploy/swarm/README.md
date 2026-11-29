@@ -397,6 +397,7 @@ Verify availability before provisioning:
 python3 scripts/lark-swarmpit.py verify-rollup-images \
   --images ~/.config/eez-lark-1/rollup-images.json \
   --runtime-manifest ~/.config/eez-lark-1/runtime-manifest.json
+python3 scripts/lark-swarmpit.py repair-l1-sync --url "$LARK_SWARMPIT_URL"
 ```
 
 Requires Docker CLI/Buildx, but no local Docker daemon. Registry inspection uses
@@ -464,10 +465,42 @@ The command refuses hostname collisions, saves a private state backup and upgrad
 operator state to schema 4. Older helpers must reject this extended lifecycle;
 never restore a schema-3 backup while the gateway exists. `up` starts access last,
 `down` stops it first, and `check` verifies trusted HTTPS, both chain IDs/Composer
-fronts, explorer indexing and browser-origin settings. Initial TLS readiness is
+fronts, RPC heads no more than 60 seconds old, explorer indexing and browser-origin settings. Initial TLS readiness is
 retried for up to three minutes. No registry credentials are mounted on the gateway.
 
-Use Ethereum derivation `m/44'/60'/0'/0/i` with indices 0–2:
+## Shared Ethereum test wallets
+
+Lark uses the first three standard Anvil/Hardhat accounts for shared testing.
+Import this **public development mnemonic** into a test-only wallet:
+
+```text
+test test test test test test test test test test test junk
+```
+
+Importing the phrase into MetaMask and adding two more accounts gives the three
+wallets below. For scripts, use `m/44'/60'/0'/0/i`, replacing `i` with 0, 1 or 2:
+
+| Index | Address |
+| --- | --- |
+| 0 | `0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266` |
+| 1 | `0x70997970c51812dc3a010c7d01b50e0d17dc79c8` |
+| 2 | `0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc` |
+
+The public fixture is [ethereum-wallets.json](common/fixtures/ethereum-wallets.json).
+Fund each account once with **10,000 test ETH on both Lark chains**:
+
+```sh
+python3 scripts/lark-swarmpit.py fund-test-wallets \
+  --url "$LARK_SWARMPIT_URL" --cast /tmp/eez-lark-tools/cast
+```
+
+The command verifies derivation and network/operational identities, signs offline,
+records each transaction before submission and confirms canonical receipts. Reruns
+resume the same six transactions; they do not top up spent balances. Funding uses
+the private L1 treasury and L2 poster; operational keys are never shared. These
+known-key accounts are for disposable development funds, not the Gnosis deployment.
+No genesis change, reset or service restart is needed.
+
 ## Lark operation
 
 Use the same target and state directory for every command:
@@ -503,6 +536,30 @@ retained delivery evidence. `diagnose` reports public heads/peers; retain output
 outside Git because it contains private-network addresses. `retry-canary` permits
 one recovery only after a confirmed pre-submission readiness timeout, retaining
 signed bytes and the original failure. Uncertain/submitted failures need diagnosis.
+
+For stale L1 RPC/history or settlement progress, inspect the private beacon mesh
+and apply the guarded discovery repair:
+
+```sh
+python3 scripts/lark-swarmpit.py diagnose --url "$LARK_SWARMPIT_URL"
+python3 scripts/lark-swarmpit.py repair-l1-sync --url "$LARK_SWARMPIT_URL"
+```
+
+The repair backs up operator state, binds the existing canonical peer identity,
+and advertises each Docker task's own address plus UDP discovery port 9000, avoiding
+service-VIP discovery and self-service DNS resolution during startup. Canonical and
+builder beacons also dial the other two bound identities through private service DNS
+on startup. The dedicated beacon uses the canonical signed ENR and saved DNS peer.
+Run the repair after fresh rollup bootstrap too; localnet's builder definition is unchanged. An absent optional
+`EEZ_BEACON_BOOTSTRAP_ENR` uses the saved direct peer, while empty/invalid values
+are rejected; normal Lark bootstrap supplies the qualified PBS ENR explicitly.
+
+Configuration transitions are stop-first and recorded before submission. A lost
+reply is reconciled against the exact saved intent, never blindly resubmitted.
+The command preserves data, keys, genesis, images and contracts; it checks beacon
+connectivity, L1 replica catch-up, L2 readiness and public endpoint freshness.
+Keep its state backup private, and do not restore the older configuration record
+over the updated services. Container “running” status alone does not establish sync.
 
 Remaining Lark work: staging fee policy; full cross-chain/blob
 exercises and independent follower replay; complete-stack restart and paired

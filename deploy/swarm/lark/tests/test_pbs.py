@@ -36,7 +36,7 @@ class PbsApi(FakeApi):
                 return [{'line':'LARK_PBS_DATABASES_READY'}]
             if stack.endswith('-bindings'):
                 marker, result = 'LARK_PBS_BINDINGS', BINDINGS
-            elif stack.endswith('-peer-info'):
+            elif stack.endswith('-peer-info') or '-repair-mesh-peer-info-' in stack:
                 marker, result = 'LARK_BEACON_PEER', dict(schema=1,beacon_enr=ENR,peer_id='16Uiu2')
             elif stack.endswith('-snapshot'):
                 nonce = 0 if 'funding' in stack else 2 if '-probe-' in stack else 1

@@ -11,6 +11,6 @@ exec lighthouse bn --testnet-dir=/genesis/metadata --datadir=/beacon \
     --execution-endpoint=http://eez-node:18551 --execution-jwt=/run/secrets/engine-jwt \
     --http --http-address=0.0.0.0 --http-port=5252 --enable-private-discovery \
     --boot-nodes="$bootstrap" --libp2p-addresses="$peer" \
-    --enr-address=eez-beacon --discovery-port=9000 --enr-udp-port=9000 --disable-enr-auto-update \
+    --enr-address="${HOSTNAME:?Missing Docker task hostname}" --discovery-port=9000 --enr-udp-port=9000 --disable-enr-auto-update \
     --checkpoint-sync-url=http://beacon:5052 --supernode --subscribe-all-subnets \
     --suggested-fee-recipient="$EEZ_BEACON_FEE_RECIPIENT"

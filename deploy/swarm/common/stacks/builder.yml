@@ -96,6 +96,7 @@ template:
       - --http
       - --http-address=0.0.0.0
       - --enable-private-discovery
+      - __BUILDER_BEACON_FLAGS__
       - --boot-nodes=${EEZ_BUILDER_BEACON_BOOTSTRAP:?Supply beacon bootstrap}
       - --libp2p-addresses=${EEZ_BUILDER_BEACON_PEER:?Supply beacon peer}
       - --checkpoint-sync-url=http://beacon:5052

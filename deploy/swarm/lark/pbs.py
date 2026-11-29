@@ -265,7 +265,7 @@ class PbsLifecycle(Lifecycle):
         self.state.save()  # Bind the exact nonce/bytes/hash before any remote submission.
         return result
 
-    def transition(self, stack, name, change):
+    def transition(self, stack, name, change, project=None):
         operation = self.pbs.get(name)
         if operation and operation['status'] == 'confirmed':
             return
@@ -278,6 +278,7 @@ class PbsLifecycle(Lifecycle):
                 role = item['serviceName'].split('_',1)[1]
                 if 'command' in spec['services'][role]:
                     item['command'] = spec['services'][role]['command']
+                if project:project(item,role,spec)
             operation = {'compose':spec, 'fingerprints':{s['serviceName']:fingerprint(s) for s in live},
                          'status':'pending'}
             self.pbs[name] = operation
@@ -308,8 +309,9 @@ class PbsLifecycle(Lifecycle):
     def enable_peer_discovery(self):
         def change(spec):
             command = spec['services']['beacon']['command']
-            command[:] = [arg for arg in command if arg != '--disable-discovery']
-            command += ['--enr-address=beacon','--disable-enr-auto-update']
+            command[:] = [arg for arg in command if arg not in ('--disable-discovery','--disable-enr-auto-update')
+                          and not arg.startswith(('--enr-address=','--enr-udp-port=','--discovery-port='))]
+            command += ['--enr-address=beacon','--discovery-port=9000','--enr-udp-port=9000','--disable-enr-auto-update']
         self.transition(PREFIX,'peer_discovery',change)
 
     def configure_builder_peer(self, enr):

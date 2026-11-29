@@ -173,7 +173,7 @@ def main():
     verify.add_argument("--images", type=Path, required=True)
     verify.add_argument("--runtime-manifest", type=Path, required=True)
     for command in ("bootstrap-l1", "l1-start", "l1-stop", "l1-status", "l1-check",
-                    "bootstrap-pbs", "bootstrap-rollup", "expose", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs", "restart-builder"):
+                    "bootstrap-pbs", "bootstrap-rollup", "fund-test-wallets", "expose", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs", "restart-builder"):
         operation = commands.add_parser(command)
         operation.add_argument("--url", required=True)
         operation.add_argument("--token-file", type=Path,
@@ -184,7 +184,7 @@ def main():
             operation.add_argument("--node-id", required=True)
             operation.add_argument("--validator-tool", type=Path, required=True,
                                    help="eth2-val-tools extracted by deploy/swarm/lark/scripts/tools.sh")
-        if command in ("bootstrap-pbs", "probe-pbs", "bootstrap-rollup"):
+        if command in ("bootstrap-pbs", "probe-pbs", "bootstrap-rollup", "fund-test-wallets"):
             operation.add_argument("--cast", type=Path, required=True, help="pinned Foundry 1.7.1 cast binary")
         if command == "bootstrap-rollup":
             operation.add_argument("--images", type=Path, required=True, help="JSON object with five GHCR digest references")
@@ -219,6 +219,8 @@ def main():
                     result = lifecycle.bootstrap_rollup(read_inputs(args.images), read_inputs(args.runtime_manifest), args.cast)
                 elif args.command == "expose":
                     result = lifecycle.expose()
+                elif args.command == "fund-test-wallets":
+                    result = lifecycle.fund_test_wallets(args.cast)
                 elif args.command in ("up", "down"):
                     result = lifecycle.all_scale(int(args.command == "up"))
                 elif args.command == "check":

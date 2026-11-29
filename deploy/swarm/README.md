@@ -467,6 +467,7 @@ never restore a schema-3 backup while the gateway exists. `up` starts access las
 fronts, explorer indexing and browser-origin settings. Initial TLS readiness is
 retried for up to three minutes. No registry credentials are mounted on the gateway.
 
+Use Ethereum derivation `m/44'/60'/0'/0/i` with indices 0–2:
 ## Lark operation
 
 Use the same target and state directory for every command:

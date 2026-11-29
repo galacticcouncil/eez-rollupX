@@ -70,6 +70,14 @@ class RollupLifecycle(PbsLifecycle):
     def guard_runtime(self):
         self.runtime_preflight()
 
+    def diagnose(self):
+        if not self.data.get('rollup'):return super().diagnose()
+        self.guard_runtime()
+        counter=self.rollup.get('diagnostic_count',0)+1
+        self.rollup['diagnostic_count']=counter;self.state.save()
+        logs=self.job_rollup('peers-'+str(counter),'scripts/rollup-peers.sh')
+        return public_record(logs,'LARK_ROLLUP_PEERS')
+
     def collision_check(self):
         # Check exact names/IDs; never adopt a task or secret created outside this state.
         auto_networks = set()
@@ -196,17 +204,21 @@ class RollupLifecycle(PbsLifecycle):
         return self.api.get('services/'+identity+'/logs?since=1970-01-01T00:00:00Z')
 
     def signed_rollup_transaction(self, step, tool, target, recipient, amount, data='0x'):
-        if step in self.rollup['transactions']:return self.rollup['transactions'][step]
-        require((target=='l1' and data=='0x') or (target=='l2' and data=='0xd09de08a'), 'unsupported bootstrap transaction')
+        if step in self.rollup['transactions']:
+            previous=self.rollup['transactions'][step]
+            require(all(previous[key]==value for key,value in {'target':target,'recipient':recipient,'value':hex(amount),'data':data}.items()),
+                    'recorded transaction inputs changed; refusing replacement')
+            return previous
+        require((target in ('l1','l2') and data=='0x') or (target=='l2' and data=='0xd09de08a'), 'unsupported bootstrap transaction')
         sender=self.data['receipt']['treasury'].lower() if target=='l1' else self.rollup['accounts']['poster']
         snapshot=public_record(self.job_rollup(step+'-snapshot','scripts/rollup-snapshot.sh',
             {'sender':sender,'target':target},deployment=target=='l2'),'LARK_ROLLUP_SNAPSHOT')
         require(snapshot.get('sender') == sender and snapshot.get('target') == target, 'wrong transaction snapshot')
         nonce,balance,fee=(quantity(snapshot.get(key)) for key in ('nonce','balance','base_fee'))
-        gas=21000 if target=='l1' else 100000
+        gas=21000 if data=='0x' else 100000
         price=2*fee+2_000_000_000
         require(nonce < 2**64 and balance >= amount+gas*price, 'rollup transaction nonce/balance is invalid')
-        before=quantity(snapshot.get('counter')) if target=='l2' else 0
+        before=quantity(snapshot.get('counter')) if data!='0x' else 0
         require(before<1000000,'counter is outside the initial canary range')
         if target=='l1':wallet=['--mnemonic',str(self.state.directory/'validator-mnemonic'),
                                '--mnemonic-derivation-path',"m/44'/60'/0'/0/0"]
@@ -216,13 +228,13 @@ class RollupLifecycle(PbsLifecycle):
         require(self.cast(tool,'wallet','address',*wallet).lower()==sender, 'rollup funding signer does not match genesis')
         raw=self.cast(tool,'mktx','--legacy','--chain','686868' if target=='l1' else '696969',
                       '--nonce',str(nonce),'--gas-limit',str(gas),'--gas-price',str(price),'--value',str(amount),
-                      '--rpc-url','http://127.0.0.1:1','--rpc-timeout','1',*wallet,recipient,*(['increment()'] if target=='l2' else []))
+                      '--rpc-url','http://127.0.0.1:1','--rpc-timeout','1',*wallet,recipient,*(['increment()'] if data=='0xd09de08a' else []))
         require(bool(re.fullmatch(r'0x[0-9a-f]+',raw)) and len(raw)>130, 'invalid signed rollup transaction')
         tx_hash=self.cast(tool,'keccak',raw)
         require(bool(re.fullmatch(r'0x[0-9a-f]{64}',tx_hash)), 'invalid signed transaction hash')
         result={'sender':sender,'recipient':recipient,'target':target,'nonce':hex(nonce),'value':hex(amount),
                 'data':data,'raw':raw,'hash':tx_hash}
-        if target=='l2':
+        if data!='0x':
             result['expected_counter_after']=str(before+1)
         self.rollup['transactions'][step]=result;self.state.save()
         return result
@@ -232,6 +244,33 @@ class RollupLifecycle(PbsLifecycle):
         require(proof.get('hash')==transaction['hash'] and proof.get('target')==transaction['target'], 'wrong rollup transaction receipt')
         self.rollup.setdefault('receipts',{})[step]=proof;self.state.save()
         return proof
+
+    def fund_test_wallets(self, tool):
+        require(self.data.get('rollup',{}).get('phase') in ('ready','started'), 'start and qualify Lark before test-wallet funding')
+        require(hashlib.sha256(tool.read_bytes()).hexdigest()==CAST_SHA256,'use the pinned Foundry tool')
+        self.guard_runtime()
+        fixture=json.loads((ROOT.parent/'common/fixtures/ethereum-wallets.json').read_text())
+        addresses=[account['address'] for account in fixture['accounts']]
+        require(len(addresses)==3 and len(set(addresses))==3, 'expected three distinct public test accounts')
+        require(not set(addresses)&({self.data['receipt']['treasury'].lower()}|set(self.rollup['accounts'].values())),
+                'public test wallets must be separate from operational roles')
+        for account in fixture['accounts']:
+            derived=self.cast(tool,'wallet','address','--mnemonic',fixture['mnemonic'],
+                              '--mnemonic-derivation-path',fixture['derivation_path']+str(account['index'])).lower()
+            require(derived==account['address'],'public test account derivation mismatch')
+        amount=10000*10**18
+        plan={'fixture_sha256':digest(fixture),'addresses':addresses,'amount_wei':str(amount)}
+        if 'test_wallets' in self.rollup:
+            require(self.rollup['test_wallets']==plan,'test-wallet funding inputs changed; reconcile before additional funding')
+        else:self.rollup['test_wallets']=plan;self.state.save()
+        receipts={}
+        for target in ('l1','l2'):
+            for index,address in enumerate(addresses):
+                step=f'test-{target}-{index}'
+                transaction=self.signed_rollup_transaction(step,tool,target,address,amount)
+                print(f'Confirming shared dev wallet {index} funding on {target}.',flush=True)
+                receipts[step]=self.transfer_rollup(step,transaction)
+        return {'test_wallets':fixture['accounts'],'amount_per_chain_wei':str(amount),'receipts':receipts}
 
     def bootstrap_rollup(self, images, manifest, tool):
         require(self.data.get('pbs',{}).get('qualified'), 'qualify PBS first')

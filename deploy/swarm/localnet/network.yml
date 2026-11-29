@@ -23,6 +23,7 @@ values:
   - pbs:/pbs:ro
   BUILDER_SIGNING_MOUNTS: []
   DISPLAY_NAME: localnet
+  BUILDER_BEACON_FLAGS: []
 components:
   l1: {}
   relay:

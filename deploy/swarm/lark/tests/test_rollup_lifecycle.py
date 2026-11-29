@@ -49,14 +49,14 @@ class RollupApi(PbsApi):
             if stack.startswith(prefix):
                 step=stack[len(prefix):]
                 if step.endswith('-snapshot'):
-                    target='l2' if step.startswith('counter') else 'l1'
+                    target='l2' if step.startswith(('counter','test-l2-')) else 'l1'
                     funded=len(self.state.data['rollup'].get('receipts',{}))
                     result={'schema':1,'target':target,
                         'sender':RECEIPT['treasury'] if target=='l1' else self.state.data['rollup']['accounts']['poster'],
                         'nonce':hex(3+funded) if target=='l1' else '0x0',
                         'balance':hex(10**25),'base_fee':'0x7','counter':'0x0'}
                     return [{'line':'LARK_ROLLUP_SNAPSHOT '+json.dumps(result)}]
-                if step in ('fund-deployer','fund-poster','counter'):
+                if step in ('fund-deployer','fund-poster','counter') or step.startswith(('test-l1-','test-l2-')):
                     tx=self.state.data['rollup']['transactions'][step]
                     return [{'line':'LARK_ROLLUP_TRANSFER '+json.dumps({'schema':1,'target':tx['target'],
                         'hash':tx['hash'],'block_hash':'0x'+'ab'*32,'block_number':'0x100'})}]
@@ -206,6 +206,36 @@ class RollupLifecycleTest(unittest.TestCase):
             result=subprocess.run(['docker','stack','config','--compose-file','-'],input=json.dumps(stack),text=True,capture_output=True)
             self.assertEqual(result.returncode,0,result.stderr)
 
+    def test_shared_dev_wallet_funding_is_separate_recorded_and_never_repeated(self):
+        with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+            api=RollupApi(state);operator,tool=self.base(state,api)
+            self.activate(operator,tool)
+            previous=deepcopy(api.items['services']);calls=len(self.cast_calls)
+            fixture=json.loads((roll.ROOT.parent/'common/fixtures/ethereum-wallets.json').read_text())
+            def cast(command,*args):
+                if args[:2]==('wallet','address') and '--mnemonic' in args and args[args.index('--mnemonic')+1]==fixture['mnemonic']:
+                    index=int(args[args.index('--mnemonic-derivation-path')+1].split('/')[-1])
+                    return fixture['accounts'][index]['address']
+                return self.cast(command,*args)
+            with patch.object(roll,'CAST_SHA256',hashlib.sha256(tool.read_bytes()).hexdigest()),patch.object(operator,'cast',side_effect=cast),redirect_stdout(io.StringIO()):
+                result=operator.fund_test_wallets(tool)
+                self.assertEqual(len(result['receipts']),6)
+                signed=[args for args in self.cast_calls[calls:] if args[0]=='mktx']
+                self.assertEqual(len(signed),6)
+                self.assertTrue(all(args[args.index('--gas-limit')+1]=='21000' and 'increment()' not in args for args in signed))
+                self.assertEqual(api.items['services'][:len(previous)],previous)
+                before=len(api.writes);count=len(self.cast_calls)
+                self.assertEqual(operator.fund_test_wallets(tool),result)
+                self.assertEqual(len(api.writes),before)
+                self.assertEqual(len(self.cast_calls),count)
+                tx=state.data['rollup']['transactions']['test-l2-0']
+                with self.assertRaisesRegex(life.DeploymentError,'inputs changed'):
+                    operator.signed_rollup_transaction('test-l2-0',tool,'l2',tx['recipient'],1)
+                state.data['rollup']['test_wallets']['amount_wei']='1'
+                with self.assertRaisesRegex(life.DeploymentError,'inputs changed'):
+                    operator.fund_test_wallets(tool)
+                self.assertEqual(len(api.writes),before)
+
     def test_access_requires_gateway_and_refuses_existing_hostname_routes_before_mutation(self):
         for collision in (False,True):
             with self.subTest(collision=collision),tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
@@ -275,6 +305,8 @@ class NativeWalletTest(unittest.TestCase):
                     self.assertEqual(tx,operator.signed_rollup_transaction('counter',Path(tool),'l2',
                         '0x0000000000000000000000000000000000000800',0,'0xd09de08a'))
                     self.assertEqual(job.call_count,1)
+                    transfer=operator.signed_rollup_transaction('test-l2-0',Path(tool),'l2',
+                        '0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266',10000*10**18)
                 self.assertTrue(all('--private-key' not in args for args in arguments))
                 self.assertEqual(sum(args[:2]==('wallet','new-mnemonic') for args in arguments),7)
             decoded=json.loads(subprocess.check_output([tool,'decode-transaction',tx['raw'],'--json'],text=True))
@@ -283,3 +315,13 @@ class NativeWalletTest(unittest.TestCase):
             self.assertEqual(decoded['to'].lower(),'0x0000000000000000000000000000000000000800')
             self.assertEqual(decoded['input'],'0xd09de08a')
             self.assertEqual(tx['expected_counter_after'],'1')
+            decoded=json.loads(subprocess.check_output([tool,'decode-transaction',transfer['raw'],'--json'],text=True))
+            if isinstance(decoded,str):decoded=json.loads(decoded)
+            self.assertEqual(decoded['input'],'0x')
+            self.assertEqual(int(decoded['value'],0) if isinstance(decoded['value'],str) else decoded['value'],10000*10**18)
+            self.assertEqual(int(decoded['gas'],0) if isinstance(decoded['gas'],str) else decoded['gas'],21000)
+            fixture=json.loads((roll.ROOT.parent/'common/fixtures/ethereum-wallets.json').read_text())
+            for account in fixture['accounts']:
+                derived=subprocess.check_output([tool,'wallet','address','--mnemonic',fixture['mnemonic'],
+                    '--mnemonic-derivation-path',fixture['derivation_path']+str(account['index'])],text=True).strip().lower()
+                self.assertEqual(derived,account['address'])

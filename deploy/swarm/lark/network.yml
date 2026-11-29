@@ -19,6 +19,11 @@ values:
   BOOST_START_CONFIG: boost_start
   BUILDER_ENGINE_JWT: eez-lark-1-builder-engine-jwt
   BUILDER_PUBLIC_MOUNTS: []
+  BUILDER_BEACON_FLAGS:
+  - --enr-address=builder-beacon
+  - --discovery-port=9000
+  - --enr-udp-port=9000
+  - --disable-enr-auto-update
   BUILDER_SIGNING_MOUNTS:
   - source: builder_config
     target: builder-config

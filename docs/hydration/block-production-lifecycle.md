@@ -4,6 +4,9 @@ There are two connected lifecycles: **producing L2 blocks** and **settling those
 blocks on L1**. An L2 transaction can execute and get a receipt before L1 has
 accepted its result.
 
+For the underlying runtime, cross-chain call mechanism and contract inventory,
+see the [L2 architecture](l2-architecture.md).
+
 This guide explains the [local Hydration testnet](localnet.md), with L1 chain
 ID **414141** and L2 chain ID **424242**. Its L2 block interval is **2 seconds**,
 while L1 has **12-second slots**. Configuration and validation examples below

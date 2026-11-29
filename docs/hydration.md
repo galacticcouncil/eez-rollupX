@@ -41,8 +41,9 @@ L1 simulations retain stock precompiles.
 
 ## Feature inventory
 
-For an introductory walkthrough, see the
-[block production and settlement lifecycle](hydration/block-production-lifecycle.md).
+For the runtime components, L1 connection and contract inventory, see the
+[L2 architecture](hydration/l2-architecture.md). For a transaction walkthrough,
+see the [block production and settlement lifecycle](hydration/block-production-lifecycle.md).
 
 | ID | Status | Customization | Owning implementation |
 | --- | --- | --- | --- |

@@ -257,7 +257,23 @@ def reset(env, owned, networks, configs, containers, seconds):
     wait_job("eez-localnet-414141-prep_prepare", seconds)
     helper("start", env)
     check("check", env, seconds)
-    deploy("eez-localnet-pbs", "relay.yml", env=env)
+    finish_setup(env, seconds)
+
+
+def finish_setup(env, seconds, *, existing=None):
+    existing = existing or {}
+    def installed(stack, roles):
+        names={name for name in existing if name.startswith(stack+"_")}
+        if not names:return False
+        expected={stack+"_"+role for role in roles}
+        if names!=expected:raise RuntimeError("Partial/unrecognized localnet stack: "+stack)
+        for name in names:
+            if namespace(existing[name])!=stack:raise RuntimeError("Unexpected stack ownership: "+name)
+        return True
+    def install(stack, *files, env):
+        roles=render_compose(LOCAL/"network.yml",Path(files[0]).stem)["services"]
+        if not installed(stack,roles):deploy(stack,*files,env=env)
+    install("eez-localnet-pbs", "relay.yml", env=env)
     def relay_ready():
         logs = docker("service", "logs", "--raw", "eez-localnet-pbs_relay-api", merge_stderr=True)
         keys = re.findall(r"Using BLS key[^\n]*(0x[0-9a-f]{96})", logs)
@@ -265,27 +281,30 @@ def reset(env, owned, networks, configs, containers, seconds):
             env["EEZ_LOCALNET_RELAY_PUBLIC_KEY"] = keys[-1]
         return bool(keys)
     wait_for("Waiting for relay migrations and public BLS identity", relay_ready, seconds)
-    deploy("eez-localnet-pbs-bootstrap", "pbs-bootstrap.yml", env=env)
+    install("eez-localnet-pbs-bootstrap", "pbs-bootstrap.yml", env=env)
     wait_job("eez-localnet-pbs-bootstrap_bootstrap", seconds)
-    deploy("eez-localnet-builder-fund", "builder-fund.yml", env=env)
+    install("eez-localnet-builder-fund", "builder-fund.yml", env=env)
     wait_job("eez-localnet-builder-fund_fund", seconds)
-    start_builder(env=env,timeout=seconds)
-    deploy("eez-localnet-boost", "boost.yml", env=env)
+    if not installed("eez-localnet-builder", ("builder", "builder-beacon")):
+        start_builder(env=env,timeout=seconds)
+    install("eez-localnet-boost", "boost.yml", env=env)
     # A quiet fresh chain may produce no bids until the builder receives work.
-    deploy("eez-localnet-pbs-canary", "pbs-canary.yml", env=env)
+    install("eez-localnet-pbs-canary", "pbs-canary.yml", env=env)
     wait_job("eez-localnet-pbs-canary_canary", seconds)
     check("check-pbs", env, seconds)
-    helper("l2-deploy", env)
+    if not installed("eez-localnet-l2-deploy", ("deploy",)):
+        helper("l2-deploy", env)
     wait_job("eez-localnet-l2-deploy_deploy", seconds)
-    deploy("eez-localnet-l2", "l2.yml", "l2-fees.yml", env=env)
+    install("eez-localnet-l2", "l2.yml", "l2-fees.yml", env=env)
     # Empty-block policy may retain a genesis safe head until there is actual work.
-    deploy("eez-localnet-l2-canary", "l2-canary.yml", env=env)
+    install("eez-localnet-l2-canary", "l2-canary.yml", env=env)
     wait_job("eez-localnet-l2-canary_canary", seconds)
-    helper("explorer-prepare", env)
-    helper("explorer-start", env)
+    if not installed("eez-localnet-explorers", render_compose(LOCAL/"network.yml", "explorers")["services"]):
+        helper("explorer-prepare", env)
+        helper("explorer-start", env)
     check("check-all", env, seconds)
     check("check-explorers", env, seconds)
-    print("Fresh localnet ready: L1 414141 / L2 424242, fees enabled, both explorers installed.", flush=True)
+    print("Localnet ready: L1 414141 / L2 424242, both explorers installed.", flush=True)
 
 
 def remove_network(identifier):
@@ -296,9 +315,28 @@ def remove_network(identifier):
     return result.returncode == 0
 
 
+def resume(env, services, seconds):
+    existing={service["Spec"]["Name"]:service for service in services}
+    for name,service in existing.items():
+        stack=name.split("_",1)[0]
+        if stack in STACKS and namespace(service)!=stack:
+            raise RuntimeError("Unexpected stack ownership: "+name)
+    required={"eez-localnet_"+role for role in ("execution","beacon","validator")}
+    if not required.issubset(existing):raise RuntimeError("Resume requires the installed L1; use reset for a fresh network.")
+    if not set(SECRETS).issubset({secret["Spec"]["Name"] for secret in objects("secret")}):
+        raise RuntimeError("Missing localnet secrets; recover existing credentials before resuming.")
+    if not set(VOLUMES).issubset(set(docker("volume","ls","-q").split())):
+        raise RuntimeError("Missing localnet volumes; recover existing state before resuming.")
+    wait_job("eez-localnet-414141-prep_prepare",seconds)
+    check("check",env,seconds)
+    finish_setup(env,seconds,existing=existing)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--yes", action="store_true", help="delete all current localnet state and recreate it")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--resume", action="store_true", help="complete existing setup without deleting state or repeating submitted jobs")
+    mode.add_argument("--yes", action="store_true", help="delete all current localnet state and recreate it")
     args = parser.parse_args()
     seconds = os.environ.get("EEZ_LOCALNET_SETUP_WAIT_SECONDS", "3600")
     if not re.fullmatch(r"[1-9][0-9]{0,3}", seconds):
@@ -307,6 +345,10 @@ def main():
     with operation_lock():
         plan = preflight()
         env, owned, _, _, _ = plan
+        if args.resume:
+            print("Resuming existing localnet; submitted jobs are inspected, never rebroadcast.",flush=True)
+            resume(env,objects("service"),int(seconds))
+            return
         print("Reset deletes current L1/L2 chains, validators, relay databases, explorer indexes and localnet secrets.")
         print("Services: " + " ".join(s["Spec"]["Name"] for s in owned))
         print("Volumes: " + " ".join(VOLUMES))

@@ -73,6 +73,27 @@ builder need not produce empty bids; retained proof does not prove a fresh deliv
 After a timeout inspect the reported task before retrying. Do not run concurrent
 setup/lifecycle operations or share validator keys/writable datadirs.
 
+## Finish interrupted localnet setup
+
+`up` starts installed services. To finish provisioning after an interrupted reset,
+use the same five image selections as that reset and run:
+
+```sh
+sudo env EEZ_LOCALNET_NODE_IMAGE=YOUR_NODE_IMAGE \
+  EEZ_LOCALNET_SIGNER_IMAGE=YOUR_SIGNER_IMAGE EEZ_LOCALNET_DEPLOY_IMAGE=YOUR_DEPLOY_IMAGE \
+  EEZ_LOCALNET_BLOCKSCOUT_IMAGE=YOUR_BACKEND_IMAGE \
+  EEZ_LOCALNET_EXPLORER_FRONTEND_IMAGE=YOUR_FRONTEND_IMAGE \
+  EEZ_LOCALNET_EXPLORER_ACCESS=private-host bash scripts/localnet.sh resume
+```
+
+Use `overlay` access when private host explorer ports are not configured. Resume
+requires the existing L1 preparation, all localnet volumes and original secrets.
+It shares the setup lock, creates missing stacks and checks submitted jobs instead
+of repeating funding, private bundles or contract deployments. Failed or uncertain
+jobs stop progress for inspection. Installed stack definitions are preserved;
+partial stacks are rejected. It never resets the chains or generates replacement
+credentials. Stop/start an already installed stack with `down`/`up`.
+
 ## Reset the whole localnet
 
 Preview first, then explicitly erase and recreate the local network:

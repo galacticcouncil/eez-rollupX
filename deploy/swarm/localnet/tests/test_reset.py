@@ -211,6 +211,42 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(helper.call_count, 1)
         deploy.assert_not_called()
 
+    def test_resume_requires_existing_credentials_and_volumes_before_work(self):
+        services=[service('eez-localnet_'+role,'eez-localnet') for role in ('execution','beacon','validator')]
+        with patch.object(reset,'objects',return_value=[]),patch.object(reset,'finish_setup') as finish,patch.object(reset,'wait_job') as wait:
+            with self.assertRaisesRegex(RuntimeError,'Missing localnet secrets'):
+                reset.resume({},services,1)
+        finish.assert_not_called();wait.assert_not_called()
+
+    def test_resume_rejects_foreign_service_name_before_checks_or_deployments(self):
+        services=[service('eez-localnet_'+role,'eez-localnet') for role in ('execution','beacon','validator')]
+        services.append(service('eez-localnet-pbs_postgres','foreign'))
+        with patch.object(reset,'finish_setup') as finish,patch.object(reset,'check') as check:
+            with self.assertRaisesRegex(RuntimeError,'Unexpected stack ownership'):
+                reset.resume({},services,1)
+        finish.assert_not_called();check.assert_not_called()
+
+    def test_resume_reuses_submitted_jobs_and_never_redeploys_or_refunds(self):
+        groups={'eez-localnet-pbs':('postgres','redis','relay-housekeeper','relay-api'),
+                'eez-localnet-pbs-bootstrap':('bootstrap',),'eez-localnet-builder-fund':('fund',),
+                'eez-localnet-builder':('builder','builder-beacon'),'eez-localnet-boost':('mev-boost',),
+                'eez-localnet-pbs-canary':('canary',),'eez-localnet-l2-deploy':('deploy',),
+                'eez-localnet-l2':('eez-node','eez-proof-signer','eez-beacon'),
+                'eez-localnet-l2-canary':('canary',),
+                'eez-localnet-explorers':tuple(reset.render_compose(reset.LOCAL/'network.yml','explorers')['services'])}
+        existing={stack+'_'+role:service(stack+'_'+role,stack) for stack,roles in groups.items() for role in roles}
+        for fail in (False,True):
+            with self.subTest(fail=fail),patch.object(reset,'docker',return_value='Using BLS key: 0x'+'a'*96), \
+                 patch.object(reset,'wait_for',side_effect=lambda _,predicate,__:self.assertTrue(predicate())), \
+                 patch.object(reset,'wait_job',side_effect=RuntimeError('retained failed job') if fail else None) as wait, \
+                 patch.object(reset,'deploy') as deploy,patch.object(reset,'helper') as helper, \
+                 patch.object(reset,'check'),patch.object(reset,'start_builder') as builder:
+                if fail:
+                    with self.assertRaisesRegex(RuntimeError,'retained failed job'):reset.finish_setup({},1,existing=existing)
+                    self.assertEqual(wait.call_count,1)
+                else:reset.finish_setup({},1,existing=existing)
+                deploy.assert_not_called();helper.assert_not_called();builder.assert_not_called()
+
     def test_public_relay_identity_is_parsed_from_stderr(self):
         result = subprocess.CompletedProcess([], 0, "", "Using BLS key: public-key")
         with patch.object(reset.subprocess, "run", return_value=result):

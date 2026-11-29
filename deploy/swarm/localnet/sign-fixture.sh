@@ -10,7 +10,7 @@ base="/pbs/probes/$EEZ_CANARY_ID"
 mkdir -p /pbs/probes
 if [[ ! -d "$base" ]]; then
   mkdir "$base"
-  sdsaasdsa sender="$(cast wallet address --private-key "$EEZ_L1_POSTER_KEY")"
+  sender="$(cast wallet address --private-key "$EEZ_L1_POSTER_KEY")"
   nonce="$(rpc eth_getTransactionCount "[\"$sender\",\"latest\"]" | jq -er .result)"
   [[ "$nonce" == "$(rpc eth_getTransactionCount "[\"$sender\",\"pending\"]" | jq -er .result)" ]]
   [[ "$nonce" =~ ^0x[0-9a-f]{1,15}$ ]]

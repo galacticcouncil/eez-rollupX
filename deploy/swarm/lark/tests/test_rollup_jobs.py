@@ -15,6 +15,8 @@ class RollupJobsTest(unittest.TestCase):
             root=Path(directory)
             value={'target':target,'hash':'0x'+'11'*32,'sender':'0x'+'22'*20,'recipient':'0x'+'33'*20,
                    'nonce':'0x1','value':'0x0','data':'0xd09de08a' if target=='l2' else '0x','raw':'0xdeadbeef'}
+            if case.startswith('create'):
+                value.update(recipient=None, created_address='0x'+'66'*20)
             (root/'input.json').write_text(json.dumps(value))
             (root/'rpc.sh').write_text('check_l1() { return 0; }\nrpc() { "$FAKE_RPC" "$@"; }\n')
             (root/'rpc').write_text('''#!/usr/bin/env python3
@@ -25,6 +27,7 @@ method=sys.argv[1]
 with (root/'calls').open('a') as stream:stream.write(method+'\\n')
 receipt={'transactionHash':tx['hash'],'status':'0x0' if case=='failed' else '0x1','blockNumber':'0x10',
          'blockHash':'0x'+'44'*32}
+if case.startswith('create'):receipt['contractAddress']='0x'+('77' if case=='create-wrong-address' else '66')*20
 transaction={'from':tx['sender'],'to':tx['recipient'],'nonce':tx['nonce'],'value':tx['value'],
              'input':'0x00' if case=='wrong-data' else tx['data'],'hash':tx['hash']}
 if method=='eth_chainId': result='0x1' if case=='wrong-chain' else hex(696969 if tx['target']=='l2' else 686868)
@@ -65,6 +68,13 @@ print(json.dumps({'result':result}))
                     self.assertNotEqual(result.returncode,0)
                     self.assertNotIn('LARK_ROLLUP_TRANSFER',result.stdout)
                     self.assertNotIn('eth_sendRawTransaction',calls)
+
+    def test_create_requires_the_planned_contract_address(self):
+        result, calls = self.transfer('create')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result, calls = self.transfer('create-wrong-address')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('LARK_ROLLUP_TRANSFER', result.stdout)
 
     def settlement(self,case):
         with tempfile.TemporaryDirectory() as directory:

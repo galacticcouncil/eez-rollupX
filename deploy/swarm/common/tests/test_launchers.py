@@ -11,7 +11,7 @@ COMPONENTS=Path(__file__).resolve().parents[1]
 
 
 class LauncherTest(unittest.TestCase):
-    def run_rollup(self, role, role_file=None, extra=()):
+    def run_rollup(self, role, role_file=None, extra=(), quorum=False, index=None, corrupt=False):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             out = root / 'out'
@@ -21,6 +21,15 @@ class LauncherTest(unittest.TestCase):
             bindings.write_text('TEST_SETTING=deployment\n')
             (out / 'deployment.sha256').write_text(
                 hashlib.sha256(bindings.read_bytes()).hexdigest() + f'  {bindings}\n')
+            if quorum:
+                folder = out/'quorum'; folder.mkdir()
+                files = {'node.env': 'EEZ_PROVERS=http://member-two:50061=attester=system\n',
+                         'member-2.env': 'EEZ_PROOF_SYSTEM=system-two\nEEZ_ATTESTER_ADDRESS=attester-two\n',
+                         'member-3.env': 'EEZ_PROOF_SYSTEM=system-three\nEEZ_ATTESTER_ADDRESS=attester-three\n'}
+                for name, content in files.items(): (folder/name).write_text(content)
+                (folder/'bindings.sha256').write_text(''.join(hashlib.sha256(content.encode()).hexdigest()+'  '+name+'\n' for name, content in files.items()))
+                (folder/'ready').touch()
+                if corrupt: (folder/'member-2.env').write_text('EEZ_PROOF_SYSTEM=replaced\n')
             pbs = root / 'pbs'
             pbs.mkdir()
             (pbs / 'execution-peer.txt').write_text('enode://fixture')
@@ -33,7 +42,8 @@ from pathlib import Path
 Path(os.environ['RESULT']).write_text(json.dumps({
  'binary':Path(sys.argv[0]).name, 'args':sys.argv[1:],
  'setting':os.environ.get('TEST_SETTING'),
- 'role_marker':os.environ.get('ROLE_MARKER')}))
+ 'role_marker':os.environ.get('ROLE_MARKER'), 'provers':os.environ.get('EEZ_PROVERS'),
+ 'system':os.environ.get('EEZ_PROOF_SYSTEM'),'attester':os.environ.get('EEZ_ATTESTER_ADDRESS')}))
 ''')
                 binary.chmod(0o755)
             script = (COMPONENTS / 'rollup/start.sh').read_text()
@@ -48,8 +58,23 @@ Path(os.environ['RESULT']).write_text(json.dumps({
                     arguments.append(role_file)
             result = subprocess.run(['sh', '-c', script, 'start.sh', *arguments, *extra],
                 capture_output=True, text=True, cwd=root, env={**os.environ, 'TEST_SETTING':'process',
-                'RESULT':str(result_path), 'PATH':f'{root}:' + os.environ['PATH']})
+                'RESULT':str(result_path), 'PATH':f'{root}:' + os.environ['PATH'],
+                **({'EEZ_SIGNER_INDEX':str(index)} if index is not None else {})})
             return result, json.loads(result_path.read_text()) if result_path.exists() else None
+
+    def test_quorum_bindings_reach_the_correct_role_and_bad_or_partial_bindings_cannot_launch(self):
+        result, executed = self.run_rollup('node', quorum=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(executed['provers'], 'http://member-two:50061=attester=system')
+        for index, suffix in ((2, 'two'), (3, 'three')):
+            result, executed = self.run_rollup('signer', quorum=True, index=index)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(executed['system'], 'system-' + suffix)
+            self.assertEqual(executed['attester'], 'attester-' + suffix)
+        for kwargs in ({'index':2}, {'index':4, 'quorum':True}, {'index':2, 'quorum':True, 'corrupt':True}):
+            result, executed = self.run_rollup('signer', **kwargs)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIsNone(executed)
 
     def test_role_file_preserves_precedence_and_reaches_each_runtime(self):
         for role, binary in (('node','eez-composer'), ('signer','eez-proof-signer')):

@@ -101,8 +101,10 @@ if args[:2]==['service','inspect']:
  print(json.dumps([{'ID':'id-'+name,'Spec':{'Name':name,'Labels':{
   'com.docker.stack.namespace':name.split('_',1)[0]},'Mode':{'Replicated':{'Replicas':wanted(name)}}}} for name in args[2:]]))
 elif args[:2]==['service','ls']:
- if os.environ.get('EXPLORERS_INSTALLED')=='1':
+ if os.environ.get('EXPLORERS_INSTALLED')=='1' and 'label=com.docker.stack.namespace=eez-localnet-explorers' in args:
   print('\\n'.join('eez-localnet-explorers_'+r for r in ('postgres','l1-blockscout','l2-blockscout','l1-web','l2-web','l1-gateway','l2-gateway','verifier')))
+ if os.environ.get('SIGNERS_INSTALLED')=='1' and 'label=com.docker.stack.namespace=eez-localnet-signers' in args:
+  print('eez-localnet-signers_eez-proof-signer-2\\neez-localnet-signers_eez-proof-signer-3')
 elif args[:2]==['service','scale']:
  for value in args[3:]:
   name,count=value.rsplit('=',1);(root/name).write_text(count)
@@ -166,6 +168,15 @@ exec "$REAL_PYTHON" "$@"
         self.assertIn('eez-localnet-explorers_postgres=0', scales[-1])
         assignments = [word for line in scales for word in line.split() if word.endswith('=0')]
         self.assertEqual(len(set(assignments)), 21)
+
+    def test_whole_network_and_l2_stop_include_both_extra_signers(self):
+        for action, count in (('down', 15), ('l2-stop', 5)):
+            result, log = self.run_action(action, SIGNERS_INSTALLED='1')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            assignments = [word for line in log.splitlines() if line.startswith('service scale') for word in line.split() if word.endswith('=0')]
+            self.assertEqual(len(set(assignments)), count)
+            for index in (2, 3):
+                self.assertIn('eez-localnet-signers_eez-proof-signer-'+str(index)+'=0', assignments)
 
     def test_missing_installation_is_rejected_before_any_scaling(self):
         result, log = self.run_action("up", MISSING_SERVICE="1")

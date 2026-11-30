@@ -25,9 +25,14 @@ while ((SECONDS<deadline)); do
     if [[ "$receipt" != null ]]; then
         tx="$(rpc eth_getTransactionByHash "[\"$hash\"]" "$host" "$port" | jq -e .result)"
         jq -e --slurpfile expected /input.json '(.from|ascii_downcase)==$expected[0].sender and
-          (.to|ascii_downcase)==$expected[0].recipient and .hash==$expected[0].hash and
+          (if .to == null then $expected[0].recipient == null else
+            (.to|ascii_downcase)==$expected[0].recipient end) and .hash==$expected[0].hash and
           .nonce==$expected[0].nonce and .value==$expected[0].value and .input==$expected[0].data' <<< "$tx" >/dev/null
         jq -e --arg hash "$hash" '.status=="0x1" and .transactionHash==$hash' <<< "$receipt" >/dev/null
+        if jq -e '.recipient == null' /input.json >/dev/null; then
+            jq -e --slurpfile expected /input.json \
+              '(.contractAddress|ascii_downcase)==$expected[0].created_address' <<< "$receipt" >/dev/null
+        fi
         number="$(jq -er .blockNumber <<< "$receipt")"
         canonical="$(rpc eth_getBlockByNumber "[\"$number\",false]" "$host" "$port" | jq -er .result.hash)"
         [[ "$canonical" == "$(jq -er .blockHash <<< "$receipt")" ]]

@@ -27,6 +27,9 @@ def service(name, stack=None, mounts=(), networks=(), secret_ids=()):
 
 class ResetTest(unittest.TestCase):
     def setUp(self):
+        quorum = patch.object(reset, 'enable_quorum')
+        self.quorum = quorum.start()
+        self.addCleanup(quorum.stop)
         self.calls = []
         self.services = [service(n, n.split("_")[0]) for n in reset.IMAGE_INPUTS.values()]
         self.services.append(service("eez-localnet_execution", "eez-localnet",

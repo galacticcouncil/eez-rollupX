@@ -35,4 +35,5 @@ if [[ "$target" == l2 ]]; then
 fi
 echo "LARK_ROLLUP_SNAPSHOT $(jq -nc --arg sender "$sender" --arg target "$target" --arg nonce "$nonce" \
   --arg balance "$balance" --arg base_fee "$(jq -er .baseFeePerGas <<< "$block")" --arg counter "$counter" \
-  '{schema:1,sender:$sender,target:$target,nonce:$nonce,balance:$balance,base_fee:$base_fee,counter:$counter}')"
+  --arg l1_start "$(rpc eth_blockNumber '[]' | jq -er .result)" \
+  '{schema:1,sender:$sender,target:$target,nonce:$nonce,balance:$balance,base_fee:$base_fee,counter:$counter,l1_start:$l1_start}')"

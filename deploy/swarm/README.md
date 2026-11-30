@@ -6,19 +6,19 @@ Image building/testing is separate from deployment.
 
 | Network | L1 / L2 | Available |
 | --- | --- | --- |
-| Localnet | 414141 / 424242 | Full stack, contracts, ECDSA signer, both explorers |
-| Lark | 686868 / 696969 | Full stack, contracts, ECDSA signer, both explorers; optional HTTPS gateway |
+| Localnet | 414141 / 424242 | Full stack, contracts, 2-of-3 ECDSA attestation, both explorers |
+| Lark | 686868 / 696969 | Full stack, contracts, 2-of-3 ECDSA attestation, both explorers; optional HTTPS gateway |
 
 Localnet runs the full stack on L1 **414141** and L2 **424242**:
 
 - L1 execution client, beacon node and validator.
 - PBS relay API and housekeeper, with their own PostgreSQL and Redis.
 - Builder execution client, builder beacon node and MEV-Boost.
-- L2 Composer, independent ECDSA proof signer and dedicated L1 beacon node.
+- L2 Composer, three independent ECDSA proof signers and a dedicated L1 beacon node.
 - L1 and L2 Blockscout explorers: two backends, frontends and gateways, a shared
   source verifier and stack-owned explorer PostgreSQL.
 
-That is **21 runtime services**, plus one-shot genesis, funding, contract deployment
+That is **23 runtime services**, plus one-shot genesis, funding, contract deployment
 and validation jobs. Setup deploys the rollup contracts and enables the Hydration
 L2 genesis profile. `up` resumes the components already installed.
 
@@ -151,11 +151,11 @@ artifacts follow the [release procedure](../../docs/runbooks/public-release.md).
 | Relay housekeeper, API | Duties/database migrations; receive bids and deliver winning payloads |
 | Builder execution, builder beacon | Separate chain views/datadirs used to construct payloads |
 | MEV-Boost | Connect proposer to relay bids and payloads |
-| Composer, proof signer, L2 beacon | L2 execution/cross-chain scheduling, independent ECDSA attestation and L1 consensus access |
+| Composer, three proof signers, L2 beacon | L2 execution/cross-chain scheduling, 2-of-3 ECDSA attestation and L1 consensus access |
 | Explorer PostgreSQL, two backends/frontends/gateways, verifier | Index both chains and provide browser/API/source-verification access |
 
-Localnet and fully bootstrapped Lark each have 21 runtime services with both explorers.
-Lark's optional public-access gateway brings its total to 22.
+Localnet and fully bootstrapped Lark each have 23 runtime services with both explorers.
+Lark's optional public-access gateway brings its total to 24.
 PostgreSQL/Redis belong to each stack, never the shared server database. All data
 services use external volumes and stop-first updates on the selected data node.
 Local L1 has 64 validators, 12-second slots and Fulu/BPO1 from genesis.
@@ -174,10 +174,45 @@ On local overlay `eez-localnet_l1`:
 | `eez-node:18688` | Standard L2 RPC, including `debug_*` |
 | `eez-node:18999` / `eez-node:18998` | L1 / L2 cross-chain fronts; `eez_*` on Composer fronts |
 | `eez-proof-signer:50061` | Internal prover gRPC |
+| `eez-proof-signer-2:50061`, `eez-proof-signer-3:50061` | Independent quorum members, internal gRPC |
 | `eez-beacon:5252` | Dedicated L1 beacon API |
 
 Embedded L1 RPC is loopback-only inside Composer at `127.0.0.1:18545`.
 No chain administrative/RPC host ports are published.
+
+### Settlement attestation
+
+Both full-stack profiles require **two of three** independent ECDSA signers.
+Each signer re-executes the batch with its own key and registered verifier/vkey;
+Core verifies the signatures and enforces threshold two on-chain. One unavailable
+signer permits settlement; two unavailable signers halt settlement while local
+block production can continue. This is settlement attestation, not a multisig
+change to contract ownership. Co-located signers do not provide host redundancy.
+
+Fresh setup first synchronizes the embedded L1 with the singleton deployment,
+then registers the two additional verifiers, publishes the explicit roster and
+waits for all three capability handshakes before activating threshold two.
+Qualification settles a new counter transaction, repeats with signer 3 stopped,
+checks the actual batch proof assignments and restores the signer. Signer keys
+need no ETH. Localnet uses public fixture indices 1, 8 and 9; Lark retains signer
+1 and generates two private wallets and separate Swarm secrets.
+
+Existing installations can run the same resumable upgrade:
+
+```sh
+# Use the deployment/node/signer image selections from the original setup.
+sudo --preserve-env=EEZ_LOCALNET_DEPLOY_IMAGE,EEZ_LOCALNET_NODE_IMAGE,EEZ_LOCALNET_SIGNER_IMAGE bash scripts/localnet.sh enable-quorum
+python3 scripts/lark-swarmpit.py enable-quorum \
+  --url "$LARK_SWARMPIT_URL" --cast /tmp/eez-lark-tools/cast
+```
+
+The upgrade preserves genesis, state, manager and signer 1. Exact signed admin
+transactions are journaled before submission. Inspect failed or inconclusive jobs;
+do not delete journals or replace keys/nonces to force a retry. Lark journals and
+mnemonics stay under its private state directory; local fixture journals are in
+`artifacts/localnet/attestation/`, keyed by the network profile. A singleton
+rollback requires a deliberate owner-authorized threshold change; see the
+[quorum contract and upgrade order](../../docs/runbooks/attestation-quorum.md).
 
 ## Fees and counter canary
 

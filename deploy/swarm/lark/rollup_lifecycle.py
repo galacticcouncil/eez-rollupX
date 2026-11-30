@@ -14,6 +14,7 @@ from pbs import PbsLifecycle, RUNTIME_ROLES, RELAY, BUILDER, CAST_SHA256, public
 from rollup import ACCOUNTS, prepare
 from images import verify as verify_images
 from access import ACCESS, prepare as prepare_access, preflight as access_preflight, verify as verify_access
+from attestation_lifecycle import AttestationLifecycle, SIGNERS
 
 L2 = PREFIX+'-l2'
 EXPLORERS = PREFIX+'-explorers'
@@ -24,7 +25,7 @@ ROLLUP_ROLES = {**RUNTIME_ROLES, 'proof-signer':(L2,'eez-proof-signer'),
                     'l1-blockscout','l2-blockscout','l1-web','l2-web','l1-gateway','l2-gateway','verifier')}}
 
 
-class RollupLifecycle(PbsLifecycle):
+class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
     @property
     def rollup(self):
         return self.data['rollup']
@@ -32,6 +33,8 @@ class RollupLifecycle(PbsLifecycle):
     def runtime_roles(self):
         roles = dict(ROLLUP_ROLES) if self.data.get('rollup') else super().runtime_roles()
         if self.data.get('access'):roles = {**roles,'access':(ACCESS,'gateway')}
+        if SIGNERS in self.data['stacks']:
+            roles.update({'proof-signer-'+str(i):(SIGNERS,'eez-proof-signer-'+str(i)) for i in (2,3)})
         return roles
 
     def runtime_preflight(self):
@@ -260,6 +263,10 @@ class RollupLifecycle(PbsLifecycle):
             job['configs'].append({'source':'input','target':'/input.json'})
             spec['configs']['input']={'external':True,'name':data}
             job['environment']['EEZ_L2_CHAIN_ID']='696969'
+            if Path(filename).name == 'quorum-posts.sh':
+                decoder=self.config('../common/rollup/quorum-evidence.py')
+                job['configs'].append({'source':'decoder','target':'/quorum-evidence.py'})
+                spec['configs']['decoder']={'external':True,'name':decoder}
             scripts=(Path(filename).name,) if filename.startswith('../common/checks/') else ()
             needs=requirements(scripts)
             if scripts:
@@ -307,6 +314,7 @@ class RollupLifecycle(PbsLifecycle):
                 'data':data,'raw':raw,'hash':tx_hash}
         if data!='0x':
             result['expected_counter_after']=str(before+1)
+            if 'l1_start' in snapshot:result['l1_start']=snapshot['l1_start']
         self.rollup['transactions'][step]=result;self.state.save()
         return result
 
@@ -350,10 +358,12 @@ class RollupLifecycle(PbsLifecycle):
                     'rollup inputs changed; no automatic redeployment or key rotation')
             if self.rollup.get('phase') in ('ready','started','stopped'):
                 self.guard_runtime();self.collision_check()
+                if self.rollup.get('phase') != 'stopped':self.enable_quorum(tool)
                 return self.status()
             if self.rollup.get('phase')=='peering':
                 self.repair_l1_sync()
                 self.rollup['phase']='ready';self.state.save()
+                self.enable_quorum(tool)
                 return self.status()
         require(hashlib.sha256(tool.read_bytes()).hexdigest()==CAST_SHA256,'use the pinned Foundry tool')
         evidence=verify_images(images,manifest)  # Before private file creation or remote mutation.
@@ -397,6 +407,7 @@ class RollupLifecycle(PbsLifecycle):
         self.rollup['phase']='peering';self.state.save()
         self.repair_l1_sync()  # Bind the complete private peer layout before qualifying a fresh network.
         self.rollup['phase']='ready';self.state.save()
+        self.enable_quorum(tool)
         return self.status()
 
     def rollup_check(self):
@@ -427,7 +438,7 @@ class RollupLifecycle(PbsLifecycle):
         result=super().status()
         if self.data.get('rollup'):
             result['rollup']={key:self.rollup.get(key) for key in ('phase','accounts','images')}
-            for stack in (L2,EXPLORERS):
+            for stack in (L2,SIGNERS,EXPLORERS):
                 if stack in self.data['stacks']:
                     result['services'] += [{'name':s['serviceName'],'state':s.get('state'),
                                            'replicas':s.get('replicas'),'status':s.get('status',{}).get('tasks')}

@@ -71,6 +71,11 @@ class RollupApi(PbsApi):
 
 
 class RollupLifecycleTest(unittest.TestCase):
+    def setUp(self):
+        # Quorum's guarded phases are exercised separately from initial bootstrap.
+        quorum = patch.object(roll.RollupLifecycle, 'enable_quorum')
+        self.quorum = quorum.start()
+        self.addCleanup(quorum.stop)
     def base(self,state,api):
         helper=pbs_tests.PbsTest()
         helper.base(state,api)

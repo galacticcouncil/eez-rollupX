@@ -59,7 +59,7 @@ components:
       NODE_IMAGE: ${EEZ_LOCALNET_NODE_IMAGE:?Select the locally built node image}
       NODE_ENV_FILE: /l2-fixtures.env
       NODE_CONFIGS:
-      - source: start_v3
+      - source: start_v4
         target: /l2-start.sh
       - source: fixtures_v1
         target: /l2-fixtures.env
@@ -69,13 +69,13 @@ components:
       SIGNER_IMAGE: ${EEZ_LOCALNET_SIGNER_IMAGE:?Select the locally built signer image}
       SIGNER_ENV_FILE: /l2-fixtures.env
       SIGNER_CONFIGS:
-      - source: start_v3
+      - source: start_v4
         target: /l2-start.sh
       - source: fixtures_v1
         target: /l2-fixtures.env
       SIGNER_SECRETS: null
       L2_CONFIGS:
-        start_v3:
+        start_v4:
           file: ../rollup/start.sh
         fixtures_v1:
           file: ../../localnet/fixtures/l2-fixtures.env

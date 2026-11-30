@@ -26,6 +26,7 @@ ROLES = {
 EXPLORERS = {role:'eez-localnet-explorers_'+role for role in (
     'l1-blockscout','l2-blockscout','l1-web','l2-web','l1-gateway','l2-gateway','verifier')}
 EXPLORERS['explorer-db'] = 'eez-localnet-explorers_postgres'
+SIGNERS = {'proof-signer-'+str(i):'eez-localnet-signers_eez-proof-signer-'+str(i) for i in (2,3)}
 LOCK_DIR = Path('/tmp/eez-localnet-reset')
 
 
@@ -89,8 +90,14 @@ class DockerRuntime:
 
     def preflight(self):
         self.owned = self.inspect(tuple(self.roles))
-        if not self.whole_network:
-            return
+        names = set(docker('service','ls','--filter',
+            'label=com.docker.stack.namespace=eez-localnet-signers','--format','{{.Name}}').split()) if 'l2-node' in self.roles else set()
+        if names:
+            if names != set(SIGNERS.values()):
+                raise ValueError('signer installation is partial or has unrecognized roles')
+            self.roles.update(SIGNERS)
+            self.owned.update(self.inspect(tuple(SIGNERS)))
+        if not self.whole_network:return
         names = set(docker('service','ls','--filter',
             'label=com.docker.stack.namespace=eez-localnet-explorers','--format','{{.Name}}').split())
         if names:

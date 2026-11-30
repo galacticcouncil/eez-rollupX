@@ -13,11 +13,14 @@ case "${1:-}" in
     reset)
         exec python3 "$repo/deploy/swarm/localnet/scripts/reset.py" "${@:2}"
         ;;
+    enable-quorum)
+        exec python3 "$repo/deploy/swarm/localnet/quorum.py"
+        ;;
     up|down|stop|l2-stop|explorer-stop)
         exec python3 "$repo/deploy/swarm/localnet/runtime.py" "$1"
         ;;
     status-all)
-        for component in eez-localnet eez-localnet-pbs eez-localnet-builder eez-localnet-boost eez-localnet-l2 eez-localnet-explorers; do
+        for component in eez-localnet eez-localnet-pbs eez-localnet-builder eez-localnet-boost eez-localnet-l2 eez-localnet-signers eez-localnet-explorers; do
             docker service ls --filter "label=com.docker.stack.namespace=$component"
         done
         ;;

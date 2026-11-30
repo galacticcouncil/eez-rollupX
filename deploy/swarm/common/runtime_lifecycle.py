@@ -6,7 +6,7 @@ UP = (
     ('relay-housekeeper',),
     ('relay-api',),
     ('builder',),
-    ('builder-beacon', 'mev-boost', 'proof-signer'),
+    ('builder-beacon', 'mev-boost', 'proof-signer', 'proof-signer-2', 'proof-signer-3'),
     ('validator',),
     ('l2-beacon',),
     ('l2-node',),

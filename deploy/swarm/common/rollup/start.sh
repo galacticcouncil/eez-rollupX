@@ -10,6 +10,22 @@ test -f /out/deployment-complete
 (cd / && sha256sum -c /out/deployment.sha256)
 set -a
 . /out/deployments.env
+# Quorum bindings are public and published separately from immutable genesis.
+if [ -f /out/quorum/ready ]; then
+    (cd /out/quorum && sha256sum -c bindings.sha256)
+    case "$1" in
+        node) . /out/quorum/node.env ;;
+        signer)
+            case "${EEZ_SIGNER_INDEX-1}" in
+                1) ;;
+                2|3) . "/out/quorum/member-${EEZ_SIGNER_INDEX}.env" ;;
+                *) echo 'Invalid signer index.' >&2; exit 2 ;;
+            esac
+            ;;
+    esac
+elif [ "${EEZ_SIGNER_INDEX-1}" != 1 ]; then
+    echo 'Quorum bindings are not published.' >&2; exit 1
+fi
 # Local stacks pass their public fixtures; Lark can mount a role-specific secret.
 # Keep process environment -> deployment bindings -> role file precedence.
 if [ "$#" -eq 2 ]; then . "$role_env"; fi

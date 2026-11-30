@@ -23,11 +23,13 @@ from runtime_lifecycle import job_complete
 sys.path.insert(0,str(LOCAL))
 from runtime import operation_lock
 from builder import start as start_builder
+from quorum import enable as enable_quorum
 STACKS = (
     "eez-localnet", "eez-localnet-414141-prep", "eez-localnet-pbs",
     "eez-localnet-pbs-bootstrap", "eez-localnet-builder", "eez-localnet-boost",
     "eez-localnet-l2", "eez-localnet-l2-deploy", "eez-localnet-explorers",
     "eez-localnet-builder-fund", "eez-localnet-pbs-canary", "eez-localnet-l2-canary",
+    "eez-localnet-signers", "eez-localnet-quorum",
 )
 VOLUMES = tuple(f"eez-localnet-414141-{role}" for role in (
     "genesis", "execution", "beacon", "validators", "postgres", "redis", "pbs",
@@ -41,6 +43,7 @@ SECRETS = (
     "eez-localnet-explorer-l1-password", "eez-localnet-explorer-l2-password",
     "eez-localnet-explorer-l1-web-secret", "eez-localnet-explorer-l2-web-secret",
 )
+QUORUM_SECRETS = ('eez-localnet-quorum-signer-2', 'eez-localnet-quorum-signer-3')
 IMAGE_INPUTS = {
     "EEZ_LOCALNET_NODE_IMAGE": "eez-localnet-l2_eez-node",
     "EEZ_LOCALNET_SIGNER_IMAGE": "eez-localnet-l2_eez-proof-signer",
@@ -143,7 +146,7 @@ def preflight():
         docker("image", "inspect", image)  # Fail before deletion; never build/pull during reset.
     networks = [n for n in objects("network")
                 if n.get("Labels", {}).get("com.docker.stack.namespace") in STACKS]
-    secret_ids = {s["ID"] for s in objects("secret") if s["Spec"]["Name"] in SECRETS}
+    secret_ids = {s["ID"] for s in objects("secret") if s["Spec"]["Name"] in (*SECRETS, *QUORUM_SECRETS)}
     configs = [c["ID"] for c in objects("config") if namespace(c) in STACKS]
     network_ids = {n["Id"] for n in networks}
     owned = []
@@ -243,7 +246,7 @@ def reset(env, owned, networks, configs, containers, seconds):
         if volume in existing_volumes:
             docker("volume", "rm", volume)
     existing_secrets = {s["Spec"]["Name"] for s in objects("secret")}
-    for name in SECRETS:
+    for name in (*SECRETS, *QUORUM_SECRETS):
         if name in existing_secrets:
             docker("secret", "rm", name)
     for name in SECRETS:
@@ -299,6 +302,7 @@ def finish_setup(env, seconds, *, existing=None):
     # Empty-block policy may retain a genesis safe head until there is actual work.
     install("eez-localnet-l2-canary", "l2-canary.yml", env=env)
     wait_job("eez-localnet-l2-canary_canary", seconds)
+    enable_quorum(env, seconds)
     if not installed("eez-localnet-explorers", render_compose(LOCAL/"network.yml", "explorers")["services"]):
         helper("explorer-prepare", env)
         helper("explorer-start", env)
@@ -352,7 +356,7 @@ def main():
         print("Reset deletes current L1/L2 chains, validators, relay databases, explorer indexes and localnet secrets.")
         print("Services: " + " ".join(s["Spec"]["Name"] for s in owned))
         print("Volumes: " + " ".join(VOLUMES))
-        print("Secrets: " + " ".join(SECRETS))
+        print("Secrets: " + " ".join((*SECRETS, *QUORUM_SECRETS)))
         print("Images retained; unrelated services, old-network archives, evidence and compiler caches retained.")
         for key in (*IMAGE_INPUTS, "EEZ_LOCALNET_EXPLORER_ACCESS"):
             print(f"{key}={shlex.quote(env[key])}")

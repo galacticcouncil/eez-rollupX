@@ -164,7 +164,7 @@ Contract deployment binds genesis to the selected network, deploys pinned Core
 contracts and registers rollup 1. A persistent start marker prevents blind
 rebroadcast after partial failure. Runtime startup verifies deployment checksums.
 [Hydration configuration](../../docs/hydration/localnet.md) owns genesis hooks;
-[block production](../../docs/hydration/block-production-lifecycle.md) explains execution.
+[L2 architecture and lifecycle](../../docs/hydration/l2-architecture.md) explains execution.
 
 On local overlay `eez-localnet_l1`:
 

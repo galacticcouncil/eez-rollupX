@@ -5,6 +5,10 @@ An EEZ rollup with bidirectional L1/L2 calls, derived from
 Core contracts are pinned in `eez-core-protocol`;
 [Hydration customizations](docs/hydration.md) are tracked separately.
 
+**[L2 architecture](docs/hydration/l2-architecture.md)** — how the L2 works,
+connects to L1, handles transactions, publishes blobs and verifies attestations,
+including the contracts and infrastructure involved.
+
 ## Run localnet (Docker Swarm)
 
 For an **already provisioned** localnet, run from the repository root:
@@ -79,7 +83,6 @@ are in memory and may need resubmission after restart.
   public inputs. The current backend is ECDSA attestation, not a ZisK validity proof.
 - A follower can reconstruct the L2 from canonical L1 commitments and blob data.
 
-Follow a transaction through the [block lifecycle](docs/hydration/block-production-lifecycle.md).
 This profile requires fresh matching contracts, genesis and datadirs. See the
 [history/offline-proving contract](docs/proposals/l1-origin-and-offline-proving.md);
 there is no migration of an existing network into this profile.

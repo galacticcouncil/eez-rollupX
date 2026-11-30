@@ -23,7 +23,7 @@ applications still need deployment.
 
 Use the [Swarm lifecycle](../../deploy/swarm/README.md#run-check-and-stop) and
 [L2 runbook](../../deploy/swarm/README.md#services-and-interfaces) for commands; the
-[block lifecycle](block-production-lifecycle.md) explains execution and settlement.
+[L2 architecture and lifecycle](l2-architecture.md) explains execution and settlement.
 
 ## Local validation
 

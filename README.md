@@ -24,11 +24,12 @@ Localnet runs the full stack on L1 **414141** and L2 **424242**:
 - L1 execution client, beacon node and validator.
 - PBS relay API and housekeeper, with their own PostgreSQL and Redis.
 - Builder execution client, builder beacon node and MEV-Boost.
+- Beacon peer manager to keep the three L1 consensus views connected.
 - L2 Composer, three independent ECDSA proof signers (2-of-3 settlement), and a dedicated L1 beacon node.
 - L1 and L2 Blockscout explorers: two backends, frontends and gateways, a shared
   source verifier and stack-owned explorer PostgreSQL.
 
-That is **23 runtime services**, plus one-shot genesis, funding, contract deployment
+That is **24 runtime services**, plus one-shot genesis, funding, contract deployment
 and validation jobs. Setup deploys the rollup contracts and enables the Hydration
 L2 genesis profile. `up` resumes the components already installed.
 

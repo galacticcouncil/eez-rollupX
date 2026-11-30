@@ -76,6 +76,9 @@ class RollupLifecycleTest(unittest.TestCase):
         quorum = patch.object(roll.RollupLifecycle, 'enable_quorum')
         self.quorum = quorum.start()
         self.addCleanup(quorum.stop)
+        peers = patch.object(roll.RollupLifecycle, 'ensure_beacon_peers')
+        peers.start()
+        self.addCleanup(peers.stop)
     def base(self,state,api):
         helper=pbs_tests.PbsTest()
         helper.base(state,api)

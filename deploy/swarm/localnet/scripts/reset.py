@@ -24,12 +24,13 @@ sys.path.insert(0,str(LOCAL))
 from runtime import operation_lock
 from builder import start as start_builder
 from quorum import enable as enable_quorum
+from mesh import install as install_mesh
 STACKS = (
     "eez-localnet", "eez-localnet-414141-prep", "eez-localnet-pbs",
     "eez-localnet-pbs-bootstrap", "eez-localnet-builder", "eez-localnet-boost",
     "eez-localnet-l2", "eez-localnet-l2-deploy", "eez-localnet-explorers",
     "eez-localnet-builder-fund", "eez-localnet-pbs-canary", "eez-localnet-l2-canary",
-    "eez-localnet-signers", "eez-localnet-quorum",
+    "eez-localnet-signers", "eez-localnet-quorum", "eez-localnet-peers",
 )
 VOLUMES = tuple(f"eez-localnet-414141-{role}" for role in (
     "genesis", "execution", "beacon", "validators", "postgres", "redis", "pbs",
@@ -303,6 +304,7 @@ def finish_setup(env, seconds, *, existing=None):
     install("eez-localnet-l2-canary", "l2-canary.yml", env=env)
     wait_job("eez-localnet-l2-canary_canary", seconds)
     enable_quorum(env, seconds)
+    install_mesh(seconds, wait_job)
     if not installed("eez-localnet-explorers", render_compose(LOCAL/"network.yml", "explorers")["services"]):
         helper("explorer-prepare", env)
         helper("explorer-start", env)
@@ -341,6 +343,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--resume", action="store_true", help="complete existing setup without deleting state or repeating submitted jobs")
     mode.add_argument("--yes", action="store_true", help="delete all current localnet state and recreate it")
+    mode.add_argument("--repair-peers", action="store_true", help="bind persistent beacon peers on an installed full localnet")
     args = parser.parse_args()
     seconds = os.environ.get("EEZ_LOCALNET_SETUP_WAIT_SECONDS", "3600")
     if not re.fullmatch(r"[1-9][0-9]{0,3}", seconds):
@@ -349,6 +352,9 @@ def main():
     with operation_lock():
         plan = preflight()
         env, owned, _, _, _ = plan
+        if args.repair_peers:
+            install_mesh(int(seconds), wait_job)
+            return
         if args.resume:
             print("Resuming existing localnet; submitted jobs are inspected, never rebroadcast.",flush=True)
             resume(env,objects("service"),int(seconds))

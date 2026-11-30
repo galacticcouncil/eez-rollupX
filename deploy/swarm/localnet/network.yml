@@ -24,6 +24,7 @@ values:
   BUILDER_SIGNING_MOUNTS: []
   DISPLAY_NAME: localnet
 components:
+  beacon-peers: {}
   l1: {}
   relay:
     values:

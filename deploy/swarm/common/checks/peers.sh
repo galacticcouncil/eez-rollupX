@@ -22,5 +22,8 @@ for node in beacon builder-beacon eez-beacon; do
 done
 canonical="$(rpc eth_getBlockByNumber '["latest",false]' execution 8545 | jq -c '.result|{number,hash,timestamp}')"
 embedded="$(rpc eth_getBlockByNumber '["latest",false]' eez-node 18999 | jq -c '.result|{number,hash,timestamp}')"
+latest="$(rpc eth_getBlockByNumber '["latest",false]' eez-node 18688 | jq -ce '.result|select(.!=null)|{number,hash,timestamp}')" || latest=null
+safe="$(rpc eth_getBlockByNumber '["safe",false]' eez-node 18688 | jq -ce '.result|select(.!=null)|{number,hash,timestamp}')" || safe=null
 echo "LARK_ROLLUP_PEERS $(jq -nc --argjson nodes "$results" --argjson canonical "$canonical" --argjson embedded "$embedded" \
-    '{schema:1,nodes:$nodes,canonical_l1:$canonical,embedded_l1:$embedded}')"
+    --argjson latest "$latest" --argjson safe "$safe" \
+    '{schema:1,nodes:$nodes,canonical_l1:$canonical,embedded_l1:$embedded,l2:{latest:$latest,safe:$safe}}')"

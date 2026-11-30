@@ -23,6 +23,7 @@ ACTIONS={
     'check':('l1.sh',), 'check-pbs':('pbs.sh',),
     'check-all':('l1.sh','pbs.sh','l2.sh'), 'check-explorers':('explorers.sh',),
     'probe-pbs':('canary.sh',),
+    'check-peers':('peers.sh',),
 }
 
 
@@ -34,6 +35,6 @@ def requirements(scripts):
 
 
 def readonly_command(scripts):
-    if not scripts or any(name not in ('l1.sh','pbs.sh','l2.sh','explorers.sh') for name in scripts):
+    if not scripts or any(name not in ('l1.sh','pbs.sh','l2.sh','explorers.sh','peers.sh') for name in scripts):
         raise ValueError('only read-only readiness checks may be retried')
     return ' && '.join('bash /'+name for name in scripts)

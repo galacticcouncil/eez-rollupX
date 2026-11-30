@@ -18,6 +18,7 @@ class AttestationLifecycle:
         require(self.rollup.get('phase') in ('ready', 'started'), 'qualify and start the rollup before its quorum upgrade')
         require(hashlib.sha256(tool.read_bytes()).hexdigest() == CAST_SHA256, 'use the pinned Foundry tool')
         self.guard_runtime()
+        self.ensure_beacon_peers(self.rollup['l1_sync_repair']['peer_ids'])
         if 'quorum' not in self.rollup:
             private_write(self.state.directory/'state-before-quorum.json', json.dumps(self.data, indent=2) + '\n')
             self.rollup['quorum'] = {'members': {}, 'phase': 'provisioning'}
@@ -58,7 +59,7 @@ class AttestationLifecycle:
         def submit(transaction):
             print('Confirming quorum owner transaction ' + transaction['step'] + '.', flush=True)
             proof = public_record(self.job_rollup('quorum-' + transaction['step'],
-                'scripts/rollup-transfer.sh', transaction), 'LARK_ROLLUP_TRANSFER')
+                '../common/rollup/transfer.sh', transaction), 'LARK_ROLLUP_TRANSFER')
             require(proof['hash'] == transaction['hash'], 'quorum transaction receipt mismatch')
 
         def publish(bindings):
@@ -102,9 +103,14 @@ class AttestationLifecycle:
                 time.sleep(3)
             raise ValueError('three-member capability agreement not observed; threshold remains unchanged')
 
+        def verify(bindings):
+            quorum['verify_count'] = quorum.get('verify_count', 0) + 1
+            self.state.save()
+            self.quorum_bindings_job('verify-' + str(quorum['verify_count']), bindings)
+
         rollout(quorum, self.state.save, [quorum['members'][str(i)] for i in (2, 3)], cast, wallet,
                 686868, context, submit, publish, start, agree,
-                lambda bindings: self.quorum_bindings_job('verify', bindings))
+                verify)
         quorum['phase'] = 'active'
         self.state.save()
         self.qualify_quorum(tool)
@@ -118,7 +124,7 @@ class AttestationLifecycle:
             transaction = self.signed_rollup_transaction('quorum-' + step, tool, 'l2',
                 '0x0000000000000000000000000000000000000800', 0, '0xd09de08a')
             proof = self.transfer_rollup('quorum-' + step, transaction)
-            self.job_rollup('quorum-' + step + '-settlement', 'scripts/rollup-settlement.sh',
+            self.job_rollup('quorum-' + step + '-settlement', '../common/rollup/settlement.sh',
                             {**transaction, **proof}, deployment=True)
             require('l1_start' in transaction, 'quorum canary has no recorded L1 admission block')
             self.job_rollup('quorum-' + step + '-posts', '../common/rollup/quorum-posts.sh',

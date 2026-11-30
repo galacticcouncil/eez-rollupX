@@ -9,6 +9,7 @@ UP = (
     ('builder-beacon', 'mev-boost', 'proof-signer', 'proof-signer-2', 'proof-signer-3'),
     ('validator',),
     ('l2-beacon',),
+    ('beacon-peers',),
     ('l2-node',),
     ('l1-blockscout', 'l2-blockscout', 'l1-web', 'l2-web',
      'l1-gateway', 'l2-gateway', 'verifier'),

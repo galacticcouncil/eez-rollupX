@@ -14,11 +14,12 @@ Localnet runs the full stack on L1 **414141** and L2 **424242**:
 - L1 execution client, beacon node and validator.
 - PBS relay API and housekeeper, with their own PostgreSQL and Redis.
 - Builder execution client, builder beacon node and MEV-Boost.
+- Beacon peer manager to reconnect the three private consensus nodes.
 - L2 Composer, three independent ECDSA proof signers and a dedicated L1 beacon node.
 - L1 and L2 Blockscout explorers: two backends, frontends and gateways, a shared
   source verifier and stack-owned explorer PostgreSQL.
 
-That is **23 runtime services**, plus one-shot genesis, funding, contract deployment
+That is **24 runtime services**, plus one-shot genesis, funding, contract deployment
 and validation jobs. Setup deploys the rollup contracts and enables the Hydration
 L2 genesis profile. `up` resumes the components already installed.
 
@@ -72,6 +73,18 @@ builder need not produce empty bids; retained proof does not prove a fresh deliv
 `EEZ_LOCALNET_WAIT_SECONDS` sets lifecycle timeouts (default 180, range 1–9999).
 After a timeout inspect the reported task before retrying. Do not run concurrent
 setup/lifecycle operations or share validator keys/writable datadirs.
+
+Setup binds the three persistent beacon peer identities after L2 starts, so a
+canonical beacon with a new task IP can reconnect to its existing peers.
+The peer-manager Swarm service checks these genesis-bound identities every 30
+seconds and refreshes Lighthouse's managed peer connections using current ENRs.
+It also refreshes registrations after a beacon restarts. Its budget is 0.25 CPU
+and 128 MiB; it has no signing secrets, Docker socket or published ports.
+Peer trust controls connection retention, not block or proof validation.
+`up`/`down` retain these installed arguments. After manually re-rendering the L1
+or builder stack, run `sudo bash scripts/localnet.sh repair-peers` to restore the
+mesh. The command reads genesis-bound identities and updates only the two owned
+Lighthouse service commands; it preserves keys, datadirs and other arguments.
 
 ## Finish interrupted localnet setup
 
@@ -150,12 +163,13 @@ artifacts follow the [release procedure](../../docs/runbooks/public-release.md).
 | Relay PostgreSQL, Redis | Stack-contained durable relay records and fast coordination |
 | Relay housekeeper, API | Duties/database migrations; receive bids and deliver winning payloads |
 | Builder execution, builder beacon | Separate chain views/datadirs used to construct payloads |
+| Beacon peer manager | Refresh known peers and their current addresses after disconnects/restarts |
 | MEV-Boost | Connect proposer to relay bids and payloads |
 | Composer, three proof signers, L2 beacon | L2 execution/cross-chain scheduling, 2-of-3 ECDSA attestation and L1 consensus access |
 | Explorer PostgreSQL, two backends/frontends/gateways, verifier | Index both chains and provide browser/API/source-verification access |
 
-Localnet and fully bootstrapped Lark each have 23 runtime services with both explorers.
-Lark's optional public-access gateway brings its total to 24.
+Localnet and fully bootstrapped Lark each have 24 runtime services with both explorers.
+Lark's optional public-access gateway brings its total to 25.
 PostgreSQL/Redis belong to each stack, never the shared server database. All data
 services use external volumes and stop-first updates on the selected data node.
 Local L1 has 64 validators, 12-second slots and Fulu/BPO1 from genesis.

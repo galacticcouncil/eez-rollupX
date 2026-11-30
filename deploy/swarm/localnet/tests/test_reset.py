@@ -30,6 +30,9 @@ class ResetTest(unittest.TestCase):
         quorum = patch.object(reset, 'enable_quorum')
         self.quorum = quorum.start()
         self.addCleanup(quorum.stop)
+        mesh = patch.object(reset, 'install_mesh')
+        self.mesh = mesh.start()
+        self.addCleanup(mesh.stop)
         self.calls = []
         self.services = [service(n, n.split("_")[0]) for n in reset.IMAGE_INPUTS.values()]
         self.services.append(service("eez-localnet_execution", "eez-localnet",

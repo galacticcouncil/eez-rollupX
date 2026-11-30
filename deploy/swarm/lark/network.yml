@@ -28,6 +28,7 @@ values:
   L2_EXPLORER_HOST: explorer.eez.lark.hydration.cloud
   L1_EXPLORER_HOST: explorer-l1.eez.lark.hydration.cloud
 components:
+  beacon-peers: {}
   access: {}
   l1: {}
   relay:

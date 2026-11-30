@@ -119,7 +119,7 @@ def signer_stack(l2, secrets):
 
 
 def sign_transaction(transaction, chain_id, cast, wallet):
-    """Sign offline; wallet arguments contain a mnemonic file, never its value."""
+    """Sign offline; private wallets use a mnemonic file, public fixtures may pass a phrase."""
     if cast('wallet', 'address', *wallet).lower() != transaction['sender']:
         raise ValueError('quorum owner wallet does not match the recorded sender')
     tx = deepcopy(transaction)

@@ -105,6 +105,8 @@ elif args[:2]==['service','ls']:
   print('\\n'.join('eez-localnet-explorers_'+r for r in ('postgres','l1-blockscout','l2-blockscout','l1-web','l2-web','l1-gateway','l2-gateway','verifier')))
  if os.environ.get('SIGNERS_INSTALLED')=='1' and 'label=com.docker.stack.namespace=eez-localnet-signers' in args:
   print('eez-localnet-signers_eez-proof-signer-2\\neez-localnet-signers_eez-proof-signer-3')
+ if os.environ.get('PEERS_INSTALLED')=='1' and 'label=com.docker.stack.namespace=eez-localnet-peers' in args:
+  print('eez-localnet-peers_beacon-peers')
 elif args[:2]==['service','scale']:
  for value in args[3:]:
   name,count=value.rsplit('=',1);(root/name).write_text(count)
@@ -177,6 +179,18 @@ exec "$REAL_PYTHON" "$@"
             self.assertEqual(len(set(assignments)), count)
             for index in (2, 3):
                 self.assertIn('eez-localnet-signers_eez-proof-signer-'+str(index)+'=0', assignments)
+
+    def test_peer_service_follows_the_beacons_during_full_start_and_stop(self):
+        for action in ('up','down'):
+            result, log = self.run_action(action, SIGNERS_INSTALLED='1', PEERS_INSTALLED='1', EXPLORERS_INSTALLED='1')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            scales=[line for line in log.splitlines() if line.startswith('service scale')]
+            peer=next(i for i,line in enumerate(scales) if 'eez-localnet-peers_beacon-peers=' in line)
+            beacon=next(i for i,line in enumerate(scales) if 'eez-localnet-l2_eez-beacon=' in line)
+            node=next(i for i,line in enumerate(scales) if 'eez-localnet-l2_eez-node=' in line)
+            self.assertTrue(beacon < peer < node if action=='up' else node < peer < beacon)
+            assignments=[word for line in scales for word in line.split() if word.endswith('=1' if action=='up' else '=0')]
+            self.assertEqual(len(set(assignments)),24)
 
     def test_missing_installation_is_rejected_before_any_scaling(self):
         result, log = self.run_action("up", MISSING_SERVICE="1")

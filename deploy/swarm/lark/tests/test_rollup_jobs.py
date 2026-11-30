@@ -43,7 +43,7 @@ else:raise AssertionError(method)
 print(json.dumps({'result':result}))
 ''')
             (root/'rpc').chmod(0o755)
-            script=(ROOT/'scripts/rollup-transfer.sh').read_text().replace('/rpc.sh',str(root/'rpc.sh')).replace('/input.json',str(root/'input.json'))
+            script=(ROOT.parent/'common/rollup/transfer.sh').read_text().replace('/rpc.sh',str(root/'rpc.sh')).replace('/input.json',str(root/'input.json'))
             result=subprocess.run(['bash','-c',script],capture_output=True,text=True,timeout=10,
                 env={**os.environ,'ROOT':str(root),'CASE':case,'FAKE_RPC':str(root/'rpc'),
                      'EEZ_L1_CHAIN_ID':'686868','EEZ_L2_CHAIN_ID':'696969'})
@@ -104,7 +104,7 @@ elif args[0]=='receipt':print(json.dumps({'blockHash':'0x'+('99' if case=='wrong
 else:raise AssertionError(args[0])
 ''')
             (root/'cast').chmod(0o755)
-            script=(ROOT/'scripts/rollup-settlement.sh').read_text().replace('/rpc.sh',str(root/'rpc.sh')).replace('/input.json',str(root/'input.json')).replace('/out/',str(out)+'/')
+            script=(ROOT.parent/'common/rollup/settlement.sh').read_text().replace('/rpc.sh',str(root/'rpc.sh')).replace('/input.json',str(root/'input.json')).replace('/out/',str(out)+'/')
             result=subprocess.run(['bash','-c',script],capture_output=True,text=True,timeout=10,
                 env={**os.environ,'CASE':case,'PATH':str(root)+':'+os.environ['PATH'],'EEZ_L2_CHAIN_ID':'696969'})
             return result

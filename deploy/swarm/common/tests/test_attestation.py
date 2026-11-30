@@ -60,7 +60,9 @@ class QuorumTest(unittest.TestCase):
         original = deepcopy(state['plan']['transactions'][0])
         self.run_rollout(state)
         self.assertEqual(state['plan']['transactions'][0], original)
-        self.assertNotIn('activate', self.run_rollout(state))
+        resumed = self.run_rollout(state)
+        self.assertNotIn('activate', resumed)
+        self.assertEqual(resumed[-1], 'verify')
 
     def test_member_key_replacement_and_duplicate_identities_are_rejected(self):
         state = {'plan': saved_plan()}

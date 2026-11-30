@@ -8,7 +8,7 @@ import secrets
 from pathlib import Path
 
 from lifecycle import PREFIX, ROOT, digest, private_write, require
-from beacon_config import configure as configure_beacon
+from beacon_config import configure as configure_beacon, mesh_addresses, peer_stack
 from check_jobs import requirements,readonly_command
 from pbs import PbsLifecycle, RUNTIME_ROLES, RELAY, BUILDER, CAST_SHA256, public_record, quantity
 from rollup import ACCOUNTS, prepare
@@ -18,6 +18,7 @@ from attestation_lifecycle import AttestationLifecycle, SIGNERS
 
 L2 = PREFIX+'-l2'
 EXPLORERS = PREFIX+'-explorers'
+PEERS = PREFIX+'-peers'
 ROLLUP_ROLES = {**RUNTIME_ROLES, 'proof-signer':(L2,'eez-proof-signer'),
                 'l2-beacon':(L2,'eez-beacon'), 'l2-node':(L2,'eez-node'),
                 'explorer-db':(EXPLORERS,'postgres'),
@@ -35,7 +36,29 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
         if self.data.get('access'):roles = {**roles,'access':(ACCESS,'gateway')}
         if SIGNERS in self.data['stacks']:
             roles.update({'proof-signer-'+str(i):(SIGNERS,'eez-proof-signer-'+str(i)) for i in (2,3)})
+        if PEERS in self.data['stacks']:roles['beacon-peers']=(PEERS,'beacon-peers')
         return roles
+
+    def ensure_beacon_peers(self, ids):
+        mesh_addresses('beacon', ids)  # Reject duplicate/unknown identities before deployment.
+        config=self.public_config('beacon-peer-identities', {'peer_ids':ids})
+        spec=peer_stack(ROOT/'network.yml', config)
+        spec['services']['beacon-peers']['deploy']['placement']['constraints']=['node.id == '+self.data['node_id']]
+        self.materialize_configs(spec)
+        if PEERS in self.data['stacks'] and digest(spec)!=digest(self.data['stacks'][PEERS]['compose']):
+            def update(target):
+                target.clear();target.update(deepcopy(spec))
+            def project(item, role, target):
+                require(role=='beacon-peers', 'unexpected peer-manager role')
+                mounts={mount['configTarget']:mount for mount in item.get('configs',[])}
+                expected=target['services'][role]['configs']
+                require(set(mounts)=={mount['target'] for mount in expected}, 'peer-manager mounts changed')
+                for mount in expected:
+                    name=target['configs'][mount['source']]['name']
+                    mounts[mount['target']].update(id=self.data['resources']['configs'][name],configName=name)
+            self.transition(PEERS,'beacon_peers_'+digest(spec)[:12],update,project)
+        else:self.initial_stack(PEERS, spec)
+        self.wait_stack(PEERS, {'beacon-peers':1})
 
     def runtime_preflight(self):
         super().runtime_preflight()
@@ -73,6 +96,12 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
         return self.status()
 
     def guard_runtime(self):
+        for name, operation in list(self.pbs.items()):
+            if isinstance(operation,dict) and operation.get('status')=='pending':
+                if name.startswith('beacon_peers_'):
+                    self.transition(PEERS,name,lambda spec:None)
+                elif name=='quorum_launcher_v1':
+                    self.transition(L2,name,lambda spec:None)
         self.runtime_preflight()
 
     def diagnose(self):
@@ -80,7 +109,7 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
         self.guard_runtime()
         counter=self.rollup.get('diagnostic_count',0)+1
         self.rollup['diagnostic_count']=counter;self.state.save()
-        logs=self.job_rollup('peers-'+str(counter),'scripts/rollup-peers.sh')
+        logs=self.job_rollup('peers-'+str(counter),'../common/checks/peers.sh')
         return public_record(logs,'LARK_ROLLUP_PEERS')
 
     def repair_l1_sync(self):
@@ -106,6 +135,7 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
             repair['peer_ids']=ids;self.state.save()
         repair['phase']='updating';self.state.save()
         ids=repair['peer_ids']
+        self.ensure_beacon_peers(ids)
         launcher=self.config('../common/rollup/lighthouse-start.sh')
         def discovery(spec,role):
             configure_beacon(spec,role,launcher,ids)
@@ -289,7 +319,7 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
             return previous
         require((target in ('l1','l2') and data=='0x') or (target=='l2' and data=='0xd09de08a'), 'unsupported bootstrap transaction')
         sender=self.data['receipt']['treasury'].lower() if target=='l1' else self.rollup['accounts']['poster']
-        snapshot=public_record(self.job_rollup(step+'-snapshot','scripts/rollup-snapshot.sh',
+        snapshot=public_record(self.job_rollup(step+'-snapshot','../common/rollup/snapshot.sh',
             {'sender':sender,'target':target},deployment=target=='l2'),'LARK_ROLLUP_SNAPSHOT')
         require(snapshot.get('sender') == sender and snapshot.get('target') == target, 'wrong transaction snapshot')
         nonce,balance,fee=(quantity(snapshot.get(key)) for key in ('nonce','balance','base_fee'))
@@ -319,7 +349,7 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
         return result
 
     def transfer_rollup(self, step, transaction):
-        proof=public_record(self.job_rollup(step,'scripts/rollup-transfer.sh',transaction),'LARK_ROLLUP_TRANSFER')
+        proof=public_record(self.job_rollup(step,'../common/rollup/transfer.sh',transaction),'LARK_ROLLUP_TRANSFER')
         require(proof.get('hash')==transaction['hash'] and proof.get('target')==transaction['target'], 'wrong rollup transaction receipt')
         self.rollup.setdefault('receipts',{})[step]=proof;self.state.save()
         return proof
@@ -403,7 +433,7 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
         self.rollup['phase']='canary';self.state.save()
         transaction=self.signed_rollup_transaction('counter',tool,'l2','0x0000000000000000000000000000000000000800',0,'0xd09de08a')
         proof=self.transfer_rollup('counter',transaction)
-        self.job_rollup('settlement','scripts/rollup-settlement.sh',{**transaction,**proof},deployment=True)
+        self.job_rollup('settlement','../common/rollup/settlement.sh',{**transaction,**proof},deployment=True)
         self.rollup['phase']='peering';self.state.save()
         self.repair_l1_sync()  # Bind the complete private peer layout before qualifying a fresh network.
         self.rollup['phase']='ready';self.state.save()
@@ -438,7 +468,7 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
         result=super().status()
         if self.data.get('rollup'):
             result['rollup']={key:self.rollup.get(key) for key in ('phase','accounts','images')}
-            for stack in (L2,SIGNERS,EXPLORERS):
+            for stack in (L2,SIGNERS,PEERS,EXPLORERS):
                 if stack in self.data['stacks']:
                     result['services'] += [{'name':s['serviceName'],'state':s.get('state'),
                                            'replicas':s.get('replicas'),'status':s.get('status',{}).get('tasks')}

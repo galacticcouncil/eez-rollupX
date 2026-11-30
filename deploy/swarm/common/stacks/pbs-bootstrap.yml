@@ -12,13 +12,13 @@ template:
       - bash
       - /bootstrap.sh
       configs:
-      - source: bootstrap_v3
+      - source: bootstrap_v4
         target: /bootstrap.sh
       - source: builder_template_v3
         target: /builder.template.toml
       - source: pbs_health_v1
         target: /pbs-health.sh
-      - source: pbs_peers_v1
+      - source: pbs_peers_v2
         target: /pbs-peers.sh
       environment:
         EEZ_LOCALNET_RELAY_PUBLIC_KEY: ${EEZ_LOCALNET_RELAY_PUBLIC_KEY:?supply the relay
@@ -37,11 +37,11 @@ template:
   configs:
     builder_template_v3:
       file: ../../localnet/fixtures/builder.template.toml
-    bootstrap_v3:
+    bootstrap_v4:
       file: ../../localnet/scripts/bootstrap-pbs.sh
     pbs_health_v1:
       file: ../checks/lib/pbs.sh
-    pbs_peers_v1:
+    pbs_peers_v2:
       file: ../checks/lib/peers.sh
   volumes:
     pbs:

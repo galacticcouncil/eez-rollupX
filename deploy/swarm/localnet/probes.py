@@ -1,34 +1,32 @@
 """Docker transport for shared check payloads; no persistent service changes."""
 from datetime import datetime,timezone
-import json
 import os
 from pathlib import Path
-import re
 import secrets
 import sys
 
 from runtime import docker,operation_lock,wait_seconds
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'common'))
-from check_jobs import CHECKS,LIBRARIES,environment
+from check_jobs import CHECKS,LIBRARIES,environment,ACTIONS,requirements,readonly_command
 from stack_config import load
 LOCAL=Path(__file__).resolve().parent
 
 
 def start(action):
-    choices={'check':['l1.sh'],'check-pbs':['pbs.sh'],'check-all':['l1.sh','pbs.sh','l2.sh'],
-             'check-explorers':['explorers.sh'],'probe-pbs':['canary.sh']}
-    if action not in choices:raise ValueError('unknown check action')
+    if action not in ACTIONS:raise ValueError('unknown check action')
+    scripts=ACTIONS[action]
+    needs=requirements(scripts)
     name='eez-localnet-check-'+datetime.now(timezone.utc).strftime('%y%m%d%H%M')+'-'+secrets.token_hex(4)
     args=[]
-    files={**LIBRARIES,**{script:(CHECKS/script,'/'+script) for script in choices[action]}}
+    files={**LIBRARIES,**{script:(CHECKS/script,'/'+script) for script in scripts}}
     env=environment(LOCAL/'network.yml')
     mounts=['type=volume,source=eez-localnet-414141-genesis,target=/public,readonly']
     network='eez-localnet_l1'
     image=load(LOCAL/'network.yml','prepare')['services']['prepare']['image']
-    if action in ('check-pbs','check-all','probe-pbs'):
+    if needs['pbs']:
         mounts.append('type=volume,source=eez-localnet-414141-pbs,target=/pbs'+('' if action=='probe-pbs' else ',readonly'))
-    if action=='check-all':mounts.append('type=volume,source=eez-localnet-424242-deployment,target=/out,readonly')
-    if action=='check-explorers':network='eez-localnet-explorers_explorers'
+    if needs['deployment']:mounts.append('type=volume,source=eez-localnet-424242-deployment,target=/out,readonly')
+    if needs['explorers']:network='eez-localnet-explorers_explorers'
     if action=='probe-pbs':
         image=os.environ.get('EEZ_LOCALNET_DEPLOY_IMAGE','')
         if not image:raise ValueError('select EEZ_LOCALNET_DEPLOY_IMAGE for fixture signing')
@@ -41,7 +39,7 @@ def start(action):
         args+=['--config','source='+config+',target='+target]
     for key,value in env.items():args+=['--env',key+'='+value]
     for mount in mounts:args+=['--mount',mount]
-    commands=' && '.join('bash /'+script for script in choices[action])
+    commands=readonly_command(scripts) if action!='probe-pbs' else 'bash /sign-fixture.sh'
     if action=='probe-pbs':commands='bash /sign-fixture.sh'
     # The controller owns retries for read-only checks; a signed bundle is submitted once.
     command=commands if action=='probe-pbs' else 'for ((attempt=1; attempt<=80; attempt++)); do '+commands+' && exit 0; sleep 12; done; exit 1'

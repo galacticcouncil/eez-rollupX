@@ -19,11 +19,6 @@ values:
   BOOST_START_CONFIG: boost_start
   BUILDER_ENGINE_JWT: eez-lark-1-builder-engine-jwt
   BUILDER_PUBLIC_MOUNTS: []
-  BUILDER_BEACON_FLAGS:
-  - --enr-address=builder-beacon
-  - --discovery-port=9000
-  - --enr-udp-port=9000
-  - --disable-enr-auto-update
   BUILDER_SIGNING_MOUNTS:
   - source: builder_config
     target: builder-config
@@ -43,11 +38,10 @@ components:
     - builder
     - builder-beacon
     - mev-boost
-    values:
-      STACK_CONFIGS: {}
   job: {}
   l2:
     values:
+      BEACON_START_CONFIG: beacon_start_v1
       NODE_IMAGE: ${EEZ_LARK_NODE_IMAGE:?Select a digest-pinned node image}
       NODE_ENV_FILE: /run/secrets/node-env
       NODE_CONFIGS:

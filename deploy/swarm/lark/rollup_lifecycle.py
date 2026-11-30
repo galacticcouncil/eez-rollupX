@@ -8,6 +8,8 @@ import secrets
 from pathlib import Path
 
 from lifecycle import PREFIX, ROOT, digest, private_write, require
+from beacon_config import configure as configure_beacon
+from check_jobs import requirements,readonly_command
 from pbs import PbsLifecycle, RUNTIME_ROLES, RELAY, BUILDER, CAST_SHA256, public_record, quantity
 from rollup import ACCOUNTS, prepare
 from images import verify as verify_images
@@ -101,28 +103,12 @@ class RollupLifecycle(PbsLifecycle):
             repair['peer_ids']=ids;self.state.save()
         repair['phase']='updating';self.state.save()
         ids=repair['peer_ids']
-        launcher=self.config('scripts/lighthouse-start.sh')
+        launcher=self.config('../common/rollup/lighthouse-start.sh')
         def discovery(spec,role):
-            service=spec['services'][role]
-            command=service['command']
-            command[:]=[arg for arg in command if arg not in ('--disable-discovery','--disable-enr-auto-update','--debug-level=debug')
-                        and not arg.startswith(('--enr-address=','--enr-udp-port=','--discovery-port=','--libp2p-addresses='))]
-            command += ['--discovery-port=9000','--enr-udp-port=9000','--disable-enr-auto-update',
-                        '--libp2p-addresses='+','.join('/dns4/'+host+'/tcp/9000/p2p/'+peer for host,peer in sorted(ids.items()) if host!=role)]
-            service['entrypoint']=['bash','/lighthouse-start.sh']
-            spec.setdefault('configs',{})['discovery_start_v1']={'external':True,'name':launcher}
-            mounts=service.setdefault('configs',[])
-            if not any(mount.get('target')=='/lighthouse-start.sh' for mount in mounts):
-                mounts.append({'source':'discovery_start_v1','target':'/lighthouse-start.sh'})
-        def launcher_projection(item,role,spec):
-            if role not in ('beacon','builder-beacon'):return
-            item['entrypoint']=spec['services'][role]['entrypoint']
-            mounts=item.setdefault('configs',[])
-            mount=next((m for m in mounts if m.get('configTarget')=='/lighthouse-start.sh'),None)
-            if mount is None:
-                mount={'configTarget':'/lighthouse-start.sh','uid':'0','gid':'0','mode':292};mounts.append(mount)
-            mount.update(id=self.data['resources']['configs'][launcher],configName=launcher)
-        self.transition(PREFIX,'beacon_mesh_repair_v2',lambda spec:discovery(spec,'beacon'),launcher_projection)
+            configure_beacon(spec,role,launcher,ids)
+            command=spec['services'][role]['command']
+            command[:]=[arg for arg in command if arg!='--debug-level=debug']
+        self.transition(PREFIX,'beacon_mesh_repair_v2',lambda spec:discovery(spec,'beacon'),self.project_beacon_launcher)
         if 'bootstrap_enr' not in repair:
             repair['peer_info_attempt']=repair.get('peer_info_attempt',0)+1;self.state.save()
             peer=public_record(self.run_job('repair-mesh-peer-info-'+str(repair['peer_info_attempt']),'peer-info.sh'),'LARK_BEACON_PEER')
@@ -136,7 +122,7 @@ class RollupLifecycle(PbsLifecycle):
             command=spec['services']['builder-beacon']['command']
             command[:]=['--boot-nodes='+enr if arg.startswith('--boot-nodes=') else arg for arg in command]
             command[:]=[arg for arg in command if arg!='--subscribe-all-subnets']
-        self.transition(BUILDER,'builder_beacon_mesh_repair_v2',builder,launcher_projection)
+        self.transition(BUILDER,'builder_beacon_mesh_repair_v2',builder,self.project_beacon_launcher)
         config=self.config('../common/rollup/beacon-start.sh')
         def rollup(spec):
             require(spec['services']['eez-beacon']['entrypoint']==['bash','/l2-beacon-start.sh'], 'unexpected dedicated beacon launcher')
@@ -265,11 +251,7 @@ class RollupLifecycle(PbsLifecycle):
         return bundle
 
     def job_rollup(self, step, filename, value=None, *, deployment=False, explorers=False):
-        name=self.rollup['jobs'].get(step)
-        if name is None:
-            name=PREFIX+'-rollup-'+step
-            self.rollup['jobs'][step]=name;self.state.save()
-        if name not in self.data['stacks']:
+        def build():
             config=self.config(filename)
             spec=self.runtime_job(config)
             job=spec['services']['job']
@@ -278,18 +260,19 @@ class RollupLifecycle(PbsLifecycle):
             job['configs'].append({'source':'input','target':'/input.json'})
             spec['configs']['input']={'external':True,'name':data}
             job['environment']['EEZ_L2_CHAIN_ID']='696969'
-            if filename in ('../common/checks/l2.sh','../common/checks/explorers.sh'):
+            scripts=(Path(filename).name,) if filename.startswith('../common/checks/') else ()
+            needs=requirements(scripts)
+            if scripts:
+                readonly_command(scripts)  # Reject signed/unknown payloads before adding retries.
                 job['entrypoint']=['timeout','1800','bash','-c','until bash /job.sh; do sleep 12; done']
-            if deployment:
+            if deployment or needs['deployment']:
                 job['volumes'].append('deployment:/out:ro')
                 spec['volumes']['deployment']={'external':True,'name':PREFIX+'-696969-deployment'}
-            if explorers:
+            if explorers or needs['explorers']:
                 job['networks'].append('explorers')
                 spec['networks']['explorers']={'external':True,'name':EXPLORERS+'_explorers'}
-            self.submit(name,spec)
-        else:self.submit(name,self.data['stacks'][name]['compose'])
-        identity=self.wait_job(name)
-        return self.api.get('services/'+identity+'/logs?since=1970-01-01T00:00:00Z')
+            return spec
+        return self.retained_job(self.rollup['jobs'],step,PREFIX+'-rollup-'+step,build)
 
     def signed_rollup_transaction(self, step, tool, target, recipient, amount, data='0x'):
         if step in self.rollup['transactions']:
@@ -368,6 +351,10 @@ class RollupLifecycle(PbsLifecycle):
             if self.rollup.get('phase') in ('ready','started','stopped'):
                 self.guard_runtime();self.collision_check()
                 return self.status()
+            if self.rollup.get('phase')=='peering':
+                self.repair_l1_sync()
+                self.rollup['phase']='ready';self.state.save()
+                return self.status()
         require(hashlib.sha256(tool.read_bytes()).hexdigest()==CAST_SHA256,'use the pinned Foundry tool')
         evidence=verify_images(images,manifest)  # Before private file creation or remote mutation.
         if not self.data.get('rollup'):self.claim_rollup(images,manifest,evidence)
@@ -407,7 +394,8 @@ class RollupLifecycle(PbsLifecycle):
         transaction=self.signed_rollup_transaction('counter',tool,'l2','0x0000000000000000000000000000000000000800',0,'0xd09de08a')
         proof=self.transfer_rollup('counter',transaction)
         self.job_rollup('settlement','scripts/rollup-settlement.sh',{**transaction,**proof},deployment=True)
-        self.rollup_check()
+        self.rollup['phase']='peering';self.state.save()
+        self.repair_l1_sync()  # Bind the complete private peer layout before qualifying a fresh network.
         self.rollup['phase']='ready';self.state.save()
         return self.status()
 

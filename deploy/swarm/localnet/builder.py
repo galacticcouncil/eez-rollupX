@@ -70,6 +70,9 @@ def start(env=None, timeout=180):
     ipaddress.IPv4Address(match[1])
     if not re.fullmatch(r'/dns4/beacon/tcp/9000/p2p/[a-zA-Z0-9]+',bindings.get('beacon_peer','')):
         raise ValueError('invalid beacon binding')
+    enr=bindings.get('beacon_enr','')
+    if not re.fullmatch(r'enr:[a-zA-Z0-9_-]{64,2048}',enr):
+        raise ValueError('invalid beacon ENR binding')
     validator = load(LOCAL/'network.yml','l1')['services']['validator']['command']
     recipients = [v.split('=',1)[1] for v in validator if v.startswith('--suggested-fee-recipient=')]
     if len(recipients)!=1 or not re.fullmatch(r'0x[0-9a-fA-F]{40}',recipients[0]):
@@ -77,7 +80,7 @@ def start(env=None, timeout=180):
     values = {**(os.environ if env is None else env),
         'EEZ_BUILDER_EXECUTION_PEER':bindings['execution_peer'],
         'EEZ_BUILDER_BEACON_PEER':bindings['beacon_peer'],
-        'EEZ_BUILDER_BEACON_BOOTSTRAP':bindings['beacon_peer'],
+        'EEZ_BUILDER_BEACON_BOOTSTRAP':enr,
         'EEZ_BUILDER_FEE_RECIPIENT':recipients[0],
         'EEZ_BUILDER_CONFIG_PATH':'/pbs/builder.toml'}
     owner.inspect(tuple(owner.owned))  # Fence concurrent replacement/config changes before deploy.

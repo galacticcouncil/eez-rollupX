@@ -83,15 +83,45 @@ def runtime(node, recipient):
 
 
 class LifecycleTest(unittest.TestCase):
-    def bootstrap(self, state, api):
+    def bootstrap(self, state, api, render=runtime):
         tool = state.directory / 'tool'
         tool.write_text('test binary')
         with patch.object(life, 'TOOL_SHA256', hashlib.sha256(tool.read_bytes()).hexdigest()), \
                 patch.object(life.subprocess, 'run', return_value=subprocess.CompletedProcess(
                     [], 0, ' '.join(['example'] * 24))), redirect_stdout(io.StringIO()) as output:
-            result = life.Lifecycle(api, state, runtime, 30).bootstrap(NODE, tool)
+            result = life.Lifecycle(api, state, render, 30).bootstrap(NODE, tool)
         self.assertNotIn('example example', output.getvalue())
         return result
+
+    def test_real_l1_profile_materializes_file_configs_before_submission(self):
+        import importlib.util
+        spec=importlib.util.spec_from_file_location('lark_cli_profile',Path(__file__).resolve().parents[4]/'scripts/lark-swarmpit.py')
+        cli=importlib.util.module_from_spec(spec);spec.loader.exec_module(cli)
+        with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+            api=FakeApi()
+            self.bootstrap(state,api,cli.render_l1)
+            saved=api.stackfiles[life.PREFIX]
+            config=saved['configs']['discovery_start_v1']
+            self.assertTrue(config['external'])
+            self.assertNotIn('file',config)
+            self.assertIn(config['name'],state.data['resources']['configs'])
+            definition=next(body for path,body in api.writes if path=='configs' and body['configName']==config['name'])
+            import base64
+            self.assertIn('HOSTNAME',base64.b64decode(definition['data']).decode())
+
+    def test_retained_job_reuses_saved_definition_without_rebuilding(self):
+        with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+            api=FakeApi();self.bootstrap(state,api)
+            operator=life.Lifecycle(api,state,runtime,30)
+            jobs={}
+            config=operator.config('../common/checks/l1.sh')
+            build=lambda:operator.runtime_job(config)
+            operator.retained_job(jobs,'step',life.PREFIX+'-retained-check',build)
+            writes=len(api.writes)
+            with patch.object(operator,'runtime_job',side_effect=AssertionError('saved job must not be rebuilt')):
+                operator.retained_job(jobs,'step',life.PREFIX+'-ignored-new-name',build)
+            self.assertEqual(len(api.writes),writes)
+            self.assertEqual(jobs['step'],life.PREFIX+'-retained-check')
 
     def test_bootstrap_resume_and_ordered_stop_start_preserve_unrelated_resources(self):
         with tempfile.TemporaryDirectory() as directory, life.State(Path(directory), 'target') as state:

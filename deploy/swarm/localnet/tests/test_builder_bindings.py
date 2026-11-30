@@ -37,7 +37,10 @@ if '--data' in args:
  elif method=='admin_nodeInfo':result={'enode':'enode://'+('bad' if case=='bad-peer' else '11'*64)+'@127.0.0.1:30303'}
  else:raise AssertionError(method)
  print(json.dumps({'result':result}))
-elif args[-1].endswith('/identity'):print(json.dumps({'data':{'peer_id':'16Uiu2fixture'}}))
+elif args[-1].endswith('/identity'):
+ data={'peer_id':'16Uiu2fixture','enr':'bad' if case=='bad-enr' else 'enr:'+'a'*100}
+ if case=='missing-enr':data.pop('enr')
+ print(json.dumps({'data':data}))
 elif args[-1].endswith('/genesis'):print(json.dumps({'data':{'genesis_validators_root':'0x'+('55' if case=='wrong-consensus' else '44')*32,'genesis_time':'1'}}))
 else:raise AssertionError(args)
 ''')
@@ -63,7 +66,7 @@ else:raise AssertionError(args)
         self.assertEqual(proof['execution_peer'],'enode://'+'11'*64+'@10.0.0.2:30303')
         self.assertEqual(proof['beacon_peer'],'/dns4/beacon/tcp/9000/p2p/16Uiu2fixture')
         self.assertEqual(set(calls),{'eth_getBlockByNumber','eth_chainId','admin_nodeInfo'})
-        for case in ('wrong-genesis','wrong-consensus','wrong-chain','bad-peer'):
+        for case in ('wrong-genesis','wrong-consensus','wrong-chain','bad-peer','bad-enr','missing-enr'):
             with self.subTest(case=case):
                 result,calls=self.execute(case)
                 self.assertNotEqual(result.returncode,0)

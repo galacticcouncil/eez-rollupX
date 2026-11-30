@@ -24,6 +24,22 @@ class PbsApi(FakeApi):
     def __init__(self, state):
         super().__init__()
         self.state = state
+        self.items['configs']=[]
+
+    def post(self,path,body):
+        result=super().post(path,body)
+        if path=='stacks' or path.startswith('stacks/'):
+            spec=json.loads(body['spec']['compose'])
+            for role,definition in spec['services'].items():
+                item=next(s for s in self.items['services'] if s['serviceName']==body['name']+'_'+role)
+                item['entrypoint']=definition.get('entrypoint')
+                item['variables']=[{'name':key,'value':value} for key,value in sorted((definition.get('environment') or {}).items())]
+                item['configs']=[]
+                for mount in definition.get('configs',[]):
+                    name=spec['configs'][mount['source']]['name']
+                    item['configs'].append({'id':self.state.data['resources']['configs'][name],
+                        'configName':name,'configTarget':mount['target'],'uid':'0','gid':'0','mode':292})
+        return result
 
     def get(self, path):
         if path.startswith('services/') and '/logs' in path:
@@ -101,7 +117,9 @@ class PbsTest(unittest.TestCase):
             self.assertEqual(state.data['pbs']['transactions']['canary']['nonce'],'0x1')
             beacon = state.data['stacks'][life.PREFIX]['compose']['services']['beacon']['command']
             self.assertNotIn('--disable-discovery',beacon)
-            self.assertIn('--enr-address=beacon',beacon)
+            self.assertFalse(any(arg.startswith('--enr-address=') for arg in beacon))
+            self.assertEqual(state.data['stacks'][life.PREFIX]['compose']['services']['beacon']['entrypoint'],
+                             ['bash','/lighthouse-start.sh'])
             self.assertIn('--disable-enr-auto-update',beacon)
             self.assertIn('--boot-nodes='+ENR,
                 state.data['stacks'][BUILDER]['compose']['services']['builder-beacon']['command'])
@@ -231,7 +249,10 @@ class PbsTest(unittest.TestCase):
             api = PbsApi(state)
             self.base(state,api)
             operator = PbsLifecycle(api,state,runtime,30)
-            operator.initial_stack(RELAY,load_stack('relay.yml',NODE))
+            relay=load_stack('relay.yml',NODE)
+            relay['configs']={key:{'external':True,'name':operator.config(path)} for key,path in
+                              [('relay_start','../common/pbs/relay-start.sh'),('postgres_init','../common/pbs/provision-relay.sh')]}
+            operator.initial_stack(RELAY,relay)
             operator.scale_role(RELAY,'postgres',1)
             counts = {role:service['deploy']['replicas'] for role,service in
                       api.stackfiles[RELAY]['services'].items()}
@@ -268,7 +289,10 @@ class PbsTest(unittest.TestCase):
             api = PbsApi(state)
             self.base(state,api)
             operator = PbsLifecycle(api,state,runtime,30)
-            operator.initial_stack(RELAY,load_stack('relay.yml',NODE))
+            relay=load_stack('relay.yml',NODE)
+            relay['configs']={key:{'external':True,'name':operator.config(path)} for key,path in
+                              [('relay_start','../common/pbs/relay-start.sh'),('postgres_init','../common/pbs/provision-relay.sh')]}
+            operator.initial_stack(RELAY,relay)
             get = api.get
             shutting_down = True
             def tasks(path):

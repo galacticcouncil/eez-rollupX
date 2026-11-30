@@ -23,7 +23,6 @@ values:
   - pbs:/pbs:ro
   BUILDER_SIGNING_MOUNTS: []
   DISPLAY_NAME: localnet
-  BUILDER_BEACON_FLAGS: []
 components:
   l1: {}
   relay:
@@ -37,16 +36,11 @@ components:
     services:
     - builder
     - builder-beacon
-    values:
-      STACK_CONFIGS: {}
   boost:
     template: builder
     services:
     - mev-boost
     values:
-      STACK_CONFIGS:
-        boost_start_v1:
-          file: ../pbs/boost-start.sh
       RESTART_POLICY: null
   builder-fund: {}
   pbs-canary:
@@ -61,6 +55,7 @@ components:
         EEZ_CANARY_ID: reset
   l2:
     values:
+      BEACON_START_CONFIG: beacon_start_v2
       NODE_IMAGE: ${EEZ_LOCALNET_NODE_IMAGE:?Select the locally built node image}
       NODE_ENV_FILE: /l2-fixtures.env
       NODE_CONFIGS:
@@ -84,13 +79,14 @@ components:
           file: ../rollup/start.sh
         fixtures_v1:
           file: ../../localnet/fixtures/l2-fixtures.env
-        beacon_start_v1:
-          file: ../../localnet/scripts/l2-beacon-start.sh
+        beacon_start_v2:
+          file: ../rollup/beacon-start.sh
       L2_SECRETS:
         engine_jwt:
           external: true
           name: eez-localnet-engine-jwt
-      BEACON_ENV: null
+      BEACON_ENV:
+        EEZ_BEACON_FEE_RECIPIENT: "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"
   l2-fees: {}
   pbs-bootstrap: {}
   l2-deploy:

@@ -16,3 +16,24 @@ def environment(network):
     if not isinstance(values,dict) or any(not isinstance(k,str) or not k.startswith('EEZ_') for k in values):
         raise ValueError('invalid public check context')
     return {k:str(v) for k,v in values.items()}
+
+# Payload requirements are transport-neutral. Scheduling, retry ownership and
+# signed submission remain with each network's controller.
+ACTIONS={
+    'check':('l1.sh',), 'check-pbs':('pbs.sh',),
+    'check-all':('l1.sh','pbs.sh','l2.sh'), 'check-explorers':('explorers.sh',),
+    'probe-pbs':('canary.sh',),
+}
+
+
+def requirements(scripts):
+    names=set(scripts)
+    return {'pbs':bool(names & {'pbs.sh','canary.sh'}),
+            'deployment':'l2.sh' in names,
+            'explorers':'explorers.sh' in names}
+
+
+def readonly_command(scripts):
+    if not scripts or any(name not in ('l1.sh','pbs.sh','l2.sh','explorers.sh') for name in scripts):
+        raise ValueError('only read-only readiness checks may be retried')
+    return ' && '.join('bash /'+name for name in scripts)

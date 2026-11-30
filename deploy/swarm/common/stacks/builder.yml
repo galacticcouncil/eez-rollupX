@@ -86,7 +86,11 @@ template:
         replicas: __PBS_REPLICAS__
       stop_grace_period: 2m
       entrypoint:
-      - lighthouse
+      - bash
+      - /lighthouse-start.sh
+      configs:
+      - source: discovery_start_v1
+        target: /lighthouse-start.sh
       command:
       - bn
       - --testnet-dir=/genesis/metadata
@@ -96,7 +100,9 @@ template:
       - --http
       - --http-address=0.0.0.0
       - --enable-private-discovery
-      - __BUILDER_BEACON_FLAGS__
+      - --discovery-port=9000
+      - --enr-udp-port=9000
+      - --disable-enr-auto-update
       - --boot-nodes=${EEZ_BUILDER_BEACON_BOOTSTRAP:?Supply beacon bootstrap}
       - --libp2p-addresses=${EEZ_BUILDER_BEACON_PEER:?Supply beacon peer}
       - --checkpoint-sync-url=http://beacon:5052
@@ -164,4 +170,8 @@ template:
     builder_config:
       external: true
       name: __NAMESPACE__-builder-config
-  configs: __STACK_CONFIGS__
+  configs:
+    discovery_start_v1:
+      file: ../rollup/lighthouse-start.sh
+    __BOOST_START_CONFIG__:
+      file: ../pbs/boost-start.sh

@@ -2,7 +2,13 @@
 set -euo pipefail
 [[ "${EEZ_BEACON_FEE_RECIPIENT:?Missing fee recipient}" =~ ^0x[0-9a-fA-F]{40}$ ]]
 peer="$(< /pbs/beacon-peer.txt)"
-bootstrap=${EEZ_BEACON_BOOTSTRAP_ENR-$peer}
+if [[ ${EEZ_BEACON_BOOTSTRAP_ENR+x} ]]; then
+    bootstrap=$EEZ_BEACON_BOOTSTRAP_ENR
+elif [[ -f /pbs/beacon-enr.txt ]]; then
+    bootstrap="$(< /pbs/beacon-enr.txt)"
+else
+    bootstrap=$peer
+fi
 [[ "$peer" =~ ^/dns4/beacon/tcp/9000/p2p/[a-zA-Z0-9]+$ ]]
 [[ "$bootstrap" == "$peer" || "$bootstrap" =~ ^enr:[a-zA-Z0-9_-]{64,2048}$ ]] || {
     echo 'Invalid beacon bootstrap ENR.' >&2; exit 1;

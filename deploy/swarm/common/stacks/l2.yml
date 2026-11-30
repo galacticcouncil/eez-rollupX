@@ -132,7 +132,7 @@ template:
       - bash
       - /l2-beacon-start.sh
       configs:
-      - source: beacon_start_v1
+      - source: __BEACON_START_CONFIG__
         target: /l2-beacon-start.sh
       volumes:
       - genesis:/genesis:ro

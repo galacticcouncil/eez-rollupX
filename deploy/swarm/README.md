@@ -7,7 +7,7 @@ Image building/testing is separate from deployment.
 | Network | L1 / L2 | Available |
 | --- | --- | --- |
 | Localnet | 414141 / 424242 | Full stack, contracts, ECDSA signer, both explorers |
-| Lark | 686868 / 696969 | Private L1 and PBS; L2/contracts/explorers pending |
+| Lark | 686868 / 696969 | Full stack, contracts, ECDSA signer, both explorers; optional HTTPS gateway |
 
 Localnet runs the full stack on L1 **414141** and L2 **424242**:
 
@@ -418,7 +418,6 @@ Verify availability before provisioning:
 python3 scripts/lark-swarmpit.py verify-rollup-images \
   --images ~/.config/eez-lark-1/rollup-images.json \
   --runtime-manifest ~/.config/eez-lark-1/runtime-manifest.json
-python3 scripts/lark-swarmpit.py repair-l1-sync --url "$LARK_SWARMPIT_URL"
 ```
 
 Requires Docker CLI/Buildx, but no local Docker daemon. Registry inspection uses
@@ -571,9 +570,12 @@ and advertises each Docker task's own address plus UDP discovery port 9000, avoi
 service-VIP discovery and self-service DNS resolution during startup. Canonical and
 builder beacons also dial the other two bound identities through private service DNS
 on startup. The dedicated beacon uses the canonical signed ENR and saved DNS peer.
-Run the repair after fresh rollup bootstrap too; localnet's builder definition is unchanged. An absent optional
-`EEZ_BEACON_BOOTSTRAP_ENR` uses the saved direct peer, while empty/invalid values
-are rejected; normal Lark bootstrap supplies the qualified PBS ENR explicitly.
+Fresh Lark bootstrap configures and qualifies this layout automatically. Both
+networks share the consensus launchers and default task-address/UDP settings.
+`EEZ_BEACON_BOOTSTRAP_ENR` takes precedence over a saved `/pbs/beacon-enr.txt`;
+without either, the saved direct peer supports older installations. An explicitly
+empty/invalid override or saved ENR is rejected. Lark supplies the qualified PBS ENR
+as an override; fresh localnet PBS preparation saves it on the PBS volume.
 
 Configuration transitions are stop-first and recorded before submission. A lost
 reply is reconciled against the exact saved intent, never blindly resubmitted.
@@ -682,3 +684,14 @@ aliases. Renaming an existing deployment requires a fresh reset or explicit stat
 migration; source changes alone cannot rename Swarm resources. Image tags may be
 reused by ID without rebuilding; historical evidence and archived networks are
 not active localnet resources.
+
+New beacon defaults apply during explicit deployment; `up`/`down` continue using
+installed definitions. Localnet uses `bootstrap_v4`, `pbs_peers_v2` and `beacon_start_v2` config
+names for the changed scripts. Existing completed bootstrap jobs, saved Lark job
+specifications, peer-repair intents and private state are retained. Fresh Lark
+setup records a `peering` checkpoint after its settlement canary; resuming it
+reconciles configuration intents without repeating signed transactions. A source update
+alone does not migrate running services; do not rerun completed preparation or
+contract jobs to apply configuration changes. Keep the previous checkout for an
+unfinished old setup, and plan beacon configuration updates separately. No chain,
+wallet, protocol or runtime-image migration is introduced by this consolidation.

@@ -75,6 +75,10 @@ template:
         restart_policy: __RESTART_POLICY__
         replicas: 1
       stop_grace_period: 2m
+      entrypoint: [bash, /lighthouse-start.sh]
+      configs:
+      - source: discovery_start_v1
+        target: /lighthouse-start.sh
       command:
       - lighthouse
       - bn
@@ -84,8 +88,10 @@ template:
       - --execution-jwt=/run/secrets/engine-jwt
       - --http
       - --http-address=0.0.0.0
-      - --disable-discovery
       - --enable-private-discovery
+      - --discovery-port=9000
+      - --enr-udp-port=9000
+      - --disable-enr-auto-update
       - --allow-insecure-genesis-sync
       - --supernode
       - __L1_BEACON_FLAGS__
@@ -148,3 +154,6 @@ template:
     engine_jwt:
       external: true
       name: __NAMESPACE__-engine-jwt
+  configs:
+    discovery_start_v1:
+      file: ../rollup/lighthouse-start.sh

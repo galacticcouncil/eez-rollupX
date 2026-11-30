@@ -19,7 +19,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/"common"))
 from runtime_lifecycle import settled, job_complete, JobFailure
 from stack_config import load as load_compose
-from check_jobs import LIBRARIES,environment
+from check_jobs import LIBRARIES,environment,ACTIONS
 
 
 ROOT = Path(__file__).resolve().parent
@@ -209,6 +209,12 @@ class Lifecycle:
         self.resource('configs', name, {'configName': name, 'data': base64.b64encode(content).decode()})
         return name
 
+    def materialize_configs(self, spec):
+        for key,definition in list(spec.get('configs',{}).items()):
+            if 'file' in definition:
+                spec['configs'][key]={'external':True,'name':self.config(definition['file'])}
+        return spec
+
     def runtime_job(self, config):
         spec=job_spec(self.data['node_id'],config,False)
         job=spec['services']['job']
@@ -218,6 +224,17 @@ class Lifecycle:
             job['configs'].append({'source':label,'target':target})
             spec['configs'][label]={'external':True,'name':name}
         return spec
+
+    def retained_job(self, jobs, step, name, build):
+        if step not in jobs:
+            jobs[step]=name;self.state.save()
+        name=jobs[step]
+        if name not in self.data['stacks']:
+            self.submit(name,build())
+        else:
+            self.submit(name,self.data['stacks'][name]['compose'])
+        identity=self.wait_job(name)
+        return self.api.get('services/'+identity+'/logs?since=1970-01-01T00:00:00Z')
 
     def submit(self, name, spec):
         require(name == PREFIX or name.startswith(PREFIX + '-'), "unowned stack name")
@@ -342,7 +359,7 @@ class Lifecycle:
         self.data['receipt'] = receipt
         self.data['phase'] = 'prepared'
         self.state.save()
-        self.submit(PREFIX, self.render(node, receipt['treasury']))
+        self.submit(PREFIX, self.materialize_configs(self.render(node, receipt['treasury'])))
         print('Waiting for the three dedicated EEZ Lark L1 services.', flush=True)
         self.wait_runtime({'execution': 1, 'beacon': 1, 'validator': 1})
         current = {item['serviceName']: fingerprint(item) for item in self.services(PREFIX)}
@@ -364,7 +381,7 @@ class Lifecycle:
         self.state.save()
         stamp = datetime.now(timezone.utc).strftime('%y%m%d%H%M')
         name = f'{PREFIX}-check-{stamp}-{counter}'
-        config = self.config('../common/checks/l1.sh')
+        config = self.config('../common/checks/'+ACTIONS['check'][0])
         self.submit(name, self.runtime_job(config))
         return name
 

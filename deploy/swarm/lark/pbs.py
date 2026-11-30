@@ -21,6 +21,8 @@ from builder_config import render as render_builder
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"common"))
 from stack_config import load as load_compose
 from runtime_lifecycle import change as change_runtime
+from beacon_config import configure as configure_beacon
+from check_jobs import ACTIONS
 
 from lifecycle import ROOT, PREFIX, Lifecycle, DeploymentError, digest, fingerprint, job_spec, private_write, require
 
@@ -183,13 +185,8 @@ class PbsLifecycle(Lifecycle):
         return name
 
     def run_job(self, step, filename, value=None, *, databases=False, bindings=False):
-        name = self.pbs['jobs'].get(step)
-        if not name:
-            name = PREFIX+'-pbs-'+step
-            self.pbs['jobs'][step] = name
-            self.state.save()
-        if name not in self.data['stacks']:
-            checks={'canary.sh':'canary.sh','check.sh':'pbs.sh','diagnose.sh':'diagnose.sh','peer-info.sh':'peer-info.sh'}
+        def build():
+            checks={'canary.sh':'canary.sh','check.sh':ACTIONS['check-pbs'][0],'diagnose.sh':'diagnose.sh','peer-info.sh':'peer-info.sh'}
             config=self.config('../common/checks/'+checks[filename] if filename in checks else 'scripts/'+filename)
             spec=job_spec(self.data['node_id'],config,False) if databases else self.runtime_job(config)
             job=spec['services']['job']
@@ -208,11 +205,8 @@ class PbsLifecycle(Lifecycle):
             if bindings:
                 job['volumes'].append('pbs:/pbs')
                 spec['volumes']['pbs'] = {'external':True,'name':PREFIX+'-686868-pbs'}
-            self.submit(name, spec)
-        else:
-            self.submit(name, self.data['stacks'][name]['compose'])
-        identity = self.wait_job(name)
-        return self.api.get('services/'+identity+'/logs?since=1970-01-01T00:00:00Z')
+            return spec
+        return self.retained_job(self.pbs['jobs'],step,PREFIX+'-pbs-'+step,build)
 
     def relay_key(self):
         if 'relay_public_key' in self.pbs:
@@ -306,13 +300,20 @@ class PbsLifecycle(Lifecycle):
             spec['services']['validator']['command'].append('--builder-proposals')
         self.transition(PREFIX,'enable',change)
 
+    def project_beacon_launcher(self, item, role, spec):
+        if role not in ('beacon','builder-beacon'):return
+        item['entrypoint']=spec['services'][role]['entrypoint']
+        launcher=spec['configs']['discovery_start_v1']['name']
+        mounts=item.setdefault('configs',[])
+        mount=next((m for m in mounts if m.get('configTarget')=='/lighthouse-start.sh'),None)
+        if mount is None:
+            mount={'configTarget':'/lighthouse-start.sh','uid':'0','gid':'0','mode':292};mounts.append(mount)
+        mount.update(id=self.data['resources']['configs'][launcher],configName=launcher)
+
     def enable_peer_discovery(self):
-        def change(spec):
-            command = spec['services']['beacon']['command']
-            command[:] = [arg for arg in command if arg not in ('--disable-discovery','--disable-enr-auto-update')
-                          and not arg.startswith(('--enr-address=','--enr-udp-port=','--discovery-port='))]
-            command += ['--enr-address=beacon','--discovery-port=9000','--enr-udp-port=9000','--disable-enr-auto-update']
-        self.transition(PREFIX,'peer_discovery',change)
+        launcher=self.config('../common/rollup/lighthouse-start.sh')
+        self.transition(PREFIX,'peer_discovery',
+                        lambda spec:configure_beacon(spec,'beacon',launcher),self.project_beacon_launcher)
 
     def configure_builder_peer(self, enr):
         def change(spec):
@@ -378,7 +379,8 @@ class PbsLifecycle(Lifecycle):
             ('EEZ_BUILDER_BEACON_BOOTSTRAP',enr),
             ('EEZ_BUILDER_FEE_RECIPIENT',self.data['receipt']['treasury']),
             ('EEZ_BUILDER_CONFIG_PATH','/run/secrets/builder-config')))
-        builder['configs'] = {'boost_start':{'external':True,'name':self.config('../common/pbs/boost-start.sh')}}
+        builder['configs']['boost_start']={'external':True,'name':self.config('../common/pbs/boost-start.sh')}
+        self.materialize_configs(builder)
         self.initial_stack(BUILDER,builder)
         self.configure_builder_peer(enr)
         print('Funding the fresh builder wallet with private-chain test ETH.',flush=True)

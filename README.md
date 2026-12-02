@@ -11,58 +11,39 @@ including the contracts and infrastructure involved.
 
 ## Run localnet (Docker Swarm)
 
-For an **already provisioned** localnet, run from the repository root:
+From the repository root, for an installed localnet:
 
 ```sh
 sudo bash scripts/localnet.sh up
 sudo bash scripts/localnet.sh status-all
 sudo bash scripts/localnet.sh check-all
+sudo bash scripts/localnet.sh check-explorers
+sudo bash scripts/localnet.sh down
 ```
 
 Localnet runs the full stack on L1 **414141** and L2 **424242**:
 
 - L1 execution client, beacon node and validator.
-- PBS relay API and housekeeper, with their own PostgreSQL and Redis.
-- Builder execution client, builder beacon node and MEV-Boost.
-- Beacon peer manager to keep the three L1 consensus views connected.
-- L2 Composer, three independent ECDSA proof signers (2-of-3 settlement), and a dedicated L1 beacon node.
-- L1 and L2 Blockscout explorers: two backends, frontends and gateways, a shared
-  source verifier and stack-owned explorer PostgreSQL.
+- PBS relay API/housekeeper with stack-owned PostgreSQL and Redis.
+- Builder execution client, builder beacon and MEV-Boost.
+- Beacon peer manager.
+- L2 Composer, three independent proof signers (2-of-3 settlement), and its L1 beacon.
+- L1/L2 Blockscout backends, frontends and gateways, source verifier and explorer PostgreSQL.
 
-That is **24 runtime services**, plus one-shot genesis, funding, contract deployment
-and validation jobs. Setup deploys the rollup contracts and enables the Hydration
-L2 genesis profile. `up` resumes the components already installed.
+There are **24 runtime services**, plus one-shot setup and validation jobs. Setup
+deploys the rollup contracts and Hydration genesis profile. `up`/`down` retain
+images, keys and data. Checks print a job name; require `Complete` with exit 0.
+Unsettled request queues are in memory and may need resubmission after restart.
 
-`check-all` prints a job name; require `Complete` with exit 0:
-
-```sh
-sudo docker service ps JOB_NAME --no-trunc
-sudo docker service logs --tail 100 JOB_NAME
-```
-
-Replace `JOB_NAME` with that printed name.
-[Check explorer HTTP separately](deploy/swarm/README.md#explorers).
-
-Stop the complete localnet while retaining its data:
+To erase and recreate the complete network:
 
 ```sh
-sudo bash scripts/localnet.sh down
+sudo bash scripts/localnet.sh reset        # preview
+sudo bash scripts/localnet.sh reset --yes  # destroy localnet state and provision
 ```
 
-To **erase and recreate** the complete localnet with fresh state:
-
-```sh
-sudo bash scripts/localnet.sh reset        # preview resources and images
-sudo bash scripts/localnet.sh reset --yes  # delete state and provision again
-```
-
-Reset reuses installed images and recreates L1, PBS, L2 and both explorers.
-See [reset requirements and recovery](deploy/swarm/README.md#reset-the-whole-localnet).
-
-`up` reuses existing images, configuration, keys and volumes. It does not
-provision a new network. See [first-time setup and operations](deploy/swarm/README.md#run-check-and-stop)
-for installation, explorer access, logs and recovery. Pending unsettled requests
-are in memory and may need resubmission after restart.
+See the [Swarm guide](deploy/swarm/README.md) for first-time image selections,
+explorer access, five-year funding reserves, logs and recovery.
 
 ## Other deployments
 
@@ -107,38 +88,15 @@ when enabling it. See the [client upgrade/rollback contract](docs/proposals/comp
 
 ### L1/L2 settlement correlation RPC
 
-Both Composer fronts expose the exact canonical mapping derived from
-accepted `postAndVerifyBatch` transactions. These examples assume a Composer
-front exposed locally at port 18998:
+Composer fronts expose `eez_getSettlementByL2Block` and
+`eez_getSettledL2RangesByL1Block` to map canonical L2 blocks to their L1 posting
+transaction and settled range. Selectors accept block numbers or hashes;
+unknown L2 blocks return `null`, and L1 blocks without batches return `[]`.
+Same-height replacements remain discoverable by hash and are marked noncanonical.
 
-```bash
-# L2 number or 32-byte hash -> its L1 posting block/transaction and exact range.
-curl -s http://localhost:18998 \
-  -H 'content-type: application/json' \
-  --data '{"jsonrpc":"2.0","id":1,"method":"eez_getSettlementByL2Block","params":["0xcc"]}'
-
-# L1 number or 32-byte hash -> zero or more settled L2 ranges.
-curl -s http://localhost:18998 \
-  -H 'content-type: application/json' \
-  --data '{"jsonrpc":"2.0","id":2,"method":"eez_getSettledL2RangesByL1Block","params":["0x23"]}'
-```
-
-Selectors also accept `{"blockNumber":"0xcc"}` or
-`{"blockHash":"0x…"}`. Numbers are Ethereum hex quantities. An unknown L2
-block returns `null`; an L1 block with no accepted batches returns `[]`.
-Responses include every exact L2 block hash, the posting transaction hash and
-index, `canonicalL2`, and `l2Finalized`. A same-height replacement remains
-discoverable by its old hash but is marked non-canonical.
-
-Set `EEZ_L2_DATADIR` to retain the MDBX index under
-`$EEZ_L2_DATADIR/eez-correlations`. On its first run after this feature is
-enabled, the deriver performs one full L1 scan to backfill history. With no
-configured datadir the methods still work for batches observed during that
-process, but their history does not survive restart.
-
-This mapping means “the L1 transaction that published and settled this L2
-block.” It is distinct from an L1-origin field embedded in every L2 header,
-which this protocol does not currently define.
+Set `EEZ_L2_DATADIR` to persist the correlation index. First startup backfills L1
+history; without a datadir, observations last only for that process. See the
+[settlement lookup example](docs/runbooks/chiado-deployment.md#settlement-diagnostic).
 
 ## Exercise it
 

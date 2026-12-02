@@ -1,12 +1,11 @@
-# Deployment files
+# Deployment
 
-| Directory | Purpose |
+| Guide | Purpose |
 | --- | --- |
-| [networks/](networks/README.md) | Public local/Lark/Chiado intent manifests and release planning. |
-| [swarm/](swarm/README.md) | localnet and Lark setup, operations, credentials and shared source layout. |
-| [explorers/](explorers/README.md) | Existing standalone Chiado Compose explorer assets; browser bootstrap also used by Swarm. |
+| [Swarm testnets](swarm/README.md) | Full-stack localnet and Lark setup, operation, funding and recovery |
+| [Network planning](networks/README.md) | Validate public network intent against a runtime manifest |
+| [Explorer assets](explorers/README.md) | Standalone Chiado explorer builds and verification |
 
-Use [scripts/localnet.sh](../scripts/localnet.sh) from the repository root
-for daily local operations. Lark has a separate scripted L1/PBS lifecycle.
-Lark deployment will use the Swarmpit API, separately from image build/testing.
-The [Swarm layout guide](swarm/README.md) explains component boundaries.
+Use `scripts/localnet.sh` for localnet and `scripts/lark-swarmpit.py` for Lark.
+Lark deploys through Swarmpit; image building/testing is separate from deployment.
+Shared service definitions and checks live under `swarm/common/`.

@@ -13,7 +13,9 @@ RESULT_DIR="${EEZ_CI_RESULT_DIR:-$REPO/artifacts/kurtosis-e2e}/protocol-e2e"
 export RAYON_NUM_THREADS="${RAYON_NUM_THREADS:-2}"
 export TOKIO_WORKER_THREADS="${TOKIO_WORKER_THREADS:-2}"
 
-for tool in bash bc cast curl find flock forge git jq kurtosis python3 sha256sum; do
+tools=(bash bc cast curl find flock forge git jq python3 sha256sum)
+if [[ "${EEZ_USE_LOCAL_DEPLOYMENTS:-0}" != 1 ]]; then tools+=(kurtosis); fi
+for tool in "${tools[@]}"; do
     command -v "$tool" >/dev/null || { echo "$tool not found in PATH" >&2; exit 1; }
 done
 
@@ -38,10 +40,10 @@ CAUSAL_VERIFIER="$(resolve_runtime_tool eez-protocol e2e-causal-verify "${EEZ_CA
 BLOB_VERIFIER="$(resolve_runtime_tool eez-l1 verify_blob_evidence "${EEZ_BLOB_VERIFIER_BIN:-}")"
 
 source "$KURTOSIS_DIR/ports.sh" >/dev/null
-L1_RPC="${L1_RPC:-$EEZ_DEVNET_L1_RPC}"
-L2_RPC="${L2_RPC:-$EEZ_DEVNET_L2_RPC}"
-L1_FRONT="${L1_FRONT:-$EEZ_DEVNET_L1_FRONT}"
-L2_FRONT="${L2_FRONT:-$EEZ_DEVNET_L2_FRONT}"
+L1_RPC="${L1_RPC:-$EEZ_LOCALNET_L1_RPC}"
+L2_RPC="${L2_RPC:-$EEZ_LOCALNET_L2_RPC}"
+L1_FRONT="${L1_FRONT:-$EEZ_LOCALNET_L1_FRONT}"
+L2_FRONT="${L2_FRONT:-$EEZ_LOCALNET_L2_FRONT}"
 
 http_url() {
     case "$1" in

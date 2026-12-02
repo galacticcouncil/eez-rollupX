@@ -1,0 +1,53 @@
+template:
+  version: '3.8'
+  services:
+    bootstrap:
+      logging:
+        driver: json-file
+        options:
+          max-size: 20m
+          max-file: '3'
+      image: ethpandaops/ethereum-genesis-generator@sha256:017f8bdbd454d2fcf4e0f65f6c64b5bc4c991f5846220e9be188145fa85875db
+      entrypoint:
+      - bash
+      - /bootstrap.sh
+      configs:
+      - source: bootstrap_v4
+        target: /bootstrap.sh
+      - source: builder_template_v4
+        target: /builder.template.toml
+      - source: pbs_health_v1
+        target: /pbs-health.sh
+      - source: pbs_peers_v2
+        target: /pbs-peers.sh
+      environment:
+        EEZ_LOCALNET_RELAY_PUBLIC_KEY: ${EEZ_LOCALNET_RELAY_PUBLIC_KEY:?supply the relay
+          API public BLS key}
+      volumes:
+      - pbs:/pbs
+      networks:
+      - l1
+      deploy:
+        replicas: 1
+        restart_policy:
+          condition: none
+        placement:
+          constraints:
+          - node.labels.platform.data == true
+  configs:
+    builder_template_v4:
+      file: ../../localnet/fixtures/builder.template.toml
+    bootstrap_v4:
+      file: ../../localnet/scripts/bootstrap-pbs.sh
+    pbs_health_v1:
+      file: ../checks/lib/pbs.sh
+    pbs_peers_v2:
+      file: ../checks/lib/peers.sh
+  volumes:
+    pbs:
+      external: true
+      name: __NAMESPACE__-__L1_CHAIN_ID__-pbs
+  networks:
+    l1:
+      external: true
+      name: __NAMESPACE___l1

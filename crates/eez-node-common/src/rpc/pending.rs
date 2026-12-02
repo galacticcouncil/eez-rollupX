@@ -5,6 +5,7 @@
 //! Their algorithms remain Reth's; this adapter supplies one request-local state
 //! and environment and never publishes a pending block or modifies the pool.
 
+mod historical;
 #[cfg(test)]
 mod tests;
 
@@ -66,6 +67,14 @@ where
     // disabled eth namespace. The embedded L1 does not use these add-ons.
     ctx.modules
         .add_or_replace_if_module_configured("eth".parse()?, module)?;
+    ctx.modules.add_or_replace_if_module_configured(
+        "debug".parse()?,
+        historical::module(
+            ctx.registry.eth_api().clone(),
+            settings.clone(),
+            ctx.registry.blocking_pool_guard(),
+        ),
+    )?;
     let eth = ctx.registry.eth_api().clone();
     let trace_guard = ctx.registry.blocking_pool_guard();
     let module = TraceCallRpc {
@@ -257,6 +266,7 @@ impl<N: RpcNodeCore<Primitives = eez_primitives::EezPrimitives, Evm = EezEvmConf
         let api = prepared.unwrap_or_else(|| SimulationApi {
             inner: self.inner.clone(),
             context: None,
+            historical: None,
             trace_permit: Some(permit),
         });
         // traceCall never reads the bad-block cache. Other debug methods keep
@@ -302,6 +312,7 @@ struct PendingContext {
 struct SimulationApi<N: RpcNodeCore> {
     inner: EthApi<N, Converter>,
     context: Option<Arc<PendingContext>>,
+    historical: Option<Arc<historical::HistoricalContext>>,
     // Retain this on the adapter, not just the prefix: tracing a stored block
     // or an executed pending payload can also outlive its cancelled RPC future.
     trace_permit: Option<Arc<OwnedSemaphorePermit>>,
@@ -312,6 +323,7 @@ impl<N: RpcNodeCore> Clone for SimulationApi<N> {
         Self {
             inner: self.inner.clone(),
             context: self.context.as_ref().map(Arc::clone),
+            historical: self.historical.as_ref().map(Arc::clone),
             trace_permit: self.trace_permit.as_ref().map(Arc::clone),
         }
     }
@@ -357,6 +369,7 @@ impl<N: RpcNodeCore<Primitives = eez_primitives::EezPrimitives, Evm = EezEvmConf
                 let (evm_config, env, db) = execute_prefix(inner.evm_config(), &parent, db)?;
                 Ok(Some(Self {
                     inner,
+                    historical: None,
                     context: Some(Arc::new(PendingContext {
                         parent_hash: parent.hash(),
                         evm_config,
@@ -461,6 +474,9 @@ impl<N: RpcNodeCore<Primitives = eez_primitives::EezPrimitives, Evm = EezEvmConf
         self.inner.pool()
     }
     fn evm_config(&self) -> &Self::Evm {
+        if let Some(context) = &self.historical {
+            return &context.evm_config;
+        }
         self.context
             .as_ref()
             .map_or_else(|| self.inner.evm_config(), |context| &context.evm_config)
@@ -529,6 +545,33 @@ impl<N: RpcNodeCore<Primitives = eez_primitives::EezPrimitives, Evm = EezEvmConf
 impl<N: RpcNodeCore<Primitives = eez_primitives::EezPrimitives, Evm = EezEvmConfig>> Call
     for SimulationApi<N>
 {
+    fn block_executor<'a>(
+        &'a self,
+        block: &'a reth_primitives_traits::RecoveredBlock<eez_primitives::Block>,
+        db: &'a mut StateCacheDb,
+        env: EvmEnvFor<Self::Evm>,
+    ) -> Result<reth_evm::BlockExecutorFor<'a, Self::Evm>, Self::Error> {
+        use reth_evm::execute::BlockExecutorFactory;
+        if self
+            .historical
+            .as_ref()
+            .is_some_and(|context| context.block_hash != block.hash())
+        {
+            return Err(internal(
+                "historical trace block changed during preparation",
+            ));
+        }
+        let context = self
+            .evm_config()
+            .context_for_block(block.sealed_block())
+            .map_err(execution_error)?;
+        let evm = self.evm_config().evm_with_env(db, env);
+        Ok(self
+            .evm_config()
+            .block_executor_factory()
+            .create_executor(evm, context))
+    }
+
     fn spawn_with_state_at_block<F, R>(
         &self,
         at: impl Into<BlockId>,
@@ -540,6 +583,15 @@ impl<N: RpcNodeCore<Primitives = eez_primitives::EezPrimitives, Evm = EezEvmConf
     {
         let at = at.into();
         async move {
+            if self
+                .historical
+                .as_ref()
+                .is_some_and(|context| at != BlockId::from(context.parent_hash))
+            {
+                return Err(internal(
+                    "historical trace block changed during preparation",
+                ));
+            }
             let Some(context) = self.context.as_ref().map(Arc::clone) else {
                 let this = self.clone();
                 // Forward stored-state lookup to Reth, while the callback owns

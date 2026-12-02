@@ -1,0 +1,134 @@
+schema: 1
+values:
+  NAMESPACE: eez-localnet
+  L1_CHAIN_ID: '414141'
+  L2_CHAIN_ID: '424242'
+  PLACEMENT:
+  - node.labels.platform.data == true
+  RESTART_POLICY:
+    condition: on-failure
+  PBS_REPLICAS: 1
+  L1_FEE_RECIPIENT: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
+  L1_BEACON_FLAGS:
+  - --builder=http://mev-boost:18550
+  L1_VALIDATOR_FLAGS:
+  - --builder-proposals
+  RELAY_DATABASE: eez_localnet_relay
+  RELAY_TABLE_PREFIX: eez_localnet
+  RELAY_START_CONFIG: relay_start_v4
+  POSTGRES_INIT_CONFIG: postgres_init_v2
+  BOOST_START_CONFIG: boost_start_v1
+  BUILDER_ENGINE_JWT: eez-localnet-engine-jwt
+  BUILDER_PUBLIC_MOUNTS:
+  - pbs:/pbs:ro
+  BUILDER_SIGNING_MOUNTS: []
+  DISPLAY_NAME: localnet
+components:
+  beacon-peers: {}
+  l1: {}
+  relay:
+    values:
+      STACK_CONFIGS:
+        relay_start_v4:
+          file: ../pbs/relay-start.sh
+        postgres_init_v2:
+          file: ../pbs/provision-relay.sh
+  builder:
+    services:
+    - builder
+    - builder-beacon
+  boost:
+    template: builder
+    services:
+    - mev-boost
+    values:
+      RESTART_POLICY: null
+  builder-fund: {}
+  pbs-canary:
+    values:
+      CHECK_ENV:
+        EEZ_L1_CHAIN_ID: '414141'
+        EEZ_GENESIS_SOURCE: fixture
+        EEZ_CHECK_PREFIX: EEZ
+        EEZ_PBS_PROOF: /pbs/canary.json
+        EEZ_EXPECTED_BUILDER: '0xb9e79D19f651a941757b35830232E7EFC77E1c79'
+        EEZ_EXPECTED_BUILDER_KEY: '0xa55c1285d84ba83a5ad26420cd5ad3091e49c55a813eee651cd467db38a8c8e63192f47955e9376f6b42f6d190571cb5'
+        EEZ_CANARY_ID: reset
+  l2:
+    values:
+      BEACON_START_CONFIG: beacon_start_v2
+      NODE_IMAGE: ${EEZ_LOCALNET_NODE_IMAGE:?Select the locally built node image}
+      NODE_ENV_FILE: /l2-fixtures.env
+      NODE_CONFIGS:
+      - source: start_v4
+        target: /l2-start.sh
+      - source: fixtures_v1
+        target: /l2-fixtures.env
+      NODE_SECRETS:
+      - source: engine_jwt
+        target: engine-jwt
+      SIGNER_IMAGE: ${EEZ_LOCALNET_SIGNER_IMAGE:?Select the locally built signer image}
+      SIGNER_ENV_FILE: /l2-fixtures.env
+      SIGNER_CONFIGS:
+      - source: start_v4
+        target: /l2-start.sh
+      - source: fixtures_v1
+        target: /l2-fixtures.env
+      SIGNER_SECRETS: null
+      L2_CONFIGS:
+        start_v4:
+          file: ../rollup/start.sh
+        fixtures_v1:
+          file: ../../localnet/fixtures/l2-fixtures.env
+        beacon_start_v2:
+          file: ../rollup/beacon-start.sh
+      L2_SECRETS:
+        engine_jwt:
+          external: true
+          name: eez-localnet-engine-jwt
+      BEACON_ENV:
+        EEZ_BEACON_FEE_RECIPIENT: "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+  l2-fees: {}
+  pbs-bootstrap: {}
+  l2-deploy:
+    values:
+      DEPLOY_IMAGE: ${EEZ_LOCALNET_DEPLOY_IMAGE:?Select the locally built deployment
+        image}
+      DEPLOY_ENTRYPOINT:
+      - bash
+      - /l2-deploy.sh
+      DEPLOY_CONFIG_MOUNTS:
+      - source: deploy_v3
+        target: /l2-deploy.sh
+      - source: fixtures_v1
+        target: /l2-fixtures.env
+      DEPLOY_VOLUMES:
+      - genesis:/genesis:ro
+      - deployment:/out
+      - broadcast:/repo/contracts/broadcast
+      DEPLOY_SECRETS: null
+      DEPLOY_ENV: null
+      DEPLOY_RESOURCES: null
+      DEPLOY_CONFIGS:
+        deploy_v3:
+          file: ../../localnet/scripts/l2-deploy.sh
+        fixtures_v1:
+          file: ../../localnet/fixtures/l2-fixtures.env
+      DEPLOY_SECRET_DEFINITIONS: null
+  prepare: {}
+  explorers-access: {}
+  explorers:
+    values:
+      BLOCKSCOUT_IMAGE: ${EEZ_LOCALNET_BLOCKSCOUT_IMAGE:?Select the built backend
+        fork image}
+      EXPLORER_FRONTEND_IMAGE: ${EEZ_LOCALNET_EXPLORER_FRONTEND_IMAGE:?Select a compatible
+        frontend image}
+  l2-canary: {}
+  cross-chain: {}
+checks:
+  EEZ_GENESIS_SOURCE: fixture
+  EEZ_CHECK_PREFIX: EEZ
+  EEZ_PBS_PROOF: /pbs/canary.json
+  EEZ_EXPECTED_BUILDER: '0xb9e79D19f651a941757b35830232E7EFC77E1c79'
+  EEZ_EXPECTED_BUILDER_KEY: '0xa55c1285d84ba83a5ad26420cd5ad3091e49c55a813eee651cd467db38a8c8e63192f47955e9376f6b42f6d190571cb5'
+  EEZ_CANARY_ID: reset

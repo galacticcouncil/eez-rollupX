@@ -1,4 +1,4 @@
-# Kurtosis local devnet
+# Kurtosis localnet
 
 This package runs a disposable local EEZ network for development and testing.
 It deploys the protocol contracts, generates a deployment-bound L2 genesis, and
@@ -60,7 +60,7 @@ All lifecycle and workload scripts fall back to the enclave name `eez-ci` when
 especially before running the destructive `stop.sh` command.
 
 For the interactive devnet with the configurable settlement policy, select
-`testing/kurtosis/devnet-args.yaml` and `KURTOSIS_ENCLAVE=eez-devnet`. This profile
+`testing/kurtosis/localnet-args.yaml` and `KURTOSIS_ENCLAVE=eez-localnet`. This profile
 uses `always` for included pure L2 transactions and consolidates empty history
 every 900 L2 blocks. With its two-second L2 cadence, that is nominally 30
 minutes, subject to L1 inclusion. Empty Sync opportunities do not trigger a
@@ -68,7 +68,7 @@ post. Valid cross-chain work posts at the next eligible opportunity. Aggregate
 blob fullness is disabled in this profile so it cannot shorten the idle period.
 The fee floor is explicit for this local PBS fixture.
 
-The default `ci-args.yaml` and interactive `devnet-args.yaml` enable fee
+The default `ci-args.yaml` and interactive `localnet-args.yaml` enable fee
 collection in both directions. Their private-network cost model uses 1:1 native
 token conversion, zero off-chain service/risk allowances and a 20% quote margin.
 L2 tips go to `0x4444444444444444444444444444444444444444`; the builder refunds
@@ -96,8 +96,8 @@ effects. Use an owned fee-enabled enclave with chain IDs 7331/696990, built
 
 ```bash
 export KURTOSIS_ENCLAVE=eez-nonce-snapshot
-# Set this enclave's EEZ_DEVNET_L1_RPC, EEZ_DEVNET_L2_RPC,
-# EEZ_DEVNET_L1_FRONT and EEZ_REGISTRY_ADDRESS from its service bindings.
+# Set this enclave's EEZ_LOCALNET_L1_RPC, EEZ_LOCALNET_L2_RPC,
+# EEZ_LOCALNET_L1_FRONT and EEZ_REGISTRY_ADDRESS from its service bindings.
 # Set EEZ_TEST_FEE_KEY and EEZ_COMPANION_TEST_KEY to its public fixture keys.
 mkdir -p artifacts/nonce-snapshot
 export EEZ_NONCE_SNAPSHOT_EVIDENCE="$PWD/artifacts/nonce-snapshot/result.json"
@@ -174,33 +174,33 @@ EEZ Kurtosis devnet endpoints (enclave: eez-dev)
 The sourced helper exports:
 
 ```text
-EEZ_DEVNET_L1_RPC
-EEZ_DEVNET_L2_RPC
-EEZ_DEVNET_L1_FRONT
-EEZ_DEVNET_L2_FRONT
-EEZ_DEVNET_PROOF_SIGNER_GRPC
-EEZ_DEVNET_DASHBOARD
-EEZ_DEVNET_L1_EXPLORER
-EEZ_DEVNET_L2_EXPLORER
-EEZ_DEVNET_L1_EXPLORER_API
-EEZ_DEVNET_L2_EXPLORER_API
-EEZ_DEVNET_BLOBSCAN
-EEZ_DEVNET_BLOBSCAN_API
+EEZ_LOCALNET_L1_RPC
+EEZ_LOCALNET_L2_RPC
+EEZ_LOCALNET_L1_FRONT
+EEZ_LOCALNET_L2_FRONT
+EEZ_LOCALNET_PROOF_SIGNER_GRPC
+EEZ_LOCALNET_DASHBOARD
+EEZ_LOCALNET_L1_EXPLORER
+EEZ_LOCALNET_L2_EXPLORER
+EEZ_LOCALNET_L1_EXPLORER_API
+EEZ_LOCALNET_L2_EXPLORER_API
+EEZ_LOCALNET_BLOBSCAN
+EEZ_LOCALNET_BLOBSCAN_API
 ```
 
 The HTTP URLs can be reused with `cast`, `curl`, or an application under
 development:
 
 ```bash
-cast chain-id --rpc-url "$EEZ_DEVNET_L1_RPC"
-cast block-number --rpc-url "$EEZ_DEVNET_L2_RPC"
+cast chain-id --rpc-url "$EEZ_LOCALNET_L1_RPC"
+cast block-number --rpc-url "$EEZ_LOCALNET_L2_RPC"
 ```
 
-`EEZ_DEVNET_L1_FRONT` is the wallet endpoint for L1 and
-`EEZ_DEVNET_L2_FRONT` is the wallet endpoint for L2. Each front traces signed
+`EEZ_LOCALNET_L1_FRONT` is the wallet endpoint for L1 and
+`EEZ_LOCALNET_L2_FRONT` is the wallet endpoint for L2. Each front traces signed
 transactions before submission: L1-to-L2 or L2-to-L1 transactions are held for
 composition, while ordinary transactions are forwarded to that chain's normal
-mempool. The direct `EEZ_DEVNET_L1_RPC` and `EEZ_DEVNET_L2_RPC` endpoints remain
+mempool. The direct `EEZ_LOCALNET_L1_RPC` and `EEZ_LOCALNET_L2_RPC` endpoints remain
 available for protocol tooling.
 
 The Blockscout variables are exported only when `enable_explorers` is enabled
@@ -247,7 +247,7 @@ The local topology contains:
 - Blobscan web, API, indexer, PostgreSQL, and Redis services. The indexer reads
   the canonical L1 execution and beacon APIs and provides searchable historical
   blob transactions, versioned hashes, commitments, and sidecars. It is enabled
-  in `devnet-args.yaml` and `blob-args.yaml`, and intentionally omitted from the
+  in `localnet-args.yaml` and `blob-args.yaml`, and intentionally omitted from the
   lean CI profile.
 
 Blobscan `1.40.3` does not define arbitrary private chain IDs in its internal
@@ -346,13 +346,13 @@ instead of `-f` to print the available log history without following it.
 
 ### Query the chains
 
-After resolving `EEZ_DEVNET_L1_RPC` and `EEZ_DEVNET_L2_RPC` as shown above:
+After resolving `EEZ_LOCALNET_L1_RPC` and `EEZ_LOCALNET_L2_RPC` as shown above:
 
 ```bash
-cast block-number --rpc-url "$EEZ_DEVNET_L1_RPC"
-cast block latest --rpc-url "$EEZ_DEVNET_L1_RPC"
-cast block-number --rpc-url "$EEZ_DEVNET_L2_RPC"
-cast block safe --rpc-url "$EEZ_DEVNET_L2_RPC"
+cast block-number --rpc-url "$EEZ_LOCALNET_L1_RPC"
+cast block latest --rpc-url "$EEZ_LOCALNET_L1_RPC"
+cast block-number --rpc-url "$EEZ_LOCALNET_L2_RPC"
+cast block safe --rpc-url "$EEZ_LOCALNET_L2_RPC"
 ```
 
 ### Browse blocks, transactions, and internal calls
@@ -361,8 +361,8 @@ The included local profile starts one Blockscout explorer per chain. After
 sourcing the endpoint helper, open:
 
 ```bash
-echo "$EEZ_DEVNET_L1_EXPLORER"
-echo "$EEZ_DEVNET_L2_EXPLORER"
+echo "$EEZ_LOCALNET_L1_EXPLORER"
+echo "$EEZ_LOCALNET_L2_EXPLORER"
 ```
 
 The L1 explorer indexes the canonical L1, and the L2 explorer indexes the EEZ
@@ -388,22 +388,22 @@ L1 Blockscout verifier:
 ```bash
 source testing/kurtosis/ports.sh
 
-EEZ_DEVNET_VERIFY_DIR="$(mktemp -d)"
+EEZ_LOCALNET_VERIFY_DIR="$(mktemp -d)"
 kurtosis files download \
-  "$KURTOSIS_ENCLAVE" eez-deployments "$EEZ_DEVNET_VERIFY_DIR"
+  "$KURTOSIS_ENCLAVE" eez-deployments "$EEZ_LOCALNET_VERIFY_DIR"
 
-EEZ_BLOCKSCOUT_URL="$EEZ_DEVNET_L1_EXPLORER_API" \
-EEZ_L1_RPC_URL="$EEZ_DEVNET_L1_RPC" \
-EEZ_BROADCAST_DIR="$EEZ_DEVNET_VERIFY_DIR/foundry-broadcast" \
+EEZ_BLOCKSCOUT_URL="$EEZ_LOCALNET_L1_EXPLORER_API" \
+EEZ_L1_RPC_URL="$EEZ_LOCALNET_L1_RPC" \
+EEZ_BROADCAST_DIR="$EEZ_LOCALNET_VERIFY_DIR/foundry-broadcast" \
   bash scripts/verify-blockscout.sh
 ```
 
 Then verify the genesis-installed `EEZL2` contract in the L2 explorer:
 
 ```bash
-EEZ_BLOCKSCOUT_URL="$EEZ_DEVNET_L2_EXPLORER_API" \
-EEZ_L2_RPC_URL="$EEZ_DEVNET_L2_RPC" \
-EEZ_DEPLOYMENTS_FILE="$EEZ_DEVNET_VERIFY_DIR/deployments.env" \
+EEZ_BLOCKSCOUT_URL="$EEZ_LOCALNET_L2_EXPLORER_API" \
+EEZ_L2_RPC_URL="$EEZ_LOCALNET_L2_RPC" \
+EEZ_DEPLOYMENTS_FILE="$EEZ_LOCALNET_VERIFY_DIR/deployments.env" \
 EEZ_PROTOCOL_DIR="$PWD/eez-core-protocol" \
   bash testing/kurtosis/scripts/verify-eezl2-blockscout.sh
 ```
@@ -427,15 +427,15 @@ Address:     0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC
 Export it and confirm its balances:
 
 ```bash
-export EEZ_DEVNET_TEST_KEY=0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a
-export EEZ_DEVNET_TEST_ACCOUNT="$(
-  cast wallet address --private-key "$EEZ_DEVNET_TEST_KEY"
+export EEZ_LOCALNET_TEST_KEY=0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a
+export EEZ_LOCALNET_TEST_ACCOUNT="$(
+  cast wallet address --private-key "$EEZ_LOCALNET_TEST_KEY"
 )"
 
-cast balance "$EEZ_DEVNET_TEST_ACCOUNT" --ether \
-  --rpc-url "$EEZ_DEVNET_L1_RPC"
-cast balance "$EEZ_DEVNET_TEST_ACCOUNT" --ether \
-  --rpc-url "$EEZ_DEVNET_L2_RPC"
+cast balance "$EEZ_LOCALNET_TEST_ACCOUNT" --ether \
+  --rpc-url "$EEZ_LOCALNET_L1_RPC"
+cast balance "$EEZ_LOCALNET_TEST_ACCOUNT" --ether \
+  --rpc-url "$EEZ_LOCALNET_L2_RPC"
 ```
 
 For example, submit an ordinary L2 transfer:
@@ -443,8 +443,8 @@ For example, submit an ordinary L2 transfer:
 ```bash
 cast send 0x1111111111111111111111111111111111111111 \
   --value 1wei \
-  --private-key "$EEZ_DEVNET_TEST_KEY" \
-  --rpc-url "$EEZ_DEVNET_L2_RPC"
+  --private-key "$EEZ_LOCALNET_TEST_KEY" \
+  --rpc-url "$EEZ_LOCALNET_L2_RPC"
 ```
 
 This account is public and insecure. Use it only on this disposable local
@@ -465,17 +465,17 @@ The `eez-deployments` Kurtosis artifact contains:
 Download it into a new temporary directory:
 
 ```bash
-EEZ_DEVNET_DEPLOYMENTS_DIR="$(mktemp -d)"
+EEZ_LOCALNET_DEPLOYMENTS_DIR="$(mktemp -d)"
 kurtosis files download \
-  "$KURTOSIS_ENCLAVE" eez-deployments "$EEZ_DEVNET_DEPLOYMENTS_DIR"
-ls -la "$EEZ_DEVNET_DEPLOYMENTS_DIR"
+  "$KURTOSIS_ENCLAVE" eez-deployments "$EEZ_LOCALNET_DEPLOYMENTS_DIR"
+ls -la "$EEZ_LOCALNET_DEPLOYMENTS_DIR"
 ```
 
 Load the public deployment values into the current shell when needed:
 
 ```bash
 set -a
-source "$EEZ_DEVNET_DEPLOYMENTS_DIR/deployments.env"
+source "$EEZ_LOCALNET_DEPLOYMENTS_DIR/deployments.env"
 set +a
 ```
 
@@ -489,11 +489,11 @@ directory:
 
 ```bash
 mkdir -p "$PWD/artifacts"
-export EEZ_DEVNET_DUMP_DIR="$PWD/artifacts/kurtosis-dev-dump"
-kurtosis enclave dump "$KURTOSIS_ENCLAVE" "$EEZ_DEVNET_DUMP_DIR"
+export EEZ_LOCALNET_DUMP_DIR="$PWD/artifacts/kurtosis-dev-dump"
+kurtosis enclave dump "$KURTOSIS_ENCLAVE" "$EEZ_LOCALNET_DUMP_DIR"
 ```
 
-Choose a different `EEZ_DEVNET_DUMP_DIR` if that destination already exists.
+Choose a different `EEZ_LOCALNET_DUMP_DIR` if that destination already exists.
 
 ### Reset or rebuild the network
 
@@ -626,10 +626,10 @@ use explicit endpoints instead of a Kurtosis enclave:
 ```bash
 export EEZ_USE_LOCAL_DEPLOYMENTS=1
 export EEZ_DEPLOYMENTS_FILE=/absolute/path/to/deployments.env
-export EEZ_DEVNET_L1_RPC=http://127.0.0.1:18645
-export EEZ_DEVNET_L2_RPC=http://127.0.0.1:18688
-export EEZ_DEVNET_L1_FRONT=http://127.0.0.1:18999
-export EEZ_DEVNET_L2_FRONT=http://127.0.0.1:18998
+export EEZ_LOCALNET_L1_RPC=http://127.0.0.1:18645
+export EEZ_LOCALNET_L2_RPC=http://127.0.0.1:18688
+export EEZ_LOCALNET_L1_FRONT=http://127.0.0.1:18999
+export EEZ_LOCALNET_L2_FRONT=http://127.0.0.1:18998
 export EEZ_L1_BEACON_URL=http://127.0.0.1:6152
 export EEZ_L1_BUILDER_RPC_URL=https://builder.chiado.gcd.ovh/
 export EEZ_NODE_CONTAINER=eez-node-chiado
@@ -1047,7 +1047,7 @@ export KURTOSIS_ARGS_FILE=/path/to/that-enclaves-args.yaml
 export EEZ_COMBINED_CAPTURE_DIR="$PWD/artifacts/combined-history/capture"
 bash testing/kurtosis/scripts/capture-combined-history.sh
 source testing/kurtosis/ports.sh
-export EEZ_COMBINED_L2_RPC="$EEZ_DEVNET_L2_RPC"
+export EEZ_COMBINED_L2_RPC="$EEZ_LOCALNET_L2_RPC"
 cargo +1.96.0 test --locked -p eez-node-e2e --test node_e2e \
   -- cross_chain::combined_history::kurtosis_combined_history_observations_replay_offline \
   --ignored --exact --nocapture

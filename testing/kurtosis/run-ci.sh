@@ -213,8 +213,8 @@ readiness_started=$SECONDS
 # Wait until the canonical L1 and candidate L2 RPCs answer.
 # shellcheck disable=SC1091
 source "$HERE/ports.sh" >/dev/null
-l1="$EEZ_DEVNET_L1_RPC"
-l2="$EEZ_DEVNET_L2_RPC"
+l1="$EEZ_LOCALNET_L1_RPC"
+l2="$EEZ_LOCALNET_L2_RPC"
 
 deadline=$((SECONDS + ${EEZ_CI_READY_TIMEOUT_SECS:-900}))
 while (( SECONDS < deadline )); do

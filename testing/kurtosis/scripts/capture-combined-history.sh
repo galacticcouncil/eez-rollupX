@@ -9,7 +9,7 @@ REPO="$(cd "$K/../.." && pwd)"
 ENCLAVE="$KURTOSIS_ENCLAVE"
 source "$K/ports.sh" >/dev/null
 source "$K/scripts/lib.sh"
-L1="$EEZ_DEVNET_L1_RPC"; L2="$EEZ_DEVNET_L2_RPC"; L1F="$EEZ_DEVNET_L1_FRONT"
+L1="$EEZ_LOCALNET_L1_RPC"; L2="$EEZ_LOCALNET_L2_RPC"; L1F="$EEZ_LOCALNET_L1_FRONT"
 DIR="$EEZ_COMBINED_CAPTURE_DIR"
 [[ ! -e "$DIR" ]] || { echo "Choose a new evidence directory" >&2; exit 1; }
 mkdir -p "$DIR/deployment" "$DIR/quotes"

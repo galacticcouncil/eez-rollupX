@@ -363,7 +363,7 @@ print("RESULT injected: PASS")'''))
         shutil.copy2(REPO / "scripts/ci/collect-protocol-evidence.py", ci)
         (scripts / "runtime-tools.sh").write_text('resolve_runtime_tool() { echo /bin/true; }\n')
         (scripts.parent / "ports.sh").write_text(
-            "EEZ_DEVNET_L1_RPC=l1\nEEZ_DEVNET_L2_RPC=l2\nEEZ_DEVNET_L1_FRONT=f1\nEEZ_DEVNET_L2_FRONT=f2\n")
+            "EEZ_LOCALNET_L1_RPC=l1\nEEZ_LOCALNET_L2_RPC=l2\nEEZ_LOCALNET_L1_FRONT=f1\nEEZ_LOCALNET_L2_FRONT=f2\n")
         (self.upstream / "setup.sh").write_text('printf %s "${SOURCE_PK:-}" > "$FIXTURE_PREPARED"\n')
         self.tool("git", '#!/bin/sh\ncase "$*" in *ls-files*) echo "160000 aaaa 0 file";; *) echo aaaa;; esac\n')
         self.tool("curl", '#!/bin/sh\nexit 0\n')

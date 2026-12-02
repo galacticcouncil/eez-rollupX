@@ -745,6 +745,10 @@ async fn launch_composer(
             eez_node_common::rpc::EezEthApiBuilder::new(
                 Arc::clone(&l1_head),
                 Arc::clone(&correlations),
+            )
+            .with_historical_l1(
+                eez_l1::L1Reader::new(eez_l1::config::L1ReaderConfig::from_env()?),
+                offline_rules.headers,
             ),
         ))
         .launch_with_debug_capabilities()

@@ -56,7 +56,7 @@ class KurtosisPreparationTest(unittest.TestCase):
         (self.root / 'scripts/update-eezl2-genesis.sh').write_text('exit 0\n')
         (self.package / 'start.sh').write_text('exec network\n')
         (self.package / 'stop.sh').write_text('touch "$FIXTURE/stopped"\n')
-        (self.package / 'ports.sh').write_text('EEZ_DEVNET_L1_RPC=l1\nEEZ_DEVNET_L2_RPC=l2\n')
+        (self.package / 'ports.sh').write_text('EEZ_LOCALNET_L1_RPC=l1\nEEZ_LOCALNET_L2_RPC=l2\n')
         (scripts / 'verify-eezl2-deployment.sh').write_text('exit 0\n')
         (scripts / 'verify-cross-chain-waves.sh').write_text('touch "$FIXTURE/waves-done"\n')
         (scripts / 'run-protocol-e2e.sh').write_text('''set -e

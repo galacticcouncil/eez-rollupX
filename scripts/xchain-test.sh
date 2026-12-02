@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Cross-chain test driver for a RUNNING dockerized eez-node (chiado) — the
-# "new format" successor to scripts/devnet-test.sh. Instead of poking the raw
+# "new format" successor to scripts/localnet-test.sh. Instead of poking the raw
 # L2 RPC, it drives the two transparent ingress FRONTS:
 #     L1 front :18999  → L1→L2 (Inbound)      L2 front :18998 → L2→L1 (Outbound)
 # and exercises both directions × op types (setValue / setValueNoRet / deposit /

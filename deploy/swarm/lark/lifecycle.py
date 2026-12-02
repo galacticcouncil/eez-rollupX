@@ -225,7 +225,7 @@ class Lifecycle:
             spec['configs'][label]={'external':True,'name':name}
         return spec
 
-    def retained_job(self, jobs, step, name, build):
+    def retained_job(self, jobs, step, name, build, *, read_logs=True):
         if step not in jobs:
             jobs[step]=name;self.state.save()
         name=jobs[step]
@@ -234,7 +234,9 @@ class Lifecycle:
         else:
             self.submit(name,self.data['stacks'][name]['compose'])
         identity=self.wait_job(name)
-        return self.api.get('services/'+identity+'/logs?since=1970-01-01T00:00:00Z')
+        if not read_logs:return []
+        since=self.data['stacks'][name].get('submitted_at','1970-01-01T00:00:00Z')
+        return self.api.get('services/'+identity+'/logs?since='+since)
 
     def submit(self, name, spec):
         require(name == PREFIX or name.startswith(PREFIX + '-'), "unowned stack name")
@@ -243,7 +245,8 @@ class Lifecycle:
             require(entry['status'] == 'submitted', "an earlier stack POST is inconclusive; inspect before retry")
             return
         # Flatten YAML anchors so changing one role's replicas cannot start peers.
-        self.data['stacks'][name] = {'status': 'pending', 'compose': json.loads(json.dumps(spec))}
+        self.data['stacks'][name] = {'status': 'pending', 'compose': json.loads(json.dumps(spec)),
+            'submitted_at':datetime.fromtimestamp(time.time()-2,timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}
         self.state.save()
         self.api.post('stacks', {'name': name, 'spec': {'compose': json.dumps(spec)}})
         self.data['stacks'][name]['status'] = 'submitted'

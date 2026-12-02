@@ -72,6 +72,7 @@ class ApiTest(unittest.TestCase):
             client = self.client(directory)
             client.request = Mock(return_value=[])
             self.assertEqual(client.get('services/'+NODE+'/logs?since=1970-01-01T00:00:00Z'),[])
+            self.assertEqual(client.get('services/'+NODE+'/logs?since=2026-11-30T14:00:00Z'),[])
             with self.assertRaises(lark.PreflightError):
                 client.get('services/'+NODE+'/logs?since=0')
 

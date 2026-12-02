@@ -8,6 +8,7 @@ source /out/deployments.env
 [[ "$(cast call "$EEZ_ROLLUP_MANAGER_ADDRESS" 'threshold()(uint256)' --rpc-url http://execution:8545 | awk '{print $1}')" == 2 ]]
 first="$(jq -er .l1_start /input.json)"
 last="$(cast block-number --rpc-url http://execution:8545)"
+[[ "$first" =~ ^0x[0-9a-f]{1,16}$ && "$last" =~ ^[0-9]{1,12}$ ]]
 ((first>=0 && last>=first && last-first<=256))
 posts=0
 for ((number=first; number<=last; number++)); do

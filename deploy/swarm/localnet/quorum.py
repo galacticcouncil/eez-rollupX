@@ -1,6 +1,5 @@
 """Local Docker transport for the common guarded 2-of-3 rollout."""
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -14,11 +13,8 @@ from runtime import docker, operation_lock, DockerRuntime
 LOCAL = Path(__file__).resolve().parent
 COMMON = LOCAL.parent/'common'
 REPO = LOCAL.parents[2]
-# Keep the transport's filename compatible with the Lark transport's naming.
-spec = importlib.util.spec_from_file_location('swarm_attestation', COMMON/'attestation.py')
-shared = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(shared)
 sys.path.insert(0, str(COMMON))
+import attestation as shared
 from check_jobs import LIBRARIES, environment
 from stack_config import load, merge
 from runtime_lifecycle import job_complete, change
@@ -72,6 +68,7 @@ def enable(env, timeout):
             args = []
             files = {**LIBRARIES, 'job': (script, '/job.sh')}
             if script.name == 'quorum-posts.sh': files['decoder'] = (COMMON/'rollup/quorum-evidence.py', '/quorum-evidence.py')
+            if script.name == 'quorum-capabilities.sh': files['capabilities'] = (COMMON/'rollup/quorum-capabilities.py', '/quorum-capabilities.py')
             for key, (source, target) in files.items():
                 config = name + '-' + key
                 docker('config', 'create', '--label', 'com.docker.stack.namespace=eez-localnet-quorum', config, str(source))
@@ -111,9 +108,6 @@ def enable(env, timeout):
     else: save()
 
     def start():
-        if 'agreement_not_before' not in state:
-            state['agreement_not_before'] = time.time() - 2
-            save()
         l2 = load(LOCAL/'network.yml', 'l2')
         for index, derivation in ((2, 8), (3, 9)):
             name = 'eez-localnet-quorum-signer-' + str(index)
@@ -125,6 +119,7 @@ def enable(env, timeout):
         spec = shared.signer_stack(l2, {i: 'eez-localnet-quorum-signer-' + str(i) for i in (2, 3)})
         docker('stack', 'deploy', '--detach=true', '--resolve-image', 'never', '-c', '-', 'eez-localnet-signers',
                input=json.dumps(spec), env=env)
+        job('ready', COMMON/'rollup/quorum-ready.sh', {}, retained=False)
         # Include the installed fee settings when refreshing the launchers.
         spec = merge(l2, load(LOCAL/'network.yml', 'l2-fees'))
         spec['services']['eez-node']['environment']['EEZ_PROVERS'] = shared.roster(state['plan']['members'])
@@ -132,23 +127,18 @@ def enable(env, timeout):
                input=json.dumps(spec), env=env)
 
     def agree():
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            for line in docker('service', 'logs', '--raw', 'eez-localnet-l2_eez-node').splitlines():
-                if shared.agreement(line, state['agreement_not_before']): return
-            time.sleep(3)
-        raise ValueError('three-member capability agreement not observed; threshold remains unchanged')
+        job('capabilities', COMMON/'rollup/quorum-capabilities.sh', {}, retained=False)
 
     shared.rollout(state, save, attesters, cast, wallet(0), 414141, lambda: context,
-        lambda tx: job(tx['step'], LOCAL.parent/'lark/scripts/rollup-transfer.sh', tx),
+        lambda tx: job(tx['step'], COMMON/'rollup/transfer.sh', tx),
         lambda bindings: job('publish', COMMON/'rollup/quorum-bindings.sh', bindings, writable=True),
-        start, agree, lambda bindings: job('verify', COMMON/'rollup/quorum-bindings.sh', bindings, check=True))
+        start, agree, lambda bindings: job('verify', COMMON/'rollup/quorum-bindings.sh', bindings, check=True, retained=False))
 
     def canary(step, excluded=None):
         if state.get(step): return
         canaries = state.setdefault('canaries', {})
         if step not in canaries:
-            logs = job(step + '-snapshot', LOCAL.parent/'lark/scripts/rollup-snapshot.sh', {'sender': owner, 'target': 'l2'})
+            logs = job(step + '-snapshot', COMMON/'rollup/snapshot.sh', {'sender': owner, 'target': 'l2'})
             observations = [json.loads(line.split('LARK_ROLLUP_SNAPSHOT ', 1)[1]) for line in logs.splitlines() if line.startswith('LARK_ROLLUP_SNAPSHOT ')]
             if len(observations) != 1: raise ValueError('missing unique L2 canary snapshot')
             snapshot = observations[0]
@@ -160,10 +150,10 @@ def enable(env, timeout):
             canaries[step] = tx
             save()
         tx = canaries[step]
-        logs = job(step + '-send', LOCAL.parent/'lark/scripts/rollup-transfer.sh', tx)
+        logs = job(step + '-send', COMMON/'rollup/transfer.sh', tx)
         proofs = [json.loads(line.split('LARK_ROLLUP_TRANSFER ', 1)[1]) for line in logs.splitlines() if line.startswith('LARK_ROLLUP_TRANSFER ')]
         if len(proofs) != 1: raise ValueError('missing unique L2 canary receipt')
-        job(step + '-settlement', LOCAL.parent/'lark/scripts/rollup-settlement.sh', {**tx, **proofs[0]})
+        job(step + '-settlement', COMMON/'rollup/settlement.sh', {**tx, **proofs[0]})
         job(step + '-posts', COMMON/'rollup/quorum-posts.sh', {'l1_start': tx['l1_start'], 'excluded': excluded})
         state[step] = True
         save()

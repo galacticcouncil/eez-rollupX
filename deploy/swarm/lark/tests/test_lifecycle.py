@@ -123,6 +123,19 @@ class LifecycleTest(unittest.TestCase):
             self.assertEqual(len(api.writes),writes)
             self.assertEqual(jobs['step'],life.PREFIX+'-retained-check')
 
+    def test_completion_only_predicates_still_require_success_and_do_not_read_logs(self):
+        with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+            api=FakeApi();self.bootstrap(state,api)
+            operator=life.Lifecycle(api,state,runtime,30)
+            config=operator.config('../common/checks/l1.sh')
+            with patch.object(operator.api,'get',side_effect=AssertionError('logs are unavailable')), \
+                 patch.object(operator,'submit'),patch.object(operator,'wait_job',return_value='task') as wait:
+                state.data['stacks']['predicate']={'compose':{}}
+                self.assertEqual(operator.retained_job({'check':'predicate'},'check','predicate',lambda:{},read_logs=False),[])
+                wait.side_effect=life.DeploymentError('predicate failed')
+                with self.assertRaisesRegex(life.DeploymentError,'predicate failed'):
+                    operator.retained_job({'check':'predicate'},'check','predicate',lambda:{},read_logs=False)
+
     def test_bootstrap_resume_and_ordered_stop_start_preserve_unrelated_resources(self):
         with tempfile.TemporaryDirectory() as directory, life.State(Path(directory), 'target') as state:
             api = FakeApi()

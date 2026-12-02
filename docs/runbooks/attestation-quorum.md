@@ -14,7 +14,8 @@ The Swarm localnet and Lark profiles provision three independent ECDSA identitie
 with threshold two. Their [deployment procedure](../../deploy/swarm/README.md#settlement-attestation)
 retains the existing manager and first signer, journals owner transactions before
 broadcast, checks registrations on canonical and embedded L1, requires all three
-startup handshakes before activation, and qualifies canonical settlement with one
+capability agreements against locally derived validation identity before activation,
+and qualifies canonical settlement with one
 signer stopped. This changes settlement policy, not manager ownership, genesis,
 the Core ABI or runtime validation identity. After activation, singleton-only
 Composers cannot settle. Existing singleton historical batches remain readable;

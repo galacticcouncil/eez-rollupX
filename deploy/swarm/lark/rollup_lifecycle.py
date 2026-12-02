@@ -100,7 +100,7 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
             if isinstance(operation,dict) and operation.get('status')=='pending':
                 if name.startswith('beacon_peers_'):
                     self.transition(PEERS,name,lambda spec:None)
-                elif name=='quorum_launcher_v1':
+                elif name in ('quorum_launcher_v1','quorum_signer_launcher_v2','quorum_node_launcher_v2'):
                     self.transition(L2,name,lambda spec:None)
         self.runtime_preflight()
 
@@ -283,7 +283,7 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
             self.state.save()
         return bundle
 
-    def job_rollup(self, step, filename, value=None, *, deployment=False, explorers=False):
+    def job_rollup(self, step, filename, value=None, *, deployment=False, explorers=False, read_logs=True):
         def build():
             config=self.config(filename)
             spec=self.runtime_job(config)
@@ -297,6 +297,10 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
                 decoder=self.config('../common/rollup/quorum-evidence.py')
                 job['configs'].append({'source':'decoder','target':'/quorum-evidence.py'})
                 spec['configs']['decoder']={'external':True,'name':decoder}
+            if Path(filename).name == 'quorum-capabilities.sh':
+                decoder=self.config('../common/rollup/quorum-capabilities.py')
+                job['configs'].append({'source':'capabilities','target':'/quorum-capabilities.py'})
+                spec['configs']['capabilities']={'external':True,'name':decoder}
             scripts=(Path(filename).name,) if filename.startswith('../common/checks/') else ()
             needs=requirements(scripts)
             if scripts:
@@ -309,9 +313,9 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
                 job['networks'].append('explorers')
                 spec['networks']['explorers']={'external':True,'name':EXPLORERS+'_explorers'}
             return spec
-        return self.retained_job(self.rollup['jobs'],step,PREFIX+'-rollup-'+step,build)
+        return self.retained_job(self.rollup['jobs'],step,PREFIX+'-rollup-'+step,build,read_logs=read_logs)
 
-    def signed_rollup_transaction(self, step, tool, target, recipient, amount, data='0x'):
+    def signed_rollup_transaction(self, step, tool, target, recipient, amount, data='0x', *, snapshot=None):
         if step in self.rollup['transactions']:
             previous=self.rollup['transactions'][step]
             require(all(previous[key]==value for key,value in {'target':target,'recipient':recipient,'value':hex(amount),'data':data}.items()),
@@ -319,8 +323,9 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
             return previous
         require((target in ('l1','l2') and data=='0x') or (target=='l2' and data=='0xd09de08a'), 'unsupported bootstrap transaction')
         sender=self.data['receipt']['treasury'].lower() if target=='l1' else self.rollup['accounts']['poster']
-        snapshot=public_record(self.job_rollup(step+'-snapshot','../common/rollup/snapshot.sh',
-            {'sender':sender,'target':target},deployment=target=='l2'),'LARK_ROLLUP_SNAPSHOT')
+        if snapshot is None:
+            snapshot=public_record(self.job_rollup(step+'-snapshot','../common/rollup/snapshot.sh',
+                {'sender':sender,'target':target},deployment=target=='l2'),'LARK_ROLLUP_SNAPSHOT')
         require(snapshot.get('sender') == sender and snapshot.get('target') == target, 'wrong transaction snapshot')
         nonce,balance,fee=(quantity(snapshot.get(key)) for key in ('nonce','balance','base_fee'))
         gas=21000 if data=='0x' else 100000

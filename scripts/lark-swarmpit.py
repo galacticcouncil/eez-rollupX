@@ -62,7 +62,7 @@ class Swarmpit:
 
     def get(self, resource):
         if (resource not in ("version", "nodes", "services", "stacks", "networks", "volumes", "secrets", "configs")
-                and not re.fullmatch(r"services/[a-z0-9]{25}/(?:tasks|logs\?since=1970-01-01T00:00:00Z)", resource)
+                and not re.fullmatch(r"services/[a-z0-9]{25}/(?:tasks|logs\?since=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)", resource)
                 and not re.fullmatch(r"stacks/eez-lark-1(?:-[a-z0-9-]+)?/(?:file|services)", resource)):
             raise PreflightError("unsupported preflight resource")
         return self.request("GET", resource)

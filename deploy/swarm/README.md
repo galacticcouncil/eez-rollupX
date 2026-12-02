@@ -205,7 +205,10 @@ change to contract ownership. Co-located signers do not provide host redundancy.
 
 Fresh setup first synchronizes the embedded L1 with the singleton deployment,
 then registers the two additional verifiers, publishes the explicit roster and
-waits for all three capability handshakes before activating threshold two.
+waits for all signer endpoints, then checks all three capabilities against a
+validation identity derived from the checksummed local genesis and deployment
+bindings before activating threshold two. The shared probe follows the portable
+validation-identity vectors; signer startup logs are not an activation authority.
 Qualification settles a new counter transaction, repeats with signer 3 stopped,
 checks the actual batch proof assignments and restores the signer. Signer keys
 need no ETH. Localnet uses public fixture indices 1, 8 and 9; Lark retains signer
@@ -227,6 +230,15 @@ mnemonics stay under its private state directory; local fixture journals are in
 `artifacts/localnet/attestation/`, keyed by the network profile. A singleton
 rollback requires a deliberate owner-authorized threshold change; see the
 [quorum contract and upgrade order](../../docs/runbooks/attestation-quorum.md).
+
+Validation predicates require a successful single Swarm task, including their
+canonical chain and batch checks, even when Swarmpit's log endpoint is unavailable.
+Where Lark HTTPS access is provisioned, the operator can reconcile exact signed
+transaction hashes through its genesis-bound RPC fronts. Private bootstrap keeps
+using overlay jobs. Neither path selects a replacement nonce after uncertainty.
+Use the current lifecycle helper to manage the additional signer/peer roles;
+older helpers do not know those roles. Genesis and historical batch decoding are
+unchanged, and stopping the peer service does not change on-chain proof policy.
 
 ## Fees and counter canary
 

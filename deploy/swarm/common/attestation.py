@@ -4,8 +4,6 @@ The transport signs and journals each transaction before submitting it. Planning
 never mutates the chain or reads a private key. The existing manager is retained.
 """
 from copy import deepcopy
-from datetime import datetime
-import json
 import re
 
 
@@ -19,16 +17,6 @@ def word(value):
     if not isinstance(value, str) or not re.fullmatch(r'0x[0-9a-f]{64}', value) or int(value, 16) == 0:
         raise ValueError('expected a nonzero bytes32 value')
     return value
-
-
-def agreement(line, not_before):
-    try:
-        event = json.loads(line)
-        fields = event.get('fields', {})
-        timestamp = datetime.fromisoformat(event['timestamp'].replace('Z', '+00:00')).timestamp()
-        return timestamp >= not_before and fields.get('event_name') == 'eez.node.prover.ready' and fields.get('attesters') == 3
-    except (ValueError, KeyError, TypeError, AttributeError):
-        return False
 
 
 def plan(context, attesters, cast):

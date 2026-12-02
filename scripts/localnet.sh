@@ -16,11 +16,14 @@ case "${1:-}" in
     enable-quorum)
         exec python3 "$repo/deploy/swarm/localnet/quorum.py"
         ;;
+    repair-peers)
+        exec python3 "$repo/deploy/swarm/localnet/scripts/reset.py" --repair-peers
+        ;;
     up|down|stop|l2-stop|explorer-stop)
         exec python3 "$repo/deploy/swarm/localnet/runtime.py" "$1"
         ;;
     status-all)
-        for component in eez-localnet eez-localnet-pbs eez-localnet-builder eez-localnet-boost eez-localnet-l2 eez-localnet-signers eez-localnet-explorers; do
+        for component in eez-localnet eez-localnet-pbs eez-localnet-builder eez-localnet-boost eez-localnet-l2 eez-localnet-signers eez-localnet-peers eez-localnet-explorers; do
             docker service ls --filter "label=com.docker.stack.namespace=$component"
         done
         ;;
@@ -87,7 +90,7 @@ case "${1:-}" in
             docker service ps "${stack}_$role" --no-trunc
         done
         ;;
-    check|check-pbs|check-all|check-explorers|probe-pbs)
+    check|check-pbs|check-all|check-explorers|check-peers|probe-pbs)
         exec python3 "$repo/deploy/swarm/localnet/probes.py" "$1"
         ;;
     builder-start)
@@ -119,7 +122,7 @@ case "${1:-}" in
         done
         ;;
     *)
-        echo 'usage: bash scripts/localnet.sh reset [--yes]|resume|up|down|status-all|check-all|check-explorers|prepare|start|status|check|check-pbs|probe-pbs|stop|builder-start|l2-deploy|l2-start|l2-status|l2-stop|explorer-prepare|explorer-start|explorer-stop' >&2
+        echo 'usage: bash scripts/localnet.sh reset [--yes]|resume|enable-quorum|repair-peers|up|down|status-all|check-all|check-explorers|check-peers|prepare|start|status|check|check-pbs|probe-pbs|stop|builder-start|l2-deploy|l2-start|l2-status|l2-stop|explorer-prepare|explorer-start|explorer-stop' >&2
         exit 2
         ;;
 esac

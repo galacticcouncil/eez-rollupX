@@ -118,10 +118,41 @@ sudo bash scripts/localnet.sh reset --yes
 
 Reset deletes current local chains, validators, relay/explorer databases, caches
 and localnet secrets. It generates fresh state, deploys the pinned Core/rollup
-contracts, funds the builder with 100 fixture ETH, proves a PBS delivery, starts L2
+contracts, funds the builder with 200,000 fixture ETH, proves a PBS delivery, starts L2
 with synthetic fee quotes, increments the fresh native counter and starts both
 explorers. It does not remove unrelated services, images, caches or saved evidence.
 Erased state has no rollback; use `down`/`up` to retain the chain.
+
+Both networks use the [shared five-year funding policy](common/funding.json):
+200,000 test ETH for the builder, 600,000 for the L1 settlement poster, and 1,000
+for the deployer. Localnet's treasury and poster share a fixture account; after
+funding the builder it retains more than the poster target. Lark uses separate
+private roles. Signers, validators, Redis, PostgreSQL and explorers need no gas
+wallet. L2 block production and native history updates charge no account fees;
+L2 role accounts retain their genesis prefunds.
+
+The reserves cover five years of 366 days, one batch every 12-second L1 slot,
+the current 16,777,216 transaction gas / six-blob limits and the configured
+2-gwei execution/blob fee caps. The builder subsidy is **0.01 test ETH** per
+winning block, with payout-gas headroom. New fork rules, higher fee caps, larger
+subsidies or additional spending require recalculating the budget. This is a
+funding budget, not a storage-retention or uptime guarantee.
+
+Replenish an existing installation explicitly:
+
+```sh
+sudo bash scripts/localnet.sh fund-reserves
+python3 scripts/lark-swarmpit.py fund-reserves \
+  --url https://swarmpit.lark.hydration.cloud --cast /path/to/pinned/cast
+```
+
+Funding journals retain exact signed bytes and reconcile canonical receipts.
+The builder is paused while its top-up lands so it cannot auction the incoming
+funds back to the proposer. Localnet also pauses Composer to avoid racing its
+shared treasury/poster nonce; both services return to their previous replica
+targets. `up` and `resume` never repeat these transfers automatically. If L1
+produces empty blocks while settlement stalls, inspect the builder balance and
+payout errors.
 
 Requires a single-node Swarm with `platform.data=true` on the data node. Images
 must already exist locally. Reset infers node/signer/deploy/backend/frontend images

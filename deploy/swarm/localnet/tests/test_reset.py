@@ -267,7 +267,8 @@ class BuilderFundingTest(unittest.TestCase):
             fixture.write_text("EEZ_L1_POSTER_KEY=public-test-key\n")
             script = root / "fund.sh"
             script.write_text((SCRIPT.parent / "fund-builder.sh").read_text().replace(
-                "source /l2-fixtures.env", f"source {fixture}"))
+                "source /l2-fixtures.env", f"source {fixture}").replace(
+                    '/funding.json', str(SCRIPT.parents[2]/'common/funding.json')))
             cast = root / "cast"
             cast.write_text('''#!/usr/bin/env bash
 set -eu
@@ -299,7 +300,7 @@ esac
     def test_successful_receipt_completes_funding(self):
         result, calls = self.exercise("414141", "0x1")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("100 test ETH", result.stdout)
+        self.assertIn("200000000000000000000000 wei", result.stdout)
 
 
 if __name__ == "__main__":

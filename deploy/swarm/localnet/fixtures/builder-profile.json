@@ -4,5 +4,5 @@
   "EXTRA_DATA": "eez-swarm-builder",
   "GENESIS_FORK": "0x10000000",
   "RELAY_NAME": "localnet",
-  "SUBSIDY": "1"
+  "SUBSIDY": "0.01"
 }

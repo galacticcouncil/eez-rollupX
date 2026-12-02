@@ -7,8 +7,10 @@ template:
       - bash
       - /fund.sh
       configs:
-      - source: fund_v1
+      - source: fund_v2
         target: /fund.sh
+      - source: funding_v1
+        target: /funding.json
       - source: fixtures_v1
         target: /l2-fixtures.env
       networks:
@@ -26,7 +28,9 @@ template:
         restart_policy:
           condition: none
   configs:
-    fund_v1:
+    funding_v1:
+      file: ../funding.json
+    fund_v2:
       file: ../../localnet/scripts/fund-builder.sh
     fixtures_v1:
       file: ../../localnet/fixtures/l2-fixtures.env

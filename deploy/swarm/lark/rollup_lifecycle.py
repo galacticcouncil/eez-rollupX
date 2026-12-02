@@ -10,9 +10,10 @@ from pathlib import Path
 from lifecycle import PREFIX, ROOT, digest, private_write, require
 from beacon_config import configure as configure_beacon, mesh_addresses, peer_stack
 from check_jobs import requirements,readonly_command
-from pbs import PbsLifecycle, RUNTIME_ROLES, RELAY, BUILDER, CAST_SHA256, public_record, quantity
+from pbs import PbsLifecycle, RUNTIME_ROLES, RELAY, BUILDER, CAST_SHA256, public_record, quantity, FUNDING
 from rollup import ACCOUNTS, prepare
 from images import verify as verify_images
+from public_rpc import bind as bind_public, rpc as public_rpc, send_recorded, snapshot as public_snapshot
 from access import ACCESS, prepare as prepare_access, preflight as access_preflight, verify as verify_access
 from attestation_lifecycle import AttestationLifecycle, SIGNERS
 
@@ -27,6 +28,44 @@ ROLLUP_ROLES = {**RUNTIME_ROLES, 'proof-signer':(L2,'eez-proof-signer'),
 
 
 class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
+    def fund_reserves(self, tool):
+        require(hashlib.sha256(tool.read_bytes()).hexdigest()==CAST_SHA256, 'select pinned Foundry 1.7.1')
+        require(self.data.get('access'), 'reserve replenishment requires established public EEZ fronts')
+        self.guard_runtime();bind_public(self)
+        plan=digest(FUNDING)[:12]
+        records=self.rollup.setdefault('operational_funding',{}).setdefault(plan,{})
+        sender=self.data['receipt']['treasury'].lower()
+        accounts={'builder':self.pbs['builder_address'].lower(),
+                  'poster':self.rollup['accounts']['poster'],'deployer':self.rollup['accounts']['deployer']}
+        replicas=self.data['stacks'][BUILDER]['compose']['services']['builder']['deploy']['replicas']
+        try:
+            # A live builder can bid the incoming coinbase top-up back to the
+            # proposer. Canonical fallback must include funding while it is off.
+            self.scale_role(BUILDER,'builder',0)
+            for role,recipient in accounts.items():
+                previous='reserves-'+plan+'-'+role
+                if previous in self.rollup['transactions']:
+                    send_recorded(self,self.rollup['transactions'][previous])
+                step=previous+'-held'
+                if step in self.rollup['transactions']:
+                    transaction=self.rollup['transactions'][step]
+                else:
+                    if records.get(role,{}).get('reserve_verified'):continue
+                    before=int(public_rpc(self,'l1','eth_getBalance',[recipient,'latest']),16)
+                    target=int(FUNDING[role+'_target_wei'])
+                    if before>=target:
+                        records[role]={'target_wei':str(target),'before_wei':str(before),'reserve_verified':True};self.state.save();continue
+                    transaction=self.signed_rollup_transaction(step,tool,'l1',recipient,target-before,
+                        snapshot=public_snapshot(self,'l1',sender))
+                proof=send_recorded(self,transaction)
+                require(int(public_rpc(self,'l1','eth_getBalance',[recipient,'latest']),16)>=int(FUNDING[role+'_target_wei']),
+                        'reserve not retained; reconcile funding before restarting the builder')
+                records[role]={'target_wei':FUNDING[role+'_target_wei'],'hash':transaction['hash'],
+                               'receipt':proof,'reserve_verified':True};self.state.save()
+        finally:
+            self.scale_role(BUILDER,'builder',replicas)
+        return {'years':FUNDING['years'],'balances':{role:public_rpc(self,'l1','eth_getBalance',[address,'latest']) for role,address in accounts.items()}}
+
     @property
     def rollup(self):
         return self.data['rollup']
@@ -413,7 +452,8 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
             if name==PREFIX+'-engine-jwt':continue
             require(name.startswith(PREFIX+'-'),'foreign rollup secret')
             self.secret(name[len(PREFIX)+1:])
-        for role, amount in (('deployer',1000*10**18),('poster',1000*10**18)):
+        for role in ('deployer','poster'):
+            amount=int(FUNDING[role+'_target_wei'])
             step='fund-'+role
             transaction=self.signed_rollup_transaction(step,tool,'l1',self.rollup['accounts'][role],amount)
             self.transfer_rollup(step,transaction)

@@ -14,7 +14,7 @@ template:
       configs:
       - source: bootstrap_v4
         target: /bootstrap.sh
-      - source: builder_template_v3
+      - source: builder_template_v4
         target: /builder.template.toml
       - source: pbs_health_v1
         target: /pbs-health.sh
@@ -35,7 +35,7 @@ template:
           constraints:
           - node.labels.platform.data == true
   configs:
-    builder_template_v3:
+    builder_template_v4:
       file: ../../localnet/fixtures/builder.template.toml
     bootstrap_v4:
       file: ../../localnet/scripts/bootstrap-pbs.sh

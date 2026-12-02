@@ -23,6 +23,7 @@ from stack_config import load as load_compose
 from runtime_lifecycle import change as change_runtime
 from beacon_config import configure as configure_beacon
 from check_jobs import ACTIONS
+FUNDING = json.loads((Path(__file__).resolve().parents[1]/'common/funding.json').read_text())
 
 from lifecycle import ROOT, PREFIX, Lifecycle, DeploymentError, digest, fingerprint, job_spec, private_write, require
 
@@ -371,7 +372,7 @@ class PbsLifecycle(Lifecycle):
                 'COINBASE_KEY':wallet['private_key'].removeprefix('0x'),
                 'BUILDER_BLS_KEY':self.private_file('builder-bls-key'),
                 'RELAY_PUBLIC_KEY':relay_key,'GENESIS_FORK':bindings['genesis_fork'],
-                'EXTRA_DATA':'eez-lark-builder','RELAY_NAME':'lark','SUBSIDY':'0.01'})
+                'EXTRA_DATA':'eez-lark-builder','RELAY_NAME':'lark','SUBSIDY':FUNDING['builder_subsidy_eth']})
             private_write(config_path,text)
         self.secret('builder-config')
         builder = load_stack('builder.yml',self.data['node_id'],(
@@ -384,7 +385,7 @@ class PbsLifecycle(Lifecycle):
         self.initial_stack(BUILDER,builder)
         self.configure_builder_peer(enr)
         print('Funding the fresh builder wallet with private-chain test ETH.',flush=True)
-        funding = self.transaction('funding',tool,1000*10**18)
+        funding = self.transaction('funding',tool,int(FUNDING['builder_target_wei']))
         funded = public_record(self.run_job('funding','fund.sh',funding),'LARK_PBS_FUNDED')
         require(funded.get('hash') == funding['hash'], 'funding receipt belongs to another transaction')
         self.pbs['funding'] = funded

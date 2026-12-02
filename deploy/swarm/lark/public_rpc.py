@@ -27,6 +27,18 @@ def bind(operator):
     require(int(rpc(operator,'l2','eth_chainId',[]),16)==696969,'wrong public L2 chain')
 
 
+def snapshot(operator, layer, sender):
+    block=rpc(operator,layer,'eth_getBlockByNumber',['latest',False])
+    nonce=rpc(operator,layer,'eth_getTransactionCount',[sender,'pending'])
+    require(nonce==rpc(operator,layer,'eth_getTransactionCount',[sender,'latest']), 'sender has unsettled transactions')
+    result={'schema':1,'target':layer,'sender':sender,'nonce':nonce,'base_fee':block['baseFeePerGas'],
+            'balance':rpc(operator,layer,'eth_getBalance',[sender,'latest'])}
+    if layer=='l2':
+        result['counter']=rpc(operator,layer,'eth_call',[{'to':'0x0000000000000000000000000000000000000800','data':'0x6d4ce63c'},'latest'])
+        result['l1_start']=rpc(operator,'l1','eth_blockNumber',[])
+    return result
+
+
 def receipt(operator, transaction):
     layer=transaction['target'];hash_value=transaction['hash']
     value=rpc(operator,layer,'eth_getTransactionReceipt',[hash_value])

@@ -178,6 +178,99 @@ async fn prepared_history_keeps_every_header_and_does_not_choose_the_blocks_orig
 }
 
 #[tokio::test]
+async fn request_history_recovers_old_origins_without_replacing_live_evidence() {
+    let fixture = Fixture::new(&[1000, 1001, 1003, 1004, 1008]).await;
+    let source = fixture.source().await;
+    let mut live = CanonicalHistory::new(fixture.schedule);
+    live.publish(
+        source
+            .prepare_history(3, fixture.reference(4), fixture.rules(), None)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        live.headers(1001).unwrap_err().0,
+        "missing L1 source at cutoff"
+    );
+    let request = source
+        .prepare_history_with_lease(0, fixture.reference(1), fixture.rules(), Arc::new(()))
+        .await
+        .unwrap();
+    assert_eq!(
+        request.chain().at(0).unwrap().hash(),
+        fixture.reference(0).hash
+    );
+    assert_eq!(
+        request.chain().endpoint().unwrap().hash(),
+        fixture.reference(1).hash
+    );
+    assert_eq!(live.headers(1008).unwrap().headers().len(), 2);
+    assert!(
+        live.headers(1001).is_err(),
+        "request evidence must not replace the live cache"
+    );
+    fixture.reorg_from(1);
+    assert!(
+        source
+            .prepare_history_with_lease(0, fixture.reference(1), fixture.rules(), Arc::new(()))
+            .await
+            .is_ok()
+    );
+    assert!(
+        source.canonical_header(request.through()).await.is_err(),
+        "old evidence cannot authenticate a replaced canonical endpoint"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cancelled_history_request_retains_lease_until_blocking_validation_exits() {
+    struct Lease {
+        entered: Option<tokio::sync::oneshot::Sender<()>>,
+        release: Mutex<std::sync::mpsc::Receiver<()>>,
+        _permit: tokio::sync::OwnedSemaphorePermit,
+    }
+    impl Drop for Lease {
+        fn drop(&mut self) {
+            let _ = self.entered.take().unwrap().send(());
+            let _ = self.release.get_mut().unwrap().recv();
+        }
+    }
+    let fixture = Fixture::new(&[1000, 1001]).await;
+    let source = fixture.source().await;
+    let quota = Arc::new(tokio::sync::Semaphore::new(1));
+    let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let lease = Arc::new(Lease {
+        entered: Some(entered_tx),
+        release: Mutex::new(release_rx),
+        _permit: quota.clone().acquire_owned().await.unwrap(),
+    });
+    let through = fixture.reference(1);
+    let rules = fixture.rules();
+    let request = tokio::spawn(async move {
+        source
+            .prepare_history_with_lease(0, through, rules, lease)
+            .await
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(10), entered_rx)
+        .await
+        .unwrap()
+        .unwrap();
+    request.abort();
+    assert!(request.await.unwrap_err().is_cancelled());
+    assert!(
+        quota.try_acquire().is_err(),
+        "cancellation cannot free a running worker's lease"
+    );
+    release_tx.send(()).unwrap();
+    let _permit = tokio::time::timeout(std::time::Duration::from_secs(10), quota.acquire())
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
 async fn fee_context_history_stays_at_its_sampled_boundary_after_new_evidence() {
     let fixture = Fixture::new(&[1000, 1001, 1003, 1004, 1008]).await;
     let source = fixture.source().await;

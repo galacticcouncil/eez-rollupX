@@ -112,6 +112,9 @@ async fn launch(builder: L2NodeBuilder, ext: FollowerArgs) -> eyre::Result<()> {
     let l2_data_dir = read_checkpoint_dir();
     let correlations = correlation_store(l2_data_dir.as_deref())?;
     let l1_head = Arc::new(L1CanonicalHead::default());
+    let l1_reader_config = L1ReaderConfig::from_env()?;
+    let deploy_block = l1_reader_config.deploy_block;
+    let mut l1_reader = L1Reader::new(l1_reader_config);
 
     let handle = builder
         .with_types::<EezNode>()
@@ -126,7 +129,8 @@ async fn launch(builder: L2NodeBuilder, ext: FollowerArgs) -> eyre::Result<()> {
             eez_node_common::rpc::EezEthApiBuilder::new(
                 Arc::clone(&l1_head),
                 Arc::clone(&correlations),
-            ),
+            )
+            .with_historical_l1(l1_reader.clone(), offline_rules.headers),
         ))
         .launch_with_debug_capabilities()
         .await?;
@@ -141,9 +145,6 @@ async fn launch(builder: L2NodeBuilder, ext: FollowerArgs) -> eyre::Result<()> {
         None,
     )?;
 
-    let l1_reader_config = L1ReaderConfig::from_env()?;
-    let deploy_block = l1_reader_config.deploy_block;
-    let mut l1_reader = L1Reader::new(l1_reader_config);
     let l1_watcher_config = L1WatcherConfig::from_env()?;
     let rules: eez_l1::BlobRuleSource =
         Arc::new(move |timestamp| l1_chain_spec.blob_params_at_timestamp(timestamp));

@@ -51,6 +51,32 @@ impl<P: Provider + Clone + 'static> DerivationSource<P> {
         rules: HeaderRules,
         previous: Option<Arc<HeaderChain>>,
     ) -> Result<PreparedHistory, DerivationError> {
+        self.prepare_history_inner(first_number, through, rules, previous, None)
+            .await
+    }
+
+    /// Request-owned acquisition. The lease also follows the blocking header
+    /// validation worker, so cancelling its caller cannot release admission
+    /// capacity while that worker is still running.
+    pub async fn prepare_history_with_lease(
+        &self,
+        first_number: u64,
+        through: L1BlockRef,
+        rules: HeaderRules,
+        lease: Arc<dyn Send + Sync>,
+    ) -> Result<PreparedHistory, DerivationError> {
+        self.prepare_history_inner(first_number, through, rules, None, Some(lease))
+            .await
+    }
+
+    async fn prepare_history_inner(
+        &self,
+        first_number: u64,
+        through: L1BlockRef,
+        rules: HeaderRules,
+        previous: Option<Arc<HeaderChain>>,
+        lease: Option<Arc<dyn Send + Sync>>,
+    ) -> Result<PreparedHistory, DerivationError> {
         if through.number == u64::MAX {
             return Err(DerivationError::Mismatch("reserved L1 endpoint number"));
         }
@@ -145,6 +171,7 @@ impl<P: Provider + Clone + 'static> DerivationSource<P> {
         let start = first.header().number;
         let expected = first.reference().hash;
         let chain = tokio::task::spawn_blocking(move || {
+            let _lease = lease;
             let mut chain = match retained {
                 Some((chain, retained_start, last)) => chain.range(retained_start, last)?,
                 None => HeaderChain::default(),

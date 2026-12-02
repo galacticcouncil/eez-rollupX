@@ -140,7 +140,6 @@ components:
           external: true
           name: eez-lark-1-deployer-env
 checks:
-  EEZ_L1_CHAIN_ID: '686868'
   EEZ_GENESIS_SOURCE: prepared
   EEZ_CHECK_PREFIX: LARK
   EEZ_PBS_PROOF: /input.json

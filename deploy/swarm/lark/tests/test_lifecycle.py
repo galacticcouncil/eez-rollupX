@@ -72,8 +72,10 @@ class FakeApi:
                 existing = {'id': f'{self.serial:025d}', 'serviceName': service_name, 'stack': name}
                 self.items['services'].append(existing)
             count = service['deploy']['replicas']
+            image,separator,image_digest=service['image'].partition('@')
+            repository={'name':image,'image':image,'tag':'','imageDigest':image_digest} if separator else {'image':image}
             existing.update(replicas=count, status={'tasks': {'running': count}},
-                            repository={'image': service['image']}, command=service.get('command'))
+                            repository=repository, command=service.get('command'))
 
 
 def runtime(node, recipient):

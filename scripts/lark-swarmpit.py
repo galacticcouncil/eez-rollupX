@@ -173,7 +173,7 @@ def main():
     verify.add_argument("--images", type=Path, required=True)
     verify.add_argument("--runtime-manifest", type=Path, required=True)
     for command in ("bootstrap-l1", "l1-start", "l1-stop", "l1-status", "l1-check",
-                    "bootstrap-pbs", "bootstrap-rollup", "enable-quorum", "fund-test-wallets", "fund-reserves", "repair-l1-sync", "expose", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs", "restart-builder"):
+                    "bootstrap-pbs", "bootstrap-rollup", "enable-quorum", "fund-test-wallets", "fund-reserves", "upgrade-node", "repair-l1-sync", "expose", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs", "restart-builder"):
         operation = commands.add_parser(command)
         operation.add_argument("--url", required=True)
         operation.add_argument("--token-file", type=Path,
@@ -189,6 +189,9 @@ def main():
         if command == "bootstrap-rollup":
             operation.add_argument("--images", type=Path, required=True, help="JSON object with five GHCR digest references")
             operation.add_argument("--runtime-manifest", type=Path, required=True, help="schema-2 runtime manifest (CI release or manual staging build)")
+        if command == "upgrade-node":
+            operation.add_argument("--image", required=True, help="published GHCR node digest for a compatible RPC-only update")
+            operation.add_argument("--runtime-manifest", type=Path, required=True)
     args = parser.parse_args()
     try:
         if args.command == "inspect":
@@ -223,6 +226,8 @@ def main():
                     result = lifecycle.fund_test_wallets(args.cast)
                 elif args.command == "fund-reserves":
                     result = lifecycle.fund_reserves(args.cast)
+                elif args.command == "upgrade-node":
+                    result = lifecycle.upgrade_node(args.image,read_inputs(args.runtime_manifest))
                 elif args.command == "enable-quorum":
                     result = lifecycle.enable_quorum(args.cast)
                 elif args.command == "repair-l1-sync":

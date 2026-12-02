@@ -7,7 +7,7 @@ prefix="${1:?usage: build-images.sh ghcr.io/OWNER/NAME NEW_OUTPUT_DIRECTORY}"
 output="${2:?usage: build-images.sh ghcr.io/OWNER/NAME NEW_OUTPUT_DIRECTORY}"
 [[ "$prefix" =~ ^ghcr\.io/[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9._-]*$ ]] || exit 2
 git diff --quiet HEAD
-[[ -z "$(git ls-files --others --exclude-standard -- Cargo.toml Cargo.lock crates scripts contracts eez-core-protocol Dockerfile Dockerfile.signer testing/kurtosis/Dockerfile.deploy)" ]]
+[[ -z "$(git ls-files --others --exclude-standard -- Cargo.toml Cargo.lock crates scripts contracts eez-core-protocol Dockerfile.runtime testing/kurtosis/Dockerfile.deploy)" ]]
 revision="$(git rev-parse HEAD)"
 protocol="$(git ls-tree HEAD eez-core-protocol | awk '{print $3}')"
 [[ "$(git -C eez-core-protocol rev-parse --show-toplevel)" == "$root/eez-core-protocol" ]]
@@ -45,8 +45,11 @@ build=(docker buildx build --builder default --platform linux/amd64 --load --pro
 node="$prefix-node:$tag"
 signer="$prefix-proof-signer:$tag"
 deploy="$prefix-deploy:$tag"
-"${build[@]}" -f "$work/context/Dockerfile" -t "$node" "$work/context"
-"${build[@]}" -f "$work/context/Dockerfile.signer" -t "$signer" "$work/context"
+runtime=("${build[@]}" -f "$work/context/Dockerfile.runtime"
+         --build-arg RUST_IMAGE=rust:1.96.0-bookworm
+         --build-arg RUNTIME_IMAGE=debian:bookworm-slim)
+"${runtime[@]}" --target node -t "$node" "$work/context"
+"${runtime[@]}" --target signer -t "$signer" "$work/context"
 "${build[@]}" -f "$work/context/testing/kurtosis/Dockerfile.deploy" \
     --build-arg "EEZ_NODE_IMAGE=$node" -t "$deploy" "$work/context"
 for role in node signer; do

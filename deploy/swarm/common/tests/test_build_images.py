@@ -75,6 +75,9 @@ elif a[:2]==['image','inspect']:
         pushes=[a for a in calls if a[0]=='push']
         self.assertEqual(len(builds),3)
         self.assertEqual(len(pushes),3)
+        self.assertEqual([build[build.index('--target')+1] for build in builds[:2]],['node','signer'])
+        for build in builds[:2]:
+            self.assertTrue(build[build.index('-f')+1].endswith('/Dockerfile.runtime'))
         for build in builds:
             self.assertIn('memory=24g',build)
             self.assertIn('cpu-quota=600000',build)

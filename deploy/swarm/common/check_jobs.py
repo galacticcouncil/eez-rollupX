@@ -9,13 +9,26 @@ LIBRARIES={
     'genesis':(CHECKS/'lib/genesis.sh','/genesis.sh'),
     'peers':(CHECKS/'lib/peers.sh','/pbs-peers.sh'),
 }
+ROLLUP=Path(__file__).resolve().parent/'rollup'
+DEPENDENCIES={
+    'quorum-posts.sh':{'decoder':(ROLLUP/'quorum-evidence.py','/quorum-evidence.py')},
+    'quorum-capabilities.sh':{'capabilities':(ROLLUP/'quorum-capabilities.py','/quorum-capabilities.py')},
+}
 
 
 def environment(network):
-    values=profile(network).get('checks')
+    configuration=profile(network)
+    values=configuration.get('checks')
     if not isinstance(values,dict) or any(not isinstance(k,str) or not k.startswith('EEZ_') for k in values):
         raise ValueError('invalid public check context')
-    return {k:str(v) for k,v in values.items()}
+    result={k:str(v) for k,v in values.items()}
+    for layer in ('L1','L2'):
+        key='EEZ_'+layer+'_CHAIN_ID'
+        chain=str(configuration['values'][layer+'_CHAIN_ID'])
+        if key in result and result[key]!=chain:
+            raise ValueError('check chain ID differs from network profile')
+        result[key]=chain
+    return result
 
 # Payload requirements are transport-neutral. Scheduling, retry ownership and
 # signed submission remain with each network's controller.

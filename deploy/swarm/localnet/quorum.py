@@ -15,7 +15,7 @@ COMMON = LOCAL.parent/'common'
 REPO = LOCAL.parents[2]
 sys.path.insert(0, str(COMMON))
 import attestation as shared
-from check_jobs import LIBRARIES, environment
+from check_jobs import LIBRARIES, DEPENDENCIES, environment
 from stack_config import load, merge
 from runtime_lifecycle import job_complete, change
 
@@ -66,9 +66,7 @@ def enable(env, timeout):
                 save()
             print('Submitting localnet quorum job ' + name, flush=True)
             args = []
-            files = {**LIBRARIES, 'job': (script, '/job.sh')}
-            if script.name == 'quorum-posts.sh': files['decoder'] = (COMMON/'rollup/quorum-evidence.py', '/quorum-evidence.py')
-            if script.name == 'quorum-capabilities.sh': files['capabilities'] = (COMMON/'rollup/quorum-capabilities.py', '/quorum-capabilities.py')
+            files = {**LIBRARIES, 'job': (script, '/job.sh'), **DEPENDENCIES.get(script.name,{})}
             for key, (source, target) in files.items():
                 config = name + '-' + key
                 docker('config', 'create', '--label', 'com.docker.stack.namespace=eez-localnet-quorum', config, str(source))
@@ -77,7 +75,6 @@ def enable(env, timeout):
             docker('config', 'create', '--label', 'com.docker.stack.namespace=eez-localnet-quorum', config, '-', input=json.dumps(value))
             args += ['--config', 'source=' + config + ',target=/input.json']
             for key, value in environment(LOCAL/'network.yml').items(): args += ['--env', key + '=' + value]
-            args += ['--env', 'EEZ_L2_CHAIN_ID=424242']
             if check: args += ['--env', 'EEZ_QUORUM_CHECK_ONLY=1']
             docker('service', 'create', '--detach=true', '--name', name,
                    '--label', 'com.docker.stack.namespace=eez-localnet-quorum',

@@ -126,7 +126,6 @@ components:
   l2-canary: {}
   cross-chain: {}
 checks:
-  EEZ_L1_CHAIN_ID: '414141'
   EEZ_GENESIS_SOURCE: fixture
   EEZ_CHECK_PREFIX: EEZ
   EEZ_PBS_PROOF: /pbs/canary.json

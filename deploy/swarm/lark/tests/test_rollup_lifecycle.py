@@ -109,6 +109,25 @@ class RollupLifecycleTest(unittest.TestCase):
              patch.object(operator,'cast',side_effect=self.cast),redirect_stdout(io.StringIO()):
             return operator.bootstrap_rollup(inputs()['images'],{'manifest':'test'},tool)
 
+    def test_node_upgrade_changes_only_composer_and_reuses_its_confirmed_transition(self):
+        with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+            api=RollupApi(state);operator,tool=self.base(state,api)
+            self.activate(operator,tool)
+            original=deepcopy(api.items['services'])
+            image='ghcr.io/example/node@sha256:'+'f'*64
+            manifest={'root_commit':'b'*40}
+            with patch.object(roll,'verify_node',return_value={'node':'verified'}):
+                result=operator.upgrade_node(image,manifest)
+                self.assertEqual(result['image'],image)
+                changed={item['serviceName'] for before,item in zip(original,api.items['services']) if before!=item}
+                self.assertEqual(changed,{life.PREFIX+'-l2_eez-node'})
+                writes=len(api.writes)
+                operator.upgrade_node(image,manifest)
+                self.assertEqual(len(api.writes),writes)
+            with patch.object(roll,'verify_node',side_effect=life.DeploymentError('bad identity')):
+                with self.assertRaisesRegex(life.DeploymentError,'bad identity'):operator.upgrade_node(image,manifest)
+            self.assertEqual(len(api.writes),writes)
+
     def test_bootstrap_and_restart_reuse_keys_bytes_definitions_and_unrelated_services(self):
         with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
             api=RollupApi(state);operator,tool=self.base(state,api)

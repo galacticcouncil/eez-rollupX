@@ -42,7 +42,7 @@ def inspect(reference):
         return labels
 
 
-def verify(images, manifest):
+def verify(images, manifest, *, runtime_roles=('node','signer','deploy')):
     validate_images(images)
     require(all(reference.startswith('ghcr.io/') for reference in images.values()), 'Lark images must use GHCR')
     # Reuse the repository's schema-2 source/pin/lock/platform/publication contract.
@@ -62,7 +62,7 @@ def verify(images, manifest):
     evidence = {}
     for role, reference in sorted(images.items()):
         labels = inspect(reference)
-        if role in ('node','signer','deploy'):
+        if role in runtime_roles:
             expected = {'org.opencontainers.image.revision':manifest['root_commit'],
                         'org.opencontainers.image.source':source,
                         'io.eez.protocol.revision':manifest['protocol_commit'],
@@ -70,3 +70,13 @@ def verify(images, manifest):
             require(all(labels.get(key) == value for key,value in expected.items()), 'runtime image identity mismatch')
         evidence[role] = {'reference':reference,'platform':'linux/amd64','anonymous':True}
     return evidence
+
+
+def verify_node(image, manifest, installed):
+    """Compatible node-only updates retain the installed signer/deploy identities.
+
+    The full manifest still binds source, protocol, lockfile and published image
+    references. Only the changed node must carry the new source revision; this
+    path does not authorize an execution-rule or validation-identity upgrade.
+    """
+    return verify({**installed,'node':image},manifest,runtime_roles=('node',))

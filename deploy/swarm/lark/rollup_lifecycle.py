@@ -9,10 +9,10 @@ from pathlib import Path
 
 from lifecycle import PREFIX, ROOT, digest, private_write, require
 from beacon_config import configure as configure_beacon, mesh_addresses, peer_stack
-from check_jobs import requirements,readonly_command
+from check_jobs import requirements,readonly_command,DEPENDENCIES
 from pbs import PbsLifecycle, RUNTIME_ROLES, RELAY, BUILDER, CAST_SHA256, public_record, quantity, FUNDING
 from rollup import ACCOUNTS, prepare
-from images import verify as verify_images
+from images import verify as verify_images, verify_node
 from public_rpc import bind as bind_public, rpc as public_rpc, send_recorded, snapshot as public_snapshot
 from access import ACCESS, prepare as prepare_access, preflight as access_preflight, verify as verify_access
 from attestation_lifecycle import AttestationLifecycle, SIGNERS
@@ -28,6 +28,27 @@ ROLLUP_ROLES = {**RUNTIME_ROLES, 'proof-signer':(L2,'eez-proof-signer'),
 
 
 class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
+    def upgrade_node(self, image, manifest):
+        require(self.rollup.get('phase') in ('ready','started'), 'start and qualify the rollup before a node update')
+        self.guard_runtime()
+        evidence=verify_node(image,manifest,self.rollup['images'])
+        name='node_upgrade_'+digest({'image':image,'fee_cap':FUNDING['fee_cap_wei']})[:12]
+        def update(spec):
+            node=spec['services']['eez-node'];node['image']=image
+            node['environment'].update(EEZ_L1_POSTBATCH_MAX_FEE_PER_GAS=FUNDING['fee_cap_wei'],
+                EEZ_L1_POSTBATCH_MAX_FEE_PER_BLOB_GAS=FUNDING['fee_cap_wei'],
+                EEZ_L1_POSTBATCH_MAX_PRIORITY_FEE='1000000000')
+        def project(item,role,spec):
+            if role=='eez-node':
+                repository,image_digest=image.split('@',1)
+                item['repository'].update(name=repository,image=repository,tag='',imageDigest=image_digest)
+                item['variables']=[{'name':key,'value':value} for key,value in sorted(spec['services'][role]['environment'].items())]
+        self.transition(L2,name,update,project)
+        self.rollup['images']['node']=image
+        self.rollup.setdefault('node_upgrades',{})[name]={'image':image,'manifest_sha256':digest(manifest),'evidence':evidence}
+        self.state.save()
+        return {'image':image,'phase':'running','source_revision':manifest['root_commit']}
+
     def fund_reserves(self, tool):
         require(hashlib.sha256(tool.read_bytes()).hexdigest()==CAST_SHA256, 'select pinned Foundry 1.7.1')
         require(self.data.get('access'), 'reserve replenishment requires established public EEZ fronts')
@@ -139,7 +160,7 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
             if isinstance(operation,dict) and operation.get('status')=='pending':
                 if name.startswith('beacon_peers_'):
                     self.transition(PEERS,name,lambda spec:None)
-                elif name in ('quorum_launcher_v1','quorum_signer_launcher_v2','quorum_node_launcher_v2'):
+                elif name in ('quorum_launcher_v1','quorum_signer_launcher_v2','quorum_node_launcher_v2') or name.startswith('node_upgrade_'):
                     self.transition(L2,name,lambda spec:None)
         self.runtime_preflight()
 
@@ -331,15 +352,10 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
             data=self.public_config('rollup-'+step,value or {})
             job['configs'].append({'source':'input','target':'/input.json'})
             spec['configs']['input']={'external':True,'name':data}
-            job['environment']['EEZ_L2_CHAIN_ID']='696969'
-            if Path(filename).name == 'quorum-posts.sh':
-                decoder=self.config('../common/rollup/quorum-evidence.py')
-                job['configs'].append({'source':'decoder','target':'/quorum-evidence.py'})
-                spec['configs']['decoder']={'external':True,'name':decoder}
-            if Path(filename).name == 'quorum-capabilities.sh':
-                decoder=self.config('../common/rollup/quorum-capabilities.py')
-                job['configs'].append({'source':'capabilities','target':'/quorum-capabilities.py'})
-                spec['configs']['capabilities']={'external':True,'name':decoder}
+            for role,(path,target) in DEPENDENCIES.get(Path(filename).name,{}).items():
+                config=self.config(str(path))
+                job['configs'].append({'source':role,'target':target})
+                spec['configs'][role]={'external':True,'name':config}
             scripts=(Path(filename).name,) if filename.startswith('../common/checks/') else ()
             needs=requirements(scripts)
             if scripts:

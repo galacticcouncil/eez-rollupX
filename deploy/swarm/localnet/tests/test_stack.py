@@ -3,10 +3,10 @@ import json
 from pathlib import Path
 import unittest
 
-import yaml
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"common"))
 from stack_config import load as load_compose
+from check_jobs import environment
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,7 +69,9 @@ class LocalnetStackTest(unittest.TestCase):
         self.assertEqual(manifest["l1_chain_id"], 414141)
         self.assertEqual(manifest["l2_chain_id"], 424242)
         self.assertIn(f'export CHAIN_ID={manifest["l1_chain_id"]} ', (ROOT / "scripts/prepare.sh").read_text())
-        self.assertEqual(int(yaml.safe_load((ROOT/"network.yml").read_text())["checks"]["EEZ_L1_CHAIN_ID"]),manifest["l1_chain_id"])
+        context = environment(ROOT/"network.yml")
+        for layer in ("l1", "l2"):
+            self.assertEqual(int(context[f"EEZ_{layer.upper()}_CHAIN_ID"]), manifest[f"{layer}_chain_id"])
 
     def test_every_runtime_and_setup_task_has_bounded_logs(self):
         for filename in ("stacks/l1.yml", "stacks/relay.yml", "stacks/builder.yml", "stacks/boost.yml", "stacks/l2.yml",

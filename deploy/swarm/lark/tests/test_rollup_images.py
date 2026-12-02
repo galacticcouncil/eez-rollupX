@@ -18,6 +18,21 @@ from test_rollup import inputs
 
 
 class ImagesTest(unittest.TestCase):
+    def test_compatible_node_update_retains_old_signer_and_deploy_revisions(self):
+        refs,manifest=self.manifest()
+        labels={'org.opencontainers.image.revision':manifest['root_commit'],
+                'org.opencontainers.image.source':'https://github.com/galacticcouncil/eez-rollupX',
+                'io.eez.protocol.revision':manifest['protocol_commit'],'io.eez.build.profile':'release'}
+        def metadata(reference):
+            return labels if reference==refs['node'] else {**labels,'org.opencontainers.image.revision':'0'*40}
+        with patch.object(images,'inspect',side_effect=metadata):
+            self.assertEqual(len(images.verify_node(refs['node'],manifest,refs)),5)
+            with self.assertRaisesRegex(DeploymentError,'identity mismatch'):images.verify(refs,manifest)
+        manifest['protocol_commit']='0'*40
+        with patch.object(images,'inspect') as inspect,self.assertRaises(DeploymentError):
+            images.verify_node(refs['node'],manifest,refs)
+        inspect.assert_not_called()
+
     def manifest(self):
         refs=inputs()['images']
         return refs,{'schema':2,'root_commit':subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),

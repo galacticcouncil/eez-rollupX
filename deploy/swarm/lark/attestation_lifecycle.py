@@ -7,7 +7,7 @@ import re
 from attestation import rollout, roster, signer_stack
 from lifecycle import PREFIX, private_write, require
 from pbs import CAST_SHA256, public_record
-from public_rpc import bind as bind_public, rpc as public_rpc, receipt as public_receipt, send_recorded
+from public_rpc import bind as bind_public, rpc as public_rpc, receipt as public_receipt, send_recorded, snapshot as public_snapshot
 
 SIGNERS = PREFIX + '-signers'
 L2 = PREFIX + '-l2'
@@ -149,13 +149,7 @@ class AttestationLifecycle:
             if self.data.get('access') and 'quorum-'+step not in self.rollup['transactions']:
                 bind_public(self)
                 sender=self.rollup['accounts']['poster']
-                block=public_rpc(self,'l2','eth_getBlockByNumber',['latest',False])
-                nonce=public_rpc(self,'l2','eth_getTransactionCount',[sender,'pending'])
-                require(nonce==public_rpc(self,'l2','eth_getTransactionCount',[sender,'latest']), 'poster has unsettled L2 transactions')
-                snapshot={'schema':1,'target':'l2','sender':sender,'nonce':nonce,'base_fee':block['baseFeePerGas'],
-                    'balance':public_rpc(self,'l2','eth_getBalance',[sender,'latest']),
-                    'counter':public_rpc(self,'l2','eth_call',[{'to':'0x0000000000000000000000000000000000000800','data':'0x6d4ce63c'},'latest']),
-                    'l1_start':public_rpc(self,'l1','eth_blockNumber',[])}
+                snapshot=public_snapshot(self,'l2',sender)
             transaction = self.signed_rollup_transaction('quorum-' + step, tool, 'l2',
                 '0x0000000000000000000000000000000000000800', 0, '0xd09de08a',snapshot=snapshot)
             if self.data.get('access'):

@@ -242,6 +242,7 @@ class Lifecycle:
         require(name == PREFIX or name.startswith(PREFIX + '-'), "unowned stack name")
         entry = self.data['stacks'].get(name)
         if entry:
+            require(not entry.get('cleanup'), "job was archived by cleanup; use a fresh check/probe, never resubmit an archived job")
             require(entry['status'] == 'submitted', "an earlier stack POST is inconclusive; inspect before retry")
             return
         # Flatten YAML anchors so changing one role's replicas cannot start peers.
@@ -266,6 +267,7 @@ class Lifecycle:
         return services
 
     def wait_job(self, stack):
+        require(not self.data['stacks'][stack].get('cleanup'), "job was archived by cleanup; use a fresh check/probe")
         deadline = time.monotonic() + self.timeout
         while time.monotonic() < deadline:
             services = self.services(stack)

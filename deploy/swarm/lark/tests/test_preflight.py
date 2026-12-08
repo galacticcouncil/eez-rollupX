@@ -76,6 +76,21 @@ class ApiTest(unittest.TestCase):
             with self.assertRaises(lark.PreflightError):
                 client.get('services/'+NODE+'/logs?since=0')
 
+    def test_cleanup_delete_boundary_keeps_unrelated_resources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            client = self.client(directory)
+            client.request = Mock(return_value=None)
+            client.get = Mock(return_value=[{'id': NODE, 'configName': 'platform-config'}])
+            for resource in ('stacks/platform', 'stacks/eez-lark-10-check', 'services/'+NODE,
+                             'volumes/eez-lark-1-data', 'secrets/'+NODE, 'configs/'+NODE):
+                with self.subTest(resource=resource), self.assertRaises(lark.PreflightError):
+                    client.delete(resource)
+            client.request.assert_not_called()
+            client.get.return_value = [{'id': NODE, 'configName': 'eez-lark-1-check'}]
+            client.delete('configs/'+NODE)
+            client.delete('stacks/eez-lark-1-check/file')
+            self.assertEqual(client.request.call_count, 2)
+
     def test_prepared_rollup_config_names_pass_the_actual_api_boundary(self):
         from test_rollup import inputs
         bundle = lark.prepare_rollup(inputs())

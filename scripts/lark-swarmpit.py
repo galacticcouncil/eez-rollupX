@@ -102,6 +102,16 @@ class Swarmpit:
         except (urllib.error.URLError, TimeoutError, UnicodeError, json.JSONDecodeError):
             raise PreflightError(f"Swarmpit {resource}: request or JSON response failed") from None
 
+    def delete(self, resource):
+        if re.fullmatch(r"stacks/eez-lark-1-[a-z0-9-]+(?:/file)?", resource):
+            return self.request("DELETE", resource)
+        if re.fullmatch(r"configs/[a-z0-9]{25}", resource):
+            identity = resource.split('/')[1]
+            if any(item.get('id') == identity and item.get('configName', '').startswith('eez-lark-1-')
+                   for item in self.get('configs')):
+                return self.request("DELETE", resource)
+        raise PreflightError("cleanup deletes only dedicated EEZ job stacks and configs")
+
 
 def inventory(api):
     nodes, services, stacks, networks = (api.get(name) for name in
@@ -173,13 +183,15 @@ def main():
     verify.add_argument("--images", type=Path, required=True)
     verify.add_argument("--runtime-manifest", type=Path, required=True)
     for command in ("bootstrap-l1", "l1-start", "l1-stop", "l1-status", "l1-check",
-                    "bootstrap-pbs", "bootstrap-rollup", "enable-quorum", "fund-test-wallets", "fund-reserves", "upgrade-node", "repair-l1-sync", "expose", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs", "restart-builder"):
+                    "bootstrap-pbs", "bootstrap-rollup", "enable-quorum", "fund-test-wallets", "fund-reserves", "upgrade-node", "cleanup", "repair-l1-sync", "expose", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs", "restart-builder"):
         operation = commands.add_parser(command)
         operation.add_argument("--url", required=True)
         operation.add_argument("--token-file", type=Path,
                                default=Path.home() / ".config/lark-swarmpit-token")
         operation.add_argument("--state-dir", type=Path, default=Path.home() / ".config/eez-lark-1")
         operation.add_argument("--timeout", type=int, default=3600)
+        if command == "cleanup":
+            operation.add_argument("--apply", action="store_true", help="remove completed jobs and unused configs; default previews")
         if command == "bootstrap-l1":
             operation.add_argument("--node-id", required=True)
             operation.add_argument("--validator-tool", type=Path, required=True,
@@ -206,7 +218,7 @@ def main():
             if not 30 <= args.timeout <= 7200:
                 raise PreflightError("timeout must be between 30 and 7200 seconds")
             api = Swarmpit(args.url, args.token_file)
-            with State(args.state_dir, api.base, readonly=args.command in ("l1-status", "status")) as state:
+            with State(args.state_dir, api.base, readonly=args.command in ("l1-status", "status") or (args.command == "cleanup" and not args.apply)) as state:
                 lifecycle = RollupLifecycle(api, state, render_l1, args.timeout)
                 if args.command == "bootstrap-l1":
                     result = lifecycle.bootstrap(args.node_id, args.validator_tool)
@@ -228,6 +240,9 @@ def main():
                     result = lifecycle.fund_reserves(args.cast)
                 elif args.command == "upgrade-node":
                     result = lifecycle.upgrade_node(args.image,read_inputs(args.runtime_manifest))
+                elif args.command == "cleanup":
+                    from cleanup import cleanup
+                    result = cleanup(lifecycle, apply=args.apply)
                 elif args.command == "enable-quorum":
                     result = lifecycle.enable_quorum(args.cast)
                 elif args.command == "repair-l1-sync":

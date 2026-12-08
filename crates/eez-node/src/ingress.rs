@@ -26,7 +26,7 @@
 //! A creation has no target and is forwarded directly to its source chain. A
 //! codeless target that reaches cross-chain admission is rejected with why.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -411,6 +411,17 @@ pub(crate) async fn run_cross_chain_front(
     .await
 }
 
+fn front_bind_address(value: Option<&str>) -> eyre::Result<IpAddr> {
+    value.map_or_else(
+        || Ok(Ipv4Addr::UNSPECIFIED.into()),
+        |value| {
+            value
+                .parse()
+                .map_err(|error| eyre::eyre!("EEZ_XCHAIN_BIND_ADDR must be an IP address: {error}"))
+        },
+    )
+}
+
 pub(crate) async fn run_cross_chain_front_with_estimator(
     port: u16,
     upstream_rpc_url: String,
@@ -426,7 +437,16 @@ pub(crate) async fn run_cross_chain_front_with_estimator(
     fee_quotes: Option<Arc<crate::fee_quotes::FeeQuotes>>,
     hydration_roles: Option<hydration_node::ProtocolRoles>,
 ) -> eyre::Result<()> {
-    let addr = SocketAddr::from(([0, 0, 0, 0], port));
+    let bind = match std::env::var("EEZ_XCHAIN_BIND_ADDR") {
+        Ok(value) => front_bind_address(Some(&value))?,
+        Err(std::env::VarError::NotPresent) => front_bind_address(None)?,
+        Err(error) => {
+            return Err(eyre::eyre!(
+                "EEZ_XCHAIN_BIND_ADDR is not valid Unicode: {error}"
+            ));
+        }
+    };
+    let addr = SocketAddr::new(bind, port);
     let listener = TcpListener::bind(addr).await?;
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
@@ -1040,6 +1060,25 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn cross_chain_front_bind_address_is_explicit_and_defaults_to_existing_all_interfaces() {
+        assert_eq!(
+            front_bind_address(None).unwrap(),
+            IpAddr::V4(Ipv4Addr::UNSPECIFIED)
+        );
+        assert_eq!(
+            front_bind_address(Some("127.0.0.1")).unwrap(),
+            IpAddr::V4(Ipv4Addr::LOCALHOST)
+        );
+        assert_eq!(
+            front_bind_address(Some("::1")).unwrap(),
+            "::1".parse::<IpAddr>().unwrap()
+        );
+        for value in ["", "localhost", "127.0.0.1:1234", "garbage"] {
+            assert!(front_bind_address(Some(value)).is_err(), "{value}");
+        }
+    }
 
     /// The admission gate on a stock chain (no `config.hydration`). It shadows
     /// [`super::gate_and_hold`] for every test that does not exercise Hydration's

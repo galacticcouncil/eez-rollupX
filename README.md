@@ -9,6 +9,22 @@ Core contracts are pinned in `eez-core-protocol`;
 connects to L1, handles transactions, publishes blobs and verifies attestations,
 including the contracts and infrastructure involved.
 
+## Run devnet (native)
+
+For fast application development, run Composer with its auto-mining L1, one
+signer and lightweight bundle/blob fixtures. No Docker or external databases:
+
+```sh
+bash scripts/devnet.sh build
+bash scripts/devnet.sh up
+# In another terminal:
+bash scripts/devnet.sh test
+```
+
+Ctrl+C stops the processes. See the [native devnet guide](deploy/devnet/README.md)
+for prerequisites, RPCs, funded accounts and reset. Use localnet or Lark below
+for realistic PoS/PBS and quorum testing.
+
 ## Run localnet (Docker Swarm)
 
 From the repository root, for an installed localnet:

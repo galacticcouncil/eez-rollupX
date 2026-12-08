@@ -334,6 +334,19 @@ The controller checks saved definitions and live fingerprints before changes;
 reconcile intentional Swarmpit edits first. Use the same state directory and
 current helper throughout. Stop/start preserves data. Lark has no automatic reset.
 
+Remove completed setup/check jobs and unused recorded configs periodically:
+
+```sh
+python3 scripts/lark-swarmpit.py cleanup --url "$LARK_SWARMPIT_URL"         # preview
+python3 scripts/lark-swarmpit.py cleanup --url "$LARK_SWARMPIT_URL" --apply
+```
+
+Cleanup preserves runtime services, failed/incomplete jobs, rollback configs,
+secrets and volumes. It backs up operator state and archives completed job
+identities and task outcomes before removal. Archived jobs cannot be resubmitted;
+run a fresh check/probe instead. Keep the updated helper and state together;
+older helpers do not understand archived jobs. Transaction journals stay intact.
+
 For a compatible RPC-only node update, use its matching source checkout and
 schema-2 published manifest. Existing signer/deployment images are retained:
 

@@ -2,6 +2,7 @@
 
 | Guide | Purpose |
 | --- | --- |
+| [Native devnet](devnet/README.md) | Fast foreground application testing with one signer |
 | [Swarm testnets](swarm/README.md) | Full-stack localnet and Lark setup, operation, funding and recovery |
 | [Network planning](networks/README.md) | Validate public network intent against a runtime manifest |
 | [Explorer assets](explorers/README.md) | Standalone Chiado explorer builds and verification |

@@ -205,7 +205,7 @@ class FeeProfileTest(unittest.TestCase):
                     self.assertNotIn(key, services[role].get("env_vars", {}))
 
     def test_default_profiles_collect_both_directions_on_the_node_only(self):
-        for filename in ("ci-args.yaml", "localnet-args.yaml"):
+        for filename in ("ci-args.yaml", "devnet-args.yaml"):
             with self.subTest(filename=filename):
                 args = yaml.safe_load((REPO / "testing/kurtosis" / filename).read_text())
                 fees = args["eez"]["settlement_env"]
@@ -422,7 +422,7 @@ class SettlementEnvironmentTest(unittest.TestCase):
             "blob-args.yaml",
             "ci-args.yaml",
             "crosschain-limit-args.yaml",
-            "localnet-args.yaml",
+            "devnet-args.yaml",
             "partial-consumption-args.yaml",
             "settlement-policy-args.yaml",
         ):

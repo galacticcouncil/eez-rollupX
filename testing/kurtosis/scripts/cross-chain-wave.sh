@@ -33,10 +33,10 @@ for t in cast forge jq curl kurtosis openssl python3 bc; do command -v "$t" >/de
 source "$K/ports.sh" >/dev/null
 # shellcheck disable=SC1091
 source "$K/scripts/lib.sh"
-: "${L1:=$EEZ_LOCALNET_L1_RPC}"
-: "${L2:=$EEZ_LOCALNET_L2_RPC}"
-: "${L1F:=$EEZ_LOCALNET_L1_FRONT}"
-: "${L2F:=$EEZ_LOCALNET_L2_FRONT}"
+: "${L1:=$EEZ_DEVNET_L1_RPC}"
+: "${L2:=$EEZ_DEVNET_L2_RPC}"
+: "${L1F:=$EEZ_DEVNET_L1_FRONT}"
+: "${L2F:=$EEZ_DEVNET_L2_FRONT}"
 
 NODE_LOG="${EEZ_NODE_LOG:-$LOG_DIR/wave-$MODE-node.log}"
 SIGNER_LOG="${EEZ_PROOF_SIGNER_LOG:-$LOG_DIR/wave-$MODE-proof-signer.log}"

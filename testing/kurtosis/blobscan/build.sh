@@ -51,8 +51,8 @@ if [[ "$ACTUAL_COMMIT" != "$BLOBSCAN_COMMIT" ]]; then
     exit 1
 fi
 
-git -C "$SOURCE_DIR" apply --check "$HERE/eez-localnet.patch"
-git -C "$SOURCE_DIR" apply "$HERE/eez-localnet.patch"
+git -C "$SOURCE_DIR" apply --check "$HERE/eez-devnet.patch"
+git -C "$SOURCE_DIR" apply "$HERE/eez-devnet.patch"
 sed -i "s/__EEZ_BLOBSCAN_CHAIN_ID__/$CHAIN_ID/g" \
     "$SOURCE_DIR/packages/chains/src/chains/devnet.ts"
 if rg -n '__EEZ_BLOBSCAN_CHAIN_ID__' "$SOURCE_DIR" >/dev/null; then

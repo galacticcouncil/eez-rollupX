@@ -11,9 +11,9 @@ const env = name => {
   assert(process.env[name], `${name} is required`);
   return process.env[name];
 };
-const l1 = env("EEZ_LOCALNET_L1_RPC");
-const l2 = env("EEZ_LOCALNET_L2_RPC");
-const front = env("EEZ_LOCALNET_L2_FRONT");
+const l1 = env("EEZ_DEVNET_L1_RPC");
+const l2 = env("EEZ_DEVNET_L2_RPC");
+const front = env("EEZ_DEVNET_L2_FRONT");
 const manager = env("EEZL2_ADDRESS");
 const fixtureKey = env("EEZ_TEST_FEE_KEY");
 const output = env("EEZ_FEE_EVIDENCE_FILE");

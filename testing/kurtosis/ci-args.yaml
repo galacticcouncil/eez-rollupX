@@ -1,4 +1,4 @@
-# Default localnet profile.
+# Default local devnet profile.
 ethereum_package:
   participants:
     - el_type: reth

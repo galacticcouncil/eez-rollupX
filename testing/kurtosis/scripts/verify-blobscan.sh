@@ -24,9 +24,9 @@ trap 'rm -rf -- "$temp_dir"' EXIT
 
 export KURTOSIS_ENCLAVE="$ENCLAVE"
 source "$KURTOSIS_DIR/ports.sh" >/dev/null
-BLOBSCAN_API="${BLOBSCAN_API:-${EEZ_LOCALNET_BLOBSCAN_API:-}}"
-BLOBSCAN_WEB="${BLOBSCAN_WEB:-${EEZ_LOCALNET_BLOBSCAN:-}}"
-L1_RPC="${L1_RPC:-$EEZ_LOCALNET_L1_RPC}"
+BLOBSCAN_API="${BLOBSCAN_API:-${EEZ_DEVNET_BLOBSCAN_API:-}}"
+BLOBSCAN_WEB="${BLOBSCAN_WEB:-${EEZ_DEVNET_BLOBSCAN:-}}"
+L1_RPC="${L1_RPC:-$EEZ_DEVNET_L1_RPC}"
 [[ -n "$BLOBSCAN_API" && -n "$BLOBSCAN_WEB" ]] || {
     echo "Blobscan endpoints are not available in enclave '$ENCLAVE'" >&2
     exit 1

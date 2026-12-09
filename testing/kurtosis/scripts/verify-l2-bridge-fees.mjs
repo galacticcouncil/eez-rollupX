@@ -8,8 +8,8 @@ import { writeFileSync } from "node:fs";
 import { feeQuoteTransaction, sendFeeQuotedTransaction } from "../../../sdk/l2-fees.mjs";
 
 const env = name => { assert(process.env[name], `${name} is required`); return process.env[name]; };
-const l1 = env("EEZ_LOCALNET_L1_RPC"), l2 = env("EEZ_LOCALNET_L2_RPC");
-const inbound = env("EEZ_LOCALNET_L1_FRONT"), outbound = env("EEZ_LOCALNET_L2_FRONT");
+const l1 = env("EEZ_DEVNET_L1_RPC"), l2 = env("EEZ_DEVNET_L2_RPC");
+const inbound = env("EEZ_DEVNET_L1_FRONT"), outbound = env("EEZ_DEVNET_L2_FRONT");
 const bridgeL1 = env("EEZ_L1_BRIDGE_SENDER"), bridgeL2 = env("EEZ_L2_BRIDGE_RECEIVER");
 const funder = env("EEZ_TEST_FEE_KEY"), output = env("EEZ_BRIDGE_FEE_EVIDENCE_FILE");
 const hex = n => `0x${BigInt(n).toString(16)}`;

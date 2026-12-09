@@ -23,7 +23,7 @@ if [[ "${EEZ_USE_LOCAL_DEPLOYMENTS:-0}" == "1" ]]; then
     export EEZ_SETTLEMENT_START_DELAY_MS="${EEZ_SETTLEMENT_START_DELAY_MS-0}"
     export EEZ_PROOF_TIME_MS="${EEZ_PROOF_TIME_MS-4000}"
     export EEZ_SUBMISSION_SLACK_MS="${EEZ_SUBMISSION_SLACK_MS-500}"
-    export EEZ_L1_CHAIN_ID="$(cast chain-id --rpc-url "$EEZ_LOCALNET_L1_RPC")"
+    export EEZ_L1_CHAIN_ID="$(cast chain-id --rpc-url "$EEZ_DEVNET_L1_RPC")"
 else
     kurtosis files download "$ENCLAVE" el_cl_genesis_data "$TEMP/network" >/dev/null
     export EEZ_KURTOSIS_L2_GENESIS="$TEMP/deployment/l2-genesis.json"
@@ -59,7 +59,7 @@ set -a
 source "$TEMP/deployment/deployments.env"
 set +a
 export EEZ_KURTOSIS_POLICY_EVIDENCE="$EVIDENCE"
-export EEZ_L1_RPC_URL="$EEZ_LOCALNET_L1_RPC"
+export EEZ_L1_RPC_URL="$EEZ_DEVNET_L1_RPC"
 [[ "$EEZ_L1_BEACON_URL" == http* ]] || export EEZ_L1_BEACON_URL="http://$EEZ_L1_BEACON_URL"
 export EEZ_ROLLUP_ID="$(jq -er .rollup_id "$EVIDENCE")"
 # The follower validates timing at startup but never schedules or proves.

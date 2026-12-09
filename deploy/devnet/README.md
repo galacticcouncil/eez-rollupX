@@ -1,47 +1,112 @@
 # Native devnet
 
-A small EEZ network for application development, without Docker. Runs in the
-foreground on Linux or macOS with platform-native binaries. Linux is exercised
-by the live smoke test; macOS still needs an end-to-end run.
+## L2 fork: application development
 
-## Start and test
+One native `eez-devnet` process starts from an exact L2 block, inheriting its
+contracts, balances and storage. It uses EEZ's EVM and block executor, including
+Hydration's counter, fee collector and transaction ordering. Remote state is
+loaded on demand; transactions and balance changes stay in local memory.
+There is no Docker, local L1, Composer, signer, database or settlement process.
 
-Requirements: Python 3.10+, Node.js 22+, Bash, `jq`, and Foundry **1.7.1** (`forge`
-and `cast`) on `PATH`. Source builds also require Rust **1.96.0** and the native
-compiler dependencies in [AGENTS.md](../../AGENTS.md#build-and-validate).
-Initialize the pinned `eez-core-protocol` submodule before building.
+Requirements: Rust **1.96.0** and the native compiler dependencies in
+[AGENTS.md](../../AGENTS.md#build-and-validate), or a matching native
+`eez-devnet` binary. Linux is tested; macOS still needs an end-to-end run.
 
-From the repository root:
+Obtain the source network's **public deployed L2 genesis** from its operator,
+then run from the repository root:
+
+```sh
+bash scripts/devnet.sh fork \
+  --fork-url https://rpc.eez.lark.hydration.cloud \
+  --l1-url https://rpc-l1.eez.lark.hydration.cloud \
+  --chain-config artifacts/devnet-fork/lark-genesis.json
+```
+
+Without `EEZ_DEVNET_BIN_DIR`, this builds the current checkout through locked
+Cargo dependencies. With that variable set, it runs `$EEZ_DEVNET_BIN_DIR/eez-devnet`;
+rebuild that binary explicitly after Rust changes. No images are built.
+RPC listens at `http://127.0.0.1:19400`; change it with `--port`. Ctrl+C stops it
+and discards local changes. No accounts are unlocked automatically.
+
+The default anchor is `safe`. `--fork-block` accepts a hex block number, block
+hash or `safe`/`finalized`/`latest`; it resolves once at startup. The source chain
+ID is retained so existing contracts and signatures keep their expected domain.
+Changing networks means supplying their supported RPCs and exact genesis.
+The genesis hash and chain IDs must match; there is no profile guess from the ID.
+
+The source must retain historical balances, nonces, code and storage and support
+block-hash selectors. Reads stay pinned to the chosen block; unavailable state
+fails explicitly. The devnet trusts these RPC responses and does not request
+Merkle proofs. Keep the source reachable for uncached state. No Lark configuration
+change or restart is required.
+
+Local blocks use development block identifiers, not consensus commitments.
+Their RPC `stateRoot` is a zero placeholder: the devnet does not download the full state or
+compute authenticated local state roots. This mode is for application testing,
+not block replay, proof generation or settlement validation.
+
+L1 RPC is read only during startup: it supplies the exact header already recorded
+in the fork's authenticated L2 history. History and PREVRANDAO then stay frozen.
+There are no new imports or oracle/keeper updates. Direct and nested EEZ bridge
+calls are rejected, including caught probes. Use
+[localnet/Lark](../swarm/README.md) for cross-chain and settlement tests.
+
+### Local operations
+
+Use a normal Ethereum wallet or `cast` to sign/send transactions to the local RPC.
+Ordinary legacy, EIP-2930 and EIP-1559 transactions mine immediately, one per block,
+on the source's genesis-derived timestamp schedule. Idle time produces no blocks.
+Receipts, transaction/block queries, local logs, state reads, `eth_call` and gas
+estimation are supported. Calls do not accept state overrides, access lists or
+authorization lists. Unsupported RPCs fail explicitly; requests are never
+forwarded to the source for execution or submission.
+
+```sh
+cast rpc --rpc-url http://127.0.0.1:19400 devnet_info
+cast rpc --rpc-url http://127.0.0.1:19400 evm_snapshot
+cast rpc --rpc-url http://127.0.0.1:19400 evm_revert 0x1
+cast rpc --rpc-url http://127.0.0.1:19400 devnet_setBalance 0xYOUR_ADDRESS 0x3635c9adc5dea00000
+cast rpc --rpc-url http://127.0.0.1:19400 devnet_reset
+```
+
+`devnet_setBalance` is an explicit local testing override, not a replayable
+consensus transition. `devnet_reset` returns to the **same pinned anchor**;
+restart to select a newer source block. At most 1,024 local blocks and 16 live
+snapshots are retained, with historical state queries for the last 32 local
+blocks and the anchor. There is no queue recovery, persistence or L1 finality.
+
+### Lark operator setup
+
+Export only the public genesis; developers do not need signing keys or a
+Swarmpit token to run their forks. The export job mounts deployment data read only
+and mounts no secrets:
+
+```sh
+python3 scripts/lark-swarmpit.py export-fork-config \
+  --url https://swarmpit.lark.hydration.cloud \
+  --output artifacts/devnet-fork/lark-genesis.json
+```
+
+## Fresh network: protocol fixtures
+
+The existing fixture mode creates a fresh network with public test accounts.
+It does not inherit Lark state. Requirements: Python 3.10+, Node.js 22+, Bash,
+`jq`, Foundry **1.7.1**, initialized Core submodule and matching native EEZ binaries.
 
 ```sh
 bash scripts/devnet.sh build
 bash scripts/devnet.sh up
-```
-
-`build` uses locked Cargo dependencies and produces Composer, one signer and the
-genesis helper under `target/debug`. Subsequent starts reuse those binaries;
-rebuild explicitly after Rust changes. Set `EEZ_DEVNET_BIN_DIR` to use another
-matching build directory containing `eez-composer`, `eez-proof-signer` and
-`eez-genesis-block-hash` (or Cargo's `examples/genesis_block_hash`). Do not mix
-incompatible runtime/genesis versions.
-
-Startup compiles the contracts, renders matching genesis files, starts four
-processes and deploys/registers the rollup. First compilation can take several
-minutes. Startup progress and prefixed process logs stream to the terminal;
-full output is also retained in the state directory's `logs/`.
-Wait for `"status": "ready"`.
-In another terminal:
-
-```sh
+# In another terminal:
 bash scripts/devnet.sh status
 bash scripts/devnet.sh test
 ```
 
-Ctrl+C in the startup terminal stops every child process. A failed child also
-stops the network. The launcher signals only process groups it created; it does
-not use saved PIDs to kill processes. Start the same state again with `up`.
-
-## Endpoints and accounts
+`build` compiles Composer, one signer and the genesis helper. `up` reuses them,
+compiles contracts, starts four processes and deploys/registers the rollup:
+Composer with its auto-mining L1, one signer, a bundle fixture and a beacon fixture.
+Logs stream to the terminal and `artifacts/devnet/logs/`. Ctrl+C stops owned
+processes; `up` resumes recognized state. Interrupted deployment reconciles exact
+canonical transactions using its retained journal.
 
 | Endpoint | Default URL | Chain ID |
 | --- | --- | --- |
@@ -50,64 +115,18 @@ not use saved PIDs to kill processes. Start the same state again with `up`.
 | L1 Composer front | `http://127.0.0.1:19408` | 1337 |
 | L2 Composer front | `http://127.0.0.1:19409` | 1338 |
 
-Use Composer fronts for cross-chain transactions and `eez_*` methods. Ordinary
-contracts can use the regular RPCs. Native startup sets `EEZ_XCHAIN_BIND_ADDR` to
-`127.0.0.1`; other deployments keep their existing all-IPv4-interface default.
-An explicit empty or invalid bind address is rejected. Changing it needs a
-Composer restart, without a genesis or database migration.
-
-Both chains fund the public Anvil/Hardhat accounts (mnemonic `test` repeated
-11 times, then `junk`, Ethereum derivation `m/44'/60'/0'/0/i`). Accounts 0/1 are
-poster/deployer, 3/9 application deployer/user, 5 the signer, and 7/8 Hydration's
-oracle updater/PEPL keeper. These keys are public fixtures, never real funds.
-
-## State and reset
-
-State defaults to ignored `artifacts/devnet/`: genesis, contract addresses,
-L1/L2 databases, witness data, blob captures and logs. Existing state must retain
-its chain IDs and port selection. Reset is explicit and refuses a running instance:
+Use fronts for cross-chain transactions and `eez_*` RPCs. The public Hardhat
+mnemonic is `test` repeated 11 times, then `junk`, derivation `m/44'/60'/0'/0/i`.
+Both chains fund these accounts; never use their keys for real funds.
 
 ```sh
-bash scripts/devnet.sh reset        # preview
-bash scripts/devnet.sh reset --yes  # erase only this recognized devnet directory
-```
-
-For concurrent instances, use separate directories and non-overlapping ranges:
-
-```sh
+bash scripts/devnet.sh reset        # preview; refuses a running instance
+bash scripts/devnet.sh reset --yes  # erase only this recognized fixture directory
 bash scripts/devnet.sh up --state-dir artifacts/devnet-b --base-port 19500
-bash scripts/devnet.sh test --state-dir artifacts/devnet-b
 ```
 
-Each instance reserves 14 ports starting at its base. The saved base applies to
-later commands. Logs retain the current and previous launch; they are development
-logs, not a long-running archive. Interrupted contract deployment resumes by
-verifying exact canonical transactions for completed steps and retaining signed
-bytes in `deployment-journal.json` before new broadcasts. Older partial setups
-are recovered from canonical deployer history. Unknown transactions, changed
-deployment inputs or noncanonical receipts stop recovery for inspection; do not
-delete the journal to force a retry. Pending cross-chain requests are in memory. Long-outage resume,
-crash recovery and durable queues are not qualified by the smoke test.
-
-## What runs and what the test proves
-
-- **Composer:** the real L2 plus its built-in, five-second auto-mining L1. L2
-  blocks target one second; ordinary history settles on a 30-second interval.
-- **One signer:** independently validates execution and produces an ECDSA
-  attestation. The actual L1 registry, manager and verifier enforce threshold one.
-- **Bundle fixture:** forwards development bundles and captures pooled blob bytes.
-- **Beacon fixture:** serves captured blobs belonging to canonical L1 blocks.
-
-The smoke test deploys L1 `Value`, an L2 proxy and `CounterRelay`, then increments
-Hydration's counter through an L2-to-L1 call. It checks the L1 effect, returned L2
-values, the canonical L1 commitment covering the receipt block, counter state at
-the safe hash, and a successful post with exactly the registered signer's proof.
-It spends only fixture funds and can run repeatedly.
-
-This tests real EEZ execution and settlement with simulated infrastructure.
-Bundles are non-atomic and local blob files provide no real DA guarantee.
-Cross-chain application fee collection is disabled; ordinary transaction gas
-still applies. Use a fee-enabled full testnet to test pricing and refunds.
-[Localnet/Lark](../swarm/README.md) cover real PoS/PBS integration, multiple-signer
-behavior and long-running operations; use them for refunds, ordering and failure
-tests. This devnet adds no ZisK proving or production security claim.
+Concurrent fixture instances need separate directories and disjoint 14-port ranges.
+The smoke test checks L2-to-L1 execution, the returned L2 counter value, canonical
+settlement and a threshold-one attestation. Bundles are non-atomic, blob files
+provide simulated DA, and cross-chain application fees are disabled. Use the full
+Swarm networks for PBS, refunds, quorum and long-running recovery tests.

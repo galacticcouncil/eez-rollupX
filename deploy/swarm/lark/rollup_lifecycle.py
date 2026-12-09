@@ -28,6 +28,35 @@ ROLLUP_ROLES = {**RUNTIME_ROLES, 'proof-signer':(L2,'eez-proof-signer'),
 
 
 class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
+    def export_fork_config(self, output):
+        require(self.rollup.get('phase') in ('ready', 'started'), 'start the rollup before exporting its public genesis')
+        output = Path(output).expanduser().resolve()
+        require(not output.exists(), 'refusing to overwrite an existing fork configuration')
+        counter = self.rollup.get('fork_config_exports', 0) + 1
+        logs = self.job_rollup('fork-config-' + str(counter), '../common/rollup/fork-config.sh', deployment=True)
+        chunks = {}
+        for item in logs:
+            line = item.get('line', '').strip()
+            if not line.startswith('EEZ_FORK_CONFIG '):
+                continue
+            fields = line.split()
+            require(len(fields) == 3 and fields[1].isdigit(), 'malformed public genesis record')
+            index = int(fields[1])
+            require(index not in chunks and index < 2048, 'duplicate or oversized public genesis export')
+            chunks[index] = fields[2]
+        require(chunks and sorted(chunks) == list(range(len(chunks))), 'incomplete public genesis export')
+        raw = base64.b64decode(''.join(chunks[i] for i in range(len(chunks))), validate=True)
+        require(len(raw) <= 4 * 1024 * 1024, 'public genesis export is too large')
+        genesis = json.loads(raw)
+        require(genesis.get('config', {}).get('chainId') == 696969 and
+                'rollupX' in genesis['config'] and 'hydration' in genesis['config'], 'unexpected exported chain profile')
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with output.open('x') as stream:
+            stream.write(json.dumps(genesis, indent=2) + '\n')
+        self.rollup['fork_config_exports'] = counter
+        self.state.save()
+        return {'public_genesis': str(output), 'sha256': hashlib.sha256(output.read_bytes()).hexdigest()}
+
     def upgrade_node(self, image, manifest):
         require(self.rollup.get('phase') in ('ready','started'), 'start and qualify the rollup before a node update')
         self.guard_runtime()

@@ -11,19 +11,23 @@ including the contracts and infrastructure involved.
 
 ## Run devnet (native)
 
-For fast application development, run Composer with its auto-mining L1, one
-signer and lightweight bundle/blob fixtures. No Docker or external databases:
+For application development, fork Lark's current L2 state in one native process.
+Contracts, balances and storage are inherited; transactions stay local. It uses
+EEZ/Hydration execution without Docker, a local L1 or settlement services.
+Obtain the public deployed L2 genesis from the operator, then:
 
 ```sh
-bash scripts/devnet.sh build
-bash scripts/devnet.sh up
-# In another terminal:
-bash scripts/devnet.sh test
+bash scripts/devnet.sh fork \
+  --fork-url https://rpc.eez.lark.hydration.cloud \
+  --l1-url https://rpc-l1.eez.lark.hydration.cloud \
+  --chain-config artifacts/devnet-fork/lark-genesis.json
 ```
 
-Ctrl+C stops the processes. See the [native devnet guide](deploy/devnet/README.md)
-for prerequisites, RPCs, funded accounts and reset. Use localnet or Lark below
-for realistic PoS/PBS and quorum testing.
+RPC: `http://127.0.0.1:19400`. Ctrl+C discards local changes. The source needs
+historical state reads; bridge calls require localnet or Lark. See the
+[native devnet guide](deploy/devnet/README.md) for setup, source requirements,
+local funding, snapshots and reset. The guide also covers the fresh four-process
+fixture network (`scripts/devnet.sh build`, `up`, `test`) for protocol tests.
 
 ## Run localnet (Docker Swarm)
 

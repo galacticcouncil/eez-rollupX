@@ -183,7 +183,7 @@ def main():
     verify.add_argument("--images", type=Path, required=True)
     verify.add_argument("--runtime-manifest", type=Path, required=True)
     for command in ("bootstrap-l1", "l1-start", "l1-stop", "l1-status", "l1-check",
-                    "bootstrap-pbs", "bootstrap-rollup", "enable-quorum", "fund-test-wallets", "fund-reserves", "upgrade-node", "cleanup", "repair-l1-sync", "expose", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs", "restart-builder"):
+                    "bootstrap-pbs", "bootstrap-rollup", "enable-quorum", "fund-test-wallets", "fund-reserves", "upgrade-node", "export-fork-config", "cleanup", "repair-l1-sync", "expose", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs", "restart-builder"):
         operation = commands.add_parser(command)
         operation.add_argument("--url", required=True)
         operation.add_argument("--token-file", type=Path,
@@ -192,6 +192,8 @@ def main():
         operation.add_argument("--timeout", type=int, default=3600)
         if command == "cleanup":
             operation.add_argument("--apply", action="store_true", help="remove completed jobs and unused configs; default previews")
+        if command == "export-fork-config":
+            operation.add_argument("--output", type=Path, required=True, help="new local file for the public deployed L2 genesis")
         if command == "bootstrap-l1":
             operation.add_argument("--node-id", required=True)
             operation.add_argument("--validator-tool", type=Path, required=True,
@@ -240,6 +242,8 @@ def main():
                     result = lifecycle.fund_reserves(args.cast)
                 elif args.command == "upgrade-node":
                     result = lifecycle.upgrade_node(args.image,read_inputs(args.runtime_manifest))
+                elif args.command == "export-fork-config":
+                    result = lifecycle.export_fork_config(args.output)
                 elif args.command == "cleanup":
                     from cleanup import cleanup
                     result = cleanup(lifecycle, apply=args.apply)

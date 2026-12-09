@@ -1,0 +1,42 @@
+template:
+  version: '3.8'
+  services:
+    deploy:
+      logging:
+        driver: json-file
+        options:
+          max-size: 20m
+          max-file: '3'
+      image: __DEPLOY_IMAGE__
+      entrypoint: __DEPLOY_ENTRYPOINT__
+      configs: __DEPLOY_CONFIG_MOUNTS__
+      volumes: __DEPLOY_VOLUMES__
+      networks:
+      - l1
+      deploy:
+        replicas: 1
+        placement:
+          constraints: __PLACEMENT__
+        restart_policy:
+          condition: none
+        update_config:
+          order: stop-first
+        resources: __DEPLOY_RESOURCES__
+      secrets: __DEPLOY_SECRETS__
+      environment: __DEPLOY_ENV__
+  configs: __DEPLOY_CONFIGS__
+  volumes:
+    genesis:
+      external: true
+      name: __NAMESPACE__-__L1_CHAIN_ID__-genesis
+    deployment:
+      external: true
+      name: __NAMESPACE__-__L2_CHAIN_ID__-deployment
+    broadcast:
+      external: true
+      name: __NAMESPACE__-__L2_CHAIN_ID__-broadcast
+  networks:
+    l1:
+      external: true
+      name: __NAMESPACE___l1
+  secrets: __DEPLOY_SECRET_DEFINITIONS__

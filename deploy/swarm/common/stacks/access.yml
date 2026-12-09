@@ -1,0 +1,56 @@
+template:
+  version: '3.8'
+  services:
+    gateway:
+      image: nginx@sha256:4a73073bd557c65b759505da037898b61f1be6cbcc3c2c3aeac22d2a470c1752
+      configs:
+      - source: proxy
+        target: /etc/nginx/templates/nginx.conf.template
+      environment:
+        NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
+        L2_RPC_HOST: __L2_RPC_HOST__
+        L1_RPC_HOST: __L1_RPC_HOST__
+        L2_EXPLORER_HOST: __L2_EXPLORER_HOST__
+        L1_EXPLORER_HOST: __L1_EXPLORER_HOST__
+        L2_RPC_UPSTREAM: __NAMESPACE__-l2_eez-node:18998
+        L1_RPC_UPSTREAM: __NAMESPACE__-l2_eez-node:18999
+        L2_EXPLORER_UPSTREAM: __NAMESPACE__-explorers_l2-gateway:8080
+        L1_EXPLORER_UPSTREAM: __NAMESPACE__-explorers_l1-gateway:8080
+      networks:
+      - gateway
+      - l1
+      - explorers
+      logging:
+        driver: json-file
+        options:
+          max-size: 20m
+          max-file: '3'
+      deploy:
+        replicas: 1
+        placement:
+          constraints: __PLACEMENT__
+        update_config:
+          order: stop-first
+        restart_policy:
+          condition: on-failure
+          delay: 5s
+        resources:
+          limits:
+            cpus: '0.5'
+            memory: 128M
+          reservations:
+            cpus: '0.05'
+            memory: 32M
+  configs:
+    proxy:
+      file: ../access/nginx.conf.template
+  networks:
+    gateway:
+      external: true
+      name: gateway
+    l1:
+      external: true
+      name: __NAMESPACE___l1
+    explorers:
+      external: true
+      name: __NAMESPACE__-explorers_explorers

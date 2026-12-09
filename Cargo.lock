@@ -3259,6 +3259,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "eez-devnet"
+version = "0.1.0"
+dependencies = [
+ "alloy-consensus",
+ "alloy-eips",
+ "alloy-genesis",
+ "alloy-network",
+ "alloy-primitives",
+ "alloy-rlp",
+ "alloy-signer-local",
+ "clap",
+ "eez-evm",
+ "eez-primitives",
+ "eez-protocol",
+ "evm2",
+ "eyre",
+ "hydration-node",
+ "jsonrpsee",
+ "reqwest 0.12.28",
+ "reth-chainspec",
+ "reth-evm",
+ "reth-evm-ethereum",
+ "reth-primitives-traits",
+ "reth-trie-common",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "eez-driver"
 version = "0.1.0"
 dependencies = [

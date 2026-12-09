@@ -6,6 +6,7 @@ members = [
     "crates/eez-composer",
     "crates/eez-control-rpc",
     "crates/eez-deriver",
+    "crates/eez-devnet",
     "crates/eez-driver",
     "crates/eez-evm",
     "crates/eez-evm-inspector",

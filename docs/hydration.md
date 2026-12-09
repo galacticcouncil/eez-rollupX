@@ -41,6 +41,9 @@ L1 simulations retain stock precompiles.
 
 ## Feature inventory
 
+For the runtime components, L1 connection, contract inventory and transaction
+walkthrough, see the [L2 architecture and lifecycle](hydration/l2-architecture.md).
+
 | ID | Status | Customization | Owning implementation |
 | --- | --- | --- | --- |
 | HYD-01 | Active when configured | Strictly decode `config.hydration`, validate rules version 1 and role identities, validate the counter seed, retain the section in canonical genesis handling, and expose the checked configuration from the L2 chain specification. | `hydration-config`; `eez-l1::chain_config`; `eez-evm::profile` |
@@ -51,7 +54,7 @@ L1 simulations retain stock precompiles.
 | HYD-06 | Supporting integration | Share checked roles and rule helpers without coupling portable consensus code to Reth or the EVM. Extend testkit builders and process tests so stock and Hydration profiles exercise payload construction, import, signer rejection, history-prefix interaction, counter state, and cross-chain admission. | Four `hydration-*` crates; `eez-testkit`; `eez-node-e2e` |
 | HYD-07 | Adapter present; not production-wired | Provide a ZisK proof-system adapter that binds schema, public-input hash, program verification key, rollup ID, manager registration, and the external ZisK verifier call. The branch does not wire a real Hydration-aware guest/prover or a production deployment path. | `contracts/src/zisk`; `contracts/test/zisk` |
 | HYD-08 | Test-only | Provide `CounterRelay` for process-test calls and `MockZiskVerifier` for adapter tests. Neither contract is a production authorization or proof system. | `contracts/src/CounterRelay.sol`; `contracts/src/zisk/MockZiskVerifier.sol` |
-| HYD-09 | Supporting tooling and operations | Include the Hydration process-test binary in native artifact inventories and document the optional genesis section and seed in the Chiado deployment runbook. | `scripts/ci/native-tests.py`; `scripts/ci/tests/test_native_artifacts.py`; `docs/runbooks/chiado-deployment.md` |
+| HYD-09 | Supporting tooling and operations | Include the Hydration process-test binary in native artifact inventories; document the optional genesis section and seed in the Chiado deployment runbook and the [local Swarm profile](hydration/localnet.md), with links to counter and cross-chain validation procedures. Lark has [guarded manual-image bootstrap](../deploy/swarm/README.md#activate-the-lark-rollup) for fresh private roles/genesis. Runtime images at `6b788a9e` passed live counter settlement and L2/explorer readiness; the public HTTPS gateway is configured and checked. Full cross-chain/recovery validation remains pending. | `scripts/ci/native-tests.py`; `scripts/ci/tests/test_native_artifacts.py`; `docs/runbooks/chiado-deployment.md`; `deploy/swarm/localnet/scripts/l2-deploy.sh`; `deploy/swarm/lark/rollup.py`; `deploy/swarm/lark/rollup_lifecycle.py`; `deploy/swarm/lark/access.py`; `deploy/swarm/lark/scripts/deploy-rollup.sh` |
 
 ## Consensus and execution invariants
 

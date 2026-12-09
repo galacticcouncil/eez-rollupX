@@ -1,6 +1,6 @@
 # Native devnet
 
-## L2 fork: application development
+## Run the L2 fork
 
 One native `eez-devnet` process starts from an exact L2 block, inheriting its
 contracts, balances and storage. It uses EEZ's EVM and block executor, including
@@ -86,47 +86,3 @@ python3 scripts/lark-swarmpit.py export-fork-config \
   --url https://swarmpit.lark.hydration.cloud \
   --output artifacts/devnet-fork/lark-genesis.json
 ```
-
-## Fresh network: protocol fixtures
-
-The existing fixture mode creates a fresh network with public test accounts.
-It does not inherit Lark state. Requirements: Python 3.10+, Node.js 22+, Bash,
-`jq`, Foundry **1.7.1**, initialized Core submodule and matching native EEZ binaries.
-
-```sh
-bash scripts/devnet.sh build
-bash scripts/devnet.sh up
-# In another terminal:
-bash scripts/devnet.sh status
-bash scripts/devnet.sh test
-```
-
-`build` compiles Composer, one signer and the genesis helper. `up` reuses them,
-compiles contracts, starts four processes and deploys/registers the rollup:
-Composer with its auto-mining L1, one signer, a bundle fixture and a beacon fixture.
-Logs stream to the terminal and `artifacts/devnet/logs/`. Ctrl+C stops owned
-processes; `up` resumes recognized state. Interrupted deployment reconciles exact
-canonical transactions using its retained journal.
-
-| Endpoint | Default URL | Chain ID |
-| --- | --- | --- |
-| L1 RPC / bundle fixture | `http://127.0.0.1:19403` | 1337 |
-| L2 RPC / debug | `http://127.0.0.1:19405` | 1338 |
-| L1 Composer front | `http://127.0.0.1:19408` | 1337 |
-| L2 Composer front | `http://127.0.0.1:19409` | 1338 |
-
-Use fronts for cross-chain transactions and `eez_*` RPCs. The public Hardhat
-mnemonic is `test` repeated 11 times, then `junk`, derivation `m/44'/60'/0'/0/i`.
-Both chains fund these accounts; never use their keys for real funds.
-
-```sh
-bash scripts/devnet.sh reset        # preview; refuses a running instance
-bash scripts/devnet.sh reset --yes  # erase only this recognized fixture directory
-bash scripts/devnet.sh up --state-dir artifacts/devnet-b --base-port 19500
-```
-
-Concurrent fixture instances need separate directories and disjoint 14-port ranges.
-The smoke test checks L2-to-L1 execution, the returned L2 counter value, canonical
-settlement and a threshold-one attestation. Bundles are non-atomic, blob files
-provide simulated DA, and cross-chain application fees are disabled. Use the full
-Swarm networks for PBS, refunds, quorum and long-running recovery tests.

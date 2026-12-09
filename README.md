@@ -26,8 +26,8 @@ bash scripts/devnet.sh fork \
 RPC: `http://127.0.0.1:19400`. Ctrl+C discards local changes. The source needs
 historical state reads; bridge calls require localnet or Lark. See the
 [native devnet guide](deploy/devnet/README.md) for setup, source requirements,
-local funding, snapshots and reset. The guide also covers the fresh four-process
-fixture network (`scripts/devnet.sh build`, `up`, `test`) for protocol tests.
+local funding, snapshots and reset. Use localnet or Lark for cross-chain and
+settlement testing.
 
 ## Run localnet (Docker Swarm)
 

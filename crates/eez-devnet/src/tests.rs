@@ -528,6 +528,42 @@ async fn http_server_signed_transaction_snapshot_and_clean_shutdown() {
         .unwrap()
         .unwrap();
     let client = reqwest::Client::new();
+    for params in [
+        None,
+        Some(Value::Null),
+        Some(json!([])),
+        Some(json!({})),
+        Some(json!([1])),
+    ] {
+        let mut payload = json!({"jsonrpc":"2.0","id":1,"method":"eth_chainId"});
+        if let Some(params) = &params {
+            payload["params"] = params.clone();
+        }
+        let response: Value = client
+            .post(format!("http://{address}"))
+            .json(&payload)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        if params
+            .as_ref()
+            .is_none_or(|p| p.is_null() || *p == json!([]))
+        {
+            assert_eq!(
+                response["result"],
+                json!(U256::from(source.genesis.config.chain_id)),
+                "{response}"
+            );
+        } else {
+            assert!(
+                response.get("error").is_some(),
+                "unexpectedly accepted {payload}"
+            );
+        }
+    }
     let rpc = async |method: &str, params: Value| -> Value {
         let value: Value = client
             .post(format!("http://{address}"))

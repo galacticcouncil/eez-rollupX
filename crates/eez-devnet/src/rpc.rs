@@ -349,7 +349,8 @@ pub(crate) fn module(sender: mpsc::Sender<Request>) -> Result<RpcModule<mpsc::Se
         "devnet_info",
     ] {
         module.register_async_method(method, move |params, sender, _| async move {
-            let params: Vec<Value> = params.parse()?;
+            // Ethereum clients omit params or send null for zero-argument methods.
+            let params = params.parse::<Option<Vec<Value>>>()?.unwrap_or_default();
             let (reply, receiver) = tokio::sync::oneshot::channel();
             sender
                 .try_send(Request {

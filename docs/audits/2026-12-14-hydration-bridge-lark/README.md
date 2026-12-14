@@ -3,12 +3,12 @@
 | Field | Value |
 | --- | --- |
 | Date and status | 2026-12-14 (UTC). Completed: three test messages went from Ethereum to an L2 app, and one call went from the L2 to Ethereum. Open items are listed at the end. |
-| Scope | Deploy `L1Inbox` and a demo L2 app on the Lark staging network, relay three messages, and make one L2 → Ethereum call. Not covered: real Wormhole guardians (a stand-in contract with one test guardian checked the messages), anything on Hydration, a relayer (the relays were sent by hand), and publishing from the L2 to Wormhole (tested only on a mainnet fork, see [`bridge/README.md`](../../../bridge/README.md)). |
-| Source | `galacticcouncil/eez-rollupX`, branch `hydration-bridge` at `8fc7a73a`, with the `bridge/` directory not yet committed. The files compiled into the deployed contracts, with their SHA-256, are under [Evidence inventory](#evidence-inventory). They are unchanged in the commit that adds this record. |
+| Scope | Deploy `L1Inbox` and a demo L2 app on the Lark staging network, relay three messages, and make one L2 → Ethereum call. The L2 → Ethereum direction uses no bridge contract (it is a plain EEZ call), so one call was enough to show that the path works; the three messages exercise the bridge contracts. Not covered: real Wormhole guardians (a stand-in contract with one test guardian checked the messages), anything on Hydration, a relayer (the relays were sent by hand), and publishing from the L2 to Wormhole (tested only on a mainnet fork, see [`bridge/README.md`](../../../bridge/README.md)). |
+| Source | `galacticcouncil/eez-rollupX`, branch `hydration-bridge` at `8fc7a73a77d9acb2e5f30bc6bc65efd7e819e2c0`, with the `bridge/` directory not yet committed. The SHA-256 of the files compiled into `TestWormhole`, `L1Inbox` and `RecordingReceiver`, and of the scripts that ran, are under [Evidence inventory](#evidence-inventory). The compiled files are unchanged in the commit that adds this record. `Value` is `contracts/src/Value.sol` at that commit, built with `contracts/foundry.toml`. |
 | Protocol | `eez-core-protocol` at `84a5b5207880f192a6a5896cbfe0bac5249db47f` |
-| Executables | Foundry 1.7.1; solc 0.8.34+commit.80d5c536, optimizer runs 1, `via_ir`, EVM `osaka` ([`bridge/foundry.toml`](../../../bridge/foundry.toml)) |
+| Executables | Foundry 1.7.1 (commit `4072e48705af9d93e3c0f6e29e93b5e9a40caed8`); solc 0.8.34+commit.80d5c536, optimizer runs 1 and `via_ir` (set in [`bridge/foundry.toml`](../../../bridge/foundry.toml) and `contracts/foundry.toml`), EVM `osaka` (the default, not set in either file) |
 | Environment | Lark staging network. Ethereum side (L1): chain 686868. L2: chain 696969, EEZ rollup id 1. Composer fronts `https://rpc-l1.eez.lark.hydration.cloud/` and `https://rpc.eez.lark.hydration.cloud/`; explorers `https://explorer-l1.eez.lark.hydration.cloud` and `https://explorer.eez.lark.hydration.cloud`. Every transaction we sent came from the shared test wallet 0, `0xf39F…2266` (public Anvil account 0). |
-| Related records | [`bridge/README.md`](../../../bridge/README.md): design, rules, and the steps used here (“Try it on a test network”) |
+| Related records | [`bridge/README.md`](../../../bridge/README.md): design, rules, and the test-network steps (“Try it on a test network”); [`bridge/HYDRATION_SIDE.md`](../../../bridge/HYDRATION_SIDE.md): what the Hydration side needs; the later [L2 → Wormhole run on Lark](../2026-12-14-l2-to-wormhole-lark/README.md), with a stand-in Wormhole core |
 
 ## Findings
 
@@ -19,17 +19,23 @@
   hash, and the L2 call returned the `DELIVERED` receipt (`0xc71c8bcc…ecff`).
 - **One L2 → Ethereum call ran on Ethereum.** Wallet 0 called `setValue(2026)` on the L2 proxy of
   the `Value` contract on Ethereum. The Composer's post ran it there: `Value.value()` is 2026, and
-  the `ValueSet` event names wallet 0's EEZ proxy on Ethereum as the caller.
+  the `ValueSet` event names wallet 0's EEZ proxy on Ethereum as the caller. `Value` is not part
+  of the bridge: it is the repository's existing cross-chain smoke-test contract, deployed on the
+  L1 only as a target for this call, because its event shows which address the call arrived from.
 - **Everything settled.** The Composer reports all four cross-chain transactions as `terminal`,
   `Committed`, and the L2's `finalized` block (682806 when read) is past the last L2 transaction
   here (678306).
 - **The inbox's proxy on the L2 had to be created by hand before the first relay.** The first relay's
   estimate failed with `NotFromL1Inbox()` (`0x4780c483`). The Composer simulates the L2 delivery
   with the inbox's proxy address as the caller, but does not create that proxy in the simulation,
-  so the app's caller check failed. Creating the proxy with
-  `EEZL2.createCrossChainProxy(L1Inbox, 0)` (transaction 4) fixed it. On Ethereum, EEZ created the
-  missing proxies itself: the demo app's during the first relay, and wallet 0's during the
-  L2 → Ethereum post.
+  so the app's caller check failed. The real delivery on the L2 would create it
+  (`EEZL2._processIncomingCalls`); only the simulation skips it. Creating the proxy with
+  `EEZL2.createCrossChainProxy(L1Inbox, 0)` (transaction 4) fixed it. The cause was read from the
+  Composer source at the commit above (`InboundL2TargetSession::execute` in
+  `crates/eez-composer/src/local/slot.rs`). The revision Lark runs was not identified: its fronts
+  do not answer `web3_clientVersion`. On Ethereum the caller's proxy needed no step: EEZ created
+  wallet 0's proxy itself during the L2 → Ethereum post. The demo app's proxy on Ethereum was
+  created by `L1Inbox`'s own `getOrCreateCrossChainProxy` call during the first relay.
 - **One estimate needed a retry.** An estimate returned the retryable error
   `settlement_reconciliation_pending` (-32000); the second try succeeded.
 
@@ -94,7 +100,7 @@ decoded from the locally compiled ABIs. Where two transactions share a block, �
 | # | Chain | Block | Transaction | From | To | Gas used | What it did |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 5 | L1 | 121667 | [0x299e…7874](https://explorer-l1.eez.lark.hydration.cloud/tx/0x299ea65c17e1448cb1da8d65b199cc0bd8f55f12cbaeed47ca8c86d9f4f97874) | Composer poster | EEZ registry | 355,458 | Message 1, first in the block: the Composer's `postAndVerifyBatch` verified the batch and published the entry the relay consumes (`BatchPosted`). |
-| 6 | L1 | 121667 | [0x8ec0…e3a4](https://explorer-l1.eez.lark.hydration.cloud/tx/0x8ec0e2a6217fb7f67c1a00b1a375830ec98bd5f2aa172bca6f342978996ae3a4) | Wallet 0 | `L1Inbox` | 404,844 | Message 1, second in the block: `relayMessage`. EEZ created the demo app's proxy on Ethereum, `0x58D7…bBD2` (`CrossChainProxyCreated`), and `L1Inbox` called `onHydrationMessage` through it: call hash `0x43eb97c7…`, entry consumed (`ExecutionConsumed`). `MessageRelayed(0x18ac…e2ce, 0x…a11c, demo app)`. |
+| 6 | L1 | 121667 | [0x8ec0…e3a4](https://explorer-l1.eez.lark.hydration.cloud/tx/0x8ec0e2a6217fb7f67c1a00b1a375830ec98bd5f2aa172bca6f342978996ae3a4) | Wallet 0 | `L1Inbox` | 404,844 | Message 1, second in the block: `relayMessage`. `L1Inbox` had the EEZ registry create the demo app's proxy on Ethereum, `0x58D7…bBD2` (`getOrCreateCrossChainProxy`, `CrossChainProxyCreated`), and called `onHydrationMessage` through it: call hash `0x43eb97c7…`, entry consumed (`ExecutionConsumed`). `MessageRelayed(0x18ac…e2ce, 0x…a11c, demo app)`. |
 | 7 | L2 | 678222 | [0xc110…2414](https://explorer.eez.lark.hydration.cloud/tx/0xc1106de0f66880a1441f2ae839c7462de65f294587402e7b170a9ed591672414) | EEZ system sender | `EEZL2` | 584,833 | Message 1 delivered: `executeIncomingCrossChainCall` (system transaction, type `0x45`). `IncomingCrossChainCallExecuted` with call hash `0x43eb97c7…` from `L1Inbox` on rollup 0 to the demo app; `CallResult` success, returned `DELIVERED`. |
 
 ### Message 2: "second message: swap settled"
@@ -125,7 +131,7 @@ decoded from the locally compiled ABIs. Where two transactions share a block, �
 
 ## State after the run
 
-Read on 2026-12-14 with `eth_call` on the Composer fronts (L1 head 122578, L2 head 683691 at the
+Read on 2026-12-14 from the Composer fronts, with `eth_call`, block tags and `eez_getCrossChainTransaction` (L1 head 122578, L2 head 683691 at the
 start of the reads).
 
 | Read | Chain | Result |
@@ -154,9 +160,11 @@ EEZ's own and were not verified.
 | --- | --- | --- | --- |
 | E1 | This record: receipts, decoded events and state reads | This file | Checked in |
 | E2 | The transactions and contract state on Lark | The Lark explorers and Composer fronts above | Retrievable while the staging network keeps its history; it may be reset |
-| E3 | Step logs, signed messages, estimates, Composer responses, explorer verification log, source and bytecode hashes | `artifacts/lark-messages-2026-12-14/` (git-ignored) | Local to the machine that ran the test; not available in other checkouts |
+| E3 | Step logs, signed messages, estimates, Composer responses, explorer verification log, source and bytecode hashes | `artifacts/lark-messages-2026-12-14/` (git-ignored); no digest recorded | Local to the machine that ran the test; not available in other checkouts |
 
-SHA-256 of the files compiled into the deployed contracts, taken before the deploy:
+SHA-256 of the files compiled into `TestWormhole`, `L1Inbox` and `RecordingReceiver`, and of the
+scripts that ran, taken before the deploy. `DeployMessageReceiverL2.s.sol` and `bridge/README.md`
+changed after the run; the other files are unchanged in the commit that adds this record.
 
 ```text
 2605e99e04fcf7de801076a966e5e7222f704543db6fc5eb25cda3bb78526d70  bridge/src/DeliveryReceipt.sol
@@ -169,19 +177,36 @@ aeab65643f89d547adbc05cf242da687b6a46426f96dec1e706d166a334cd483  bridge/src/int
 9e441d0c10c116aa12e6e5ab0437e50faa0a809e2f9a104302f87adf222bfd22  bridge/test/mocks/RecordingReceiver.sol
 9960dee4adc1eae9d935a48bdf4a969868bd1a30ab50de44baf491d6673af0ce  bridge/test/mocks/TestWormhole.sol
 1b8aa5a8b2ef090a8393eaf2987e553854c342b1ddf7d1e0b92dac40a114d78f  bridge/foundry.toml
+47d3a6546b3ecde709ea52a0a9c687912706baeed833916131e4986ddd197b91  bridge/script/DeployMessageInboxL1.s.sol
+5b72127983a8d590d0ad240ec3194af4151df492699c1d4ef5b4d2ccee7a14d1  bridge/script/DeployMessageReceiverL2.s.sol
+5e8c08ffb1d1e72e14b9c1d82f4f37ebd40de346e0e49b0cdc1800f61af7baba  bridge/script/SignTestMessage.s.sol
+```
+
+`Value` and its deploy script come from the `contracts/` project, unchanged since before the run
+(the last commit touching them is `3641b519`):
+
+```text
+76e2eb2f4291ae9f1304757d2dcb0cb16bc9e37bafef08879174a48570b3bb5a  contracts/src/Value.sol
+9fe6d7d53ec0e4f7b92360846879fb10fa7c4cb7da3d0f6dbafabc2abcf6f2a1  contracts/script/DeployValueL2.s.sol
+0ffeb5a4035d76e332d2ddd75e403a963918e13e6368c40fe53a0aa86e9dd773  contracts/foundry.toml
 ```
 
 ## Reproduction and executed checks
 
-The deploys and relays followed “Try it on a test network” in `bridge/README.md`, except that
-the inbox's L2 proxy was created with a separate transaction (transaction 4), not by
-`DeployMessageReceiverL2`. The results can be checked again with read-only calls, from the
-repository root:
+The bridge deploys and relays followed the version of “Try it on a test network” in
+`bridge/README.md` that was current then (its scripts are hashed above), except that the inbox's
+L2 proxy was created with a separate transaction (transaction 4), not by
+`DeployMessageReceiverL2`. `Value` was deployed on Ethereum with
+`contracts/script/DeployValueL2.s.sol` (run against the L1 despite its name); transactions 15 and
+17 were sent directly from wallet 0. The results can be checked again with
+read-only calls, from the repository root:
 
 ```bash
 sha256sum bridge/src/*.sol bridge/src/interfaces/IMessaging.sol \
   bridge/src/interfaces/IProxyRegistry.sol bridge/src/interfaces/IWormhole.sol \
-  bridge/test/mocks/RecordingReceiver.sol bridge/test/mocks/TestWormhole.sol bridge/foundry.toml
+  bridge/test/mocks/RecordingReceiver.sol bridge/test/mocks/TestWormhole.sol bridge/foundry.toml \
+  bridge/script/DeployMessageInboxL1.s.sol bridge/script/SignTestMessage.s.sol \
+  contracts/src/Value.sol contracts/script/DeployValueL2.s.sol contracts/foundry.toml
 
 L1=https://rpc-l1.eez.lark.hydration.cloud/ L2=https://rpc.eez.lark.hydration.cloud/
 APP=0x5FbDB2315678afecb367f032d93F642f64180aa3
@@ -197,16 +222,25 @@ cast rpc --rpc-url $L1 eez_getCrossChainTransaction \
 | Question | Check | Evidence type | Result |
 | --- | --- | --- | --- |
 | Does a relayed message reach the L2 app, once? | `received()`, `delivered(id)` for three ids | Live | Pass (E1, E2) |
-| Do the Ethereum relay and the L2 delivery belong together? | Same call hash in `CrossChainCallExecuted` (Ethereum) and `IncomingCrossChainCallExecuted` (L2) | Live | Pass for all three messages |
-| Did the L2 app return the receipt? | `CallResult` on the L2 returns `0xc71c8bcc…ecff` | Live | Pass for all three messages |
-| Does an L2 → Ethereum call run on Ethereum? | `ValueSet` and `value()` | Live | Pass |
-| Did everything settle? | Composer status, L2 `finalized` tag | Live | Pass |
-| Are the deployed contracts the reviewed sources? | Explorer exact-match verification, SHA-256 above | Live, static | Pass |
+| Do the Ethereum relay and the L2 delivery belong together? | Same call hash in `CrossChainCallExecuted` (Ethereum) and `IncomingCrossChainCallExecuted` (L2) | Live | Pass for all three messages (E1, E2) |
+| Did the L2 app return the receipt? | `CallResult` on the L2 returns `0xc71c8bcc…ecff` | Live | Pass for all three messages (E1, E2) |
+| Does an L2 → Ethereum call run on Ethereum? | `ValueSet` and `value()` | Live | Pass (E1, E2) |
+| Did everything settle? | Composer status, L2 `finalized` tag | Live | Pass (E1, E2) |
+| Are the deployed contracts the reviewed sources? | Explorer exact-match verification, SHA-256 above; `Value` by explorer verification and the source commit | Live, static | Pass (E1, E2) |
 
-## Open work
+Every result was read back from the chain; no independent replay of the L2 blocks was run.
+
+## Operational changes
+
+All transactions were sent from the shared test wallet 0 on the Lark staging network. They added
+the contracts and EEZ proxies listed above and changed no existing contract's settings. The new
+contracts have no owner and hold no funds, so nothing needs to be rolled back. The Lark `L1Inbox`
+accepts anything the stand-in's test guardian signs, so it must not be used outside tests.
+
+## Open work and superseding evidence
 
 | Unmet criterion / uncertainty | Impact | Next concrete check or action |
 | --- | --- | --- |
-| The Composer does not create the caller's proxy when it simulates an Ethereum → L2 delivery | Every new L2 receiver of an Ethereum caller needs that caller's proxy created first | Report to the Composer maintainers; until it is fixed, deploys create the proxy |
+| The Composer does not create the caller's proxy when it simulates an Ethereum → L2 delivery | Each Ethereum contract that calls L2 contracts which check their caller with `authorizedProxies` needs its proxy on the L2 created once before its first call can be estimated | Report to the Composer maintainers; until it is fixed, deploys create the proxy |
 | Real Wormhole guardians on this route | Not exercised on Lark, which has no Wormhole core | Run on a network with a real Wormhole core |
 | Relayer | The relays were sent by hand | Build the relayer that picks up signed messages and calls `relayMessage` |

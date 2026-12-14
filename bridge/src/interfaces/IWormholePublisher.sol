@@ -33,4 +33,7 @@ interface IWormholePublisher {
 
     /// @notice The sequence number the emitter's next message will get.
     function nextSequence(address emitter) external view returns (uint64);
+
+    /// @notice The Wormhole chain id the guardians give this core's messages (2 on Ethereum).
+    function chainId() external view returns (uint16);
 }

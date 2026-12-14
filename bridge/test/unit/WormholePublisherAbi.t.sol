@@ -14,6 +14,7 @@ contract WormholePublisherAbiTest is Test {
         assertEq(IWormholePublisher.publishMessage.selector, bytes4(0xb19a437e));
         assertEq(IWormholePublisher.messageFee.selector, bytes4(0x1a90a219));
         assertEq(IWormholePublisher.nextSequence.selector, bytes4(0x4cf842b5));
+        assertEq(IWormholePublisher.chainId.selector, bytes4(0x9a8a0592));
         assertEq(
             IWormholePublisher.LogMessagePublished.selector,
             bytes32(0x6eb224fb001ed210e379b335e35efe88672a8ce935d981a6896b27ffdf52a3b2)

@@ -1,0 +1,47 @@
+[profile.default]
+src            = "src"
+test           = "test"
+script         = "script"
+out            = "out"
+
+# Match the eez-core-protocol submodule's compile settings exactly, as
+# ../contracts does, so any bytecode this project shares with the integration
+# contracts (and the CREATE2 / genesis commitments that depend on it) stays
+# byte-identical. Drift here surfaces as address mismatches at deploy time.
+solc           = "0.8.34"
+optimizer      = true
+optimizer_runs = 1
+via_ir         = true
+
+fs_permissions = [
+    {access = "read", path = "test/fixtures"},
+]
+
+# Discover EEZ.sol / EEZL2.sol / interfaces from the pinned submodule and
+# compile them with the settings above (needed by the one-EVM integration tests;
+# the contracts in src/ do not import them).
+libs = [
+    "../eez-core-protocol/lib",
+    "../eez-core-protocol",
+]
+
+# Auto-detected remappings bake in the checkout's absolute path, which changes
+# the Solidity metadata hash between host and deployment image. Keep imports
+# relative instead, exactly as ../contracts/foundry.toml does.
+auto_detect_remappings = false
+
+remappings = [
+    "eez-core-protocol/=../eez-core-protocol/",
+    "@openzeppelin/contracts/=../eez-core-protocol/lib/openzeppelin-contracts/contracts/",
+    "@openzeppelin/contracts-upgradeable/=../eez-core-protocol/lib/openzeppelin-contracts-upgradeable/contracts/",
+    "forge-std/=../eez-core-protocol/lib/forge-std/src/",
+]
+
+[fmt]
+line_length           = 120
+tab_width             = 4
+bracket_spacing       = false
+int_types             = "long"
+multiline_func_header = "all"
+quote_style           = "double"
+number_underscore     = "preserve"

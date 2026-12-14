@@ -208,7 +208,9 @@ means passing the real core's address instead and getting signed messages from W
 - **The scripts guard the switch on the chains they know.** [`WormholeCores`](script/WormholeCores.sol)
   lists the real cores of Ethereum mainnet and Hydration: `DeployTestWormholeCore` refuses those
   two chains, and `DeployL1Inbox` accepts only the real core there. Other chains with a real core,
-  such as Ethereum testnets, are not listed.
+  such as Ethereum testnets, are not listed. On any chain, `DeployL1Inbox` also requires an
+  address that answers like a core (`chainId()`, `getCurrentGuardianSetIndex()`) and a rollup that
+  is registered on the EEZ registry.
 - **Hydration test networks.** A fork of Hydration mainnet keeps EVM chain id 222222 and the real
   core, so the stand-in is refused there; a test needs the real core's guardian set replaced in
   the fork's storage, and messages signed for that set's index. Also, `forge script` (Foundry
@@ -244,7 +246,7 @@ scripts deploy.
 | Part | State |
 |---|---|
 | Hydration → L2 messages (`L1Inbox`, `HydrationMessageReceiver`) | Built, tested, including against the real Wormhole contract on a copy (fork) of Ethereum mainnet |
-| Test-network deploy scripts ([below](#try-it-on-a-test-network)) | Run on a test network: three messages reached the demo app on the L2 (transactions and results in the [run record](../docs/audits/2026-12-14-hydration-bridge-lark/README.md)). That run used `DeployMessageInboxL1`. Step 2's proxy creation and `DeployL1Inbox` came after it and have only been simulated. Steps 1 and 6–10 ran in the [L2 → Wormhole run](../docs/audits/2026-12-14-l2-to-wormhole-lark/README.md) |
+| Test-network deploy scripts ([below](#try-it-on-a-test-network)) | Run on a test network: three messages reached the demo app on the L2 (transactions and results in the [run record](../docs/audits/2026-12-14-hydration-bridge-lark/README.md)). That run used `DeployMessageInboxL1`. Step 2's proxy creation and `DeployL1Inbox` came after it and have only been simulated. Steps 1 and 6–10 ran in the [L2 → Wormhole run](../docs/audits/2026-12-14-l2-to-wormhole-lark/README.md), in the form they had then (the record lists the differences) |
 | Relayer for Hydration messages | Next: picks up each signed message and calls `relayMessage` |
 | L2 → Ethereum messages | Nothing to build: a plain EEZ call |
 | L2 → Wormhole messages | Nothing to deploy where Wormhole exists. Tested against the real Wormhole core on a copy (fork) of Ethereum mainnet. Run on a test network with the stand-in core: one message published and signed as a test guardian ([run record](../docs/audits/2026-12-14-l2-to-wormhole-lark/README.md)). Nothing on Hydration receives them yet |
@@ -258,7 +260,9 @@ forge build --root bridge
 forge test --root bridge
 ```
 
-- `test/unit/` – the receipt check on its own.
+- `test/unit/` – the receipt check on its own; the Wormhole publishing ABI, pinned to the real
+  core's selectors and event topic; and `SignPublishedMessage` on a stand-in for Hydration's core
+  (Wormhole chain 73).
 - `test/integration/` – the message inbox, publishing to Wormhole from the L2, and the EEZ proxy
   rules through the real EEZ contracts, with both chains in one EVM and the test standing in for
   the Composer and prover. Messages there are signed by test guardians and checked, or published,
@@ -276,17 +280,37 @@ forge test --root bridge
 
 ## Try it on a test network
 
-The scripts in [`script/`](script) deploy the contracts on a test network. Each one prints its
-results as `NAME=value` lines; copy them into your shell before the next step. They take every
-address and URL as an argument.
+These steps rehearse the mainnet flow on a test network. On mainnet the same scripts and calls
+run against Ethereum's Wormhole core, and the guardians sign the messages. On a test network the
+stand-in core takes the real core's place, and a test key signs in the guardians' place. The
+contracts, the calls through the Composer's fronts, the relay and the checks are the same.
 
-There is no Wormhole on a test network. `DeployTestWormholeCore` therefore deploys the stand-in
-core with a single test guardian, and refuses Ethereum mainnet and Hydration, which have real cores.
-`SignTestMessage` and `SignPublishedMessage` sign messages as that guardian. Anyone with the test
-guardian key can sign messages the stand-in accepts, so use it and the inbox on it for tests only.
-On a network with Wormhole, skip step 1 and set `WORMHOLE` to the real core.
+| Step | Test network | Mainnet |
+|---|---|---|
+| 1 | Deploy the stand-in core for Wormhole chain 2 | Skip it: `WORMHOLE` is Ethereum's core, `0x98f3c9e6E3fAce36bAAd05FE09d375Ef1464288B` |
+| 1b, 2 | Deploy the inbox, the demo app and the inbox's L2 proxy | The same on the real core, with your own app in place of the demo |
+| 3 | `SignTestMessage` makes a message from a made-up Hydration sender and signs it with the test key | A Hydration contract publishes the message on Hydration's core ([How a message works](#how-a-message-works)). Once Hydration has finalized it, the guardians sign it: fetch it by (73, the contract, its sequence), as below |
+| 4, 5 | Relay the message through the L1 front, then check the app on the L2 | The same; relaying is a relayer's job |
+| 6–9 | Deploy the demo sender, publish through the L2 front and follow it until it is posted | The same on the real core, with your own L2 contract in place of the demo |
+| 10 | `SignPublishedMessage` signs the published message with the test key | Once Ethereum has finalized the post's block, the guardians sign it: fetch it by (2, `EMITTER`, `SEQUENCE`), as below. Its id is the one step 10 prints |
+
+On mainnet, fetch a signed message from Wormholescan's public API as hex, for example for step 10:
+
+```bash
+export VAA=0x$(curl -s "https://api.wormholescan.io/api/v1/vaas/2/$(cast to-uint256 $EMITTER | cut -c3-)/$SEQUENCE" \
+  | jq -r .data.vaa | base64 -d | od -An -v -tx1 | tr -d ' \n')
+```
+
+A test network cannot show the guardians signing, anything on Hydration, or a Wormhole fee
+(Ethereum's is 0, as on the stand-in). A test-signed message fails on a real core with
+`InvalidMessage`, and anyone with the test key can sign messages the stand-in accepts, so use the
+stand-in and the inbox on it for tests only. `DeployTestWormholeCore` refuses Ethereum mainnet and
+Hydration, which have real cores, and `DeployL1Inbox` accepts only the real core there.
 (`DeployMessageInboxL1`, which the first test-network run used, deploys an older stand-in that
 only checks signatures, and the inbox on it, in one step.)
+
+The scripts in [`script/`](script) take every address and URL as an argument. Each one prints its
+results as `NAME=value` lines; copy them into your shell before the next step.
 
 The relay is an L1 → L2 call, so it must go through the Composer's L1 front. A front passes
 contract creations and ordinary transactions on to its chain, so deploys and reads can use the
@@ -353,7 +377,9 @@ With the variables above and the core from step 1. The send is an L2 → L1 call
 through the Composer's L2 front.
 
 ```bash
-# 6. L2: the demo sender. Prints WORMHOLE_SENDER, WORMHOLE_PROXY_ON_L2.
+# 6. L2: the demo sender. Prints WORMHOLE_SENDER, WORMHOLE_PROXY_ON_L2. The script cannot see the
+#    L1, so first check that WORMHOLE is a core there: the call returns 2.
+cast call --rpc-url $L1_FRONT $WORMHOLE "chainId()(uint16)"
 forge script script/DeployWormholeSenderL2.s.sol \
   --sig "run(address,address)" $EEZ_L2 $WORMHOLE \
   --rpc-url $L2_FRONT --broadcast --slow --private-key $PK
@@ -382,4 +408,5 @@ forge script script/SignPublishedMessage.s.sol \
 ```
 
 The signed message is what a relayer would hand to the Hydration side. With the real core,
-skip step 10 and fetch the guardians' signed message by (2, `EMITTER`, `SEQUENCE`) instead.
+skip step 10 and fetch the guardians' signed message by (2, `EMITTER`, `SEQUENCE`) instead, as
+[above](#try-it-on-a-test-network).

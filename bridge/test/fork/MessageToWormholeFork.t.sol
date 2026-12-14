@@ -44,26 +44,29 @@ contract MessageToWormholeForkTest is MessageToWormholeTest {
         return (false, "no quorum");
     }
 
-    /// @dev `SignPublishedMessage` reads a real message's event from the chain and rebuilds the
-    ///      exact body the real guardians signed, so the message id it prints for a test network
-    ///      is the one Wormhole would give the same message.
+    /// @dev `SignPublishedMessage`, as its `run` does it, on a real message: it reads the event
+    ///      from the chain and rebuilds the exact body the real guardians signed, so the message
+    ///      id it prints for a test network is the one Wormhole would give the same message. It
+    ///      signs for the core's guardian set, 7, and the core rejects the one test signature.
     function test_fork_signerRebuildsTheBodyTheGuardiansSigned() public {
         bytes memory real = vm.parseBytes(vm.readLine("test/fixtures/ethereum-token-attestation.hex"));
         (IWormhole.VM memory signed, bool valid, string memory reason) = IWormhole(CORE).parseAndVerifyVM(real);
         assertTrue(valid, reason);
         assertEq(signed.emitterAddress, bytes32(uint256(uint160(TOKEN_BRIDGE))));
         assertEq(signed.sequence, ATTESTATION_SEQUENCE);
+        assertEq(signed.guardianSetIndex, 7);
 
-        bytes memory body =
-            new SignPublishedMessage().observe(CORE, ATTESTATION_BLOCK, TOKEN_BRIDGE, ATTESTATION_SEQUENCE);
+        (, IWormhole.VM memory rebuilt, bool ours, string memory why) =
+            new SignPublishedMessage().signPublished(CORE, ATTESTATION_BLOCK, TOKEN_BRIDGE, ATTESTATION_SEQUENCE, 1);
 
-        assertEq(keccak256(abi.encodePacked(keccak256(body))), signed.hash);
         assertEq(block.number, ATTESTATION_BLOCK);
-        assertEq(block.timestamp, signed.timestamp);
-        IWormhole.VM memory rebuilt = IWormholeParser(CORE).parseVM(new SignPublishedMessage().sign(1, 7, body));
         assertEq(rebuilt.hash, signed.hash);
+        assertEq(rebuilt.timestamp, signed.timestamp);
+        assertEq(rebuilt.emitterChainId, 2);
         assertEq(rebuilt.payload, signed.payload);
         assertEq(rebuilt.guardianSetIndex, 7);
+        assertFalse(ours);
+        assertEq(why, "no quorum");
     }
 
     /// @dev A block can hold several messages from one emitter, as when one post carries several

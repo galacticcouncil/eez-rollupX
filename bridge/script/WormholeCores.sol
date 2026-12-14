@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.34;
 
+import {IWormhole} from "../src/interfaces/IWormhole.sol";
+
+/// @dev Core functions the scripts read besides `IWormholePublisher`. The real core and
+///      `TestWormholeCore` both have them.
+interface IWormholeCoreViews {
+    function getCurrentGuardianSetIndex() external view returns (uint32);
+    function parseAndVerifyVM(bytes calldata encodedVM)
+        external
+        view
+        returns (IWormhole.VM memory vm, bool valid, string memory reason);
+}
+
 /// @title WormholeCores
 /// @notice The real Wormhole cores the bridge uses, by EVM chain id. The scripts use it so that
 ///         these two chains never get the test stand-in, and the inbox on Ethereum is built on

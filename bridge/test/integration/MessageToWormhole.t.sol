@@ -5,7 +5,8 @@ import {Vm} from "forge-std/Vm.sol";
 
 import {IWormhole} from "../../src/interfaces/IWormhole.sol";
 import {IWormholePublisher, WORMHOLE_FINALIZED} from "../../src/interfaces/IWormholePublisher.sol";
-import {IWormholeCoreViews, SignPublishedMessage} from "../../script/SignPublishedMessage.s.sol";
+import {SignPublishedMessage} from "../../script/SignPublishedMessage.s.sol";
+import {IWormholeCoreViews} from "../../script/WormholeCores.sol";
 import {TestWormholeCore} from "../mocks/TestWormholeCore.sol";
 import {WormholeSender} from "../mocks/WormholeSender.sol";
 import {BridgeIntegrationBase} from "./BridgeIntegrationBase.sol";
@@ -36,7 +37,7 @@ contract MessageToWormholeTest is BridgeIntegrationBase {
     function _deployWormhole() internal virtual returns (address) {
         address[] memory guardians = new address[](1);
         guardians[0] = vm.addr(TEST_GUARDIAN_KEY);
-        // Guardian set 3, not 0, so a signer that ignores the core's set index fails here.
+        // Guardian set 3, not 0, so a signer that does not take the core's set fails here.
         return address(new TestWormholeCore(guardians, 3, 2, 0));
     }
 
@@ -83,9 +84,11 @@ contract MessageToWormholeTest is BridgeIntegrationBase {
         assertEq(wormhole.nextSequence(secondEmitter), 1);
     }
 
-    /// @dev A published message, signed the way `SignPublishedMessage` signs it on a test network:
-    ///      the core parses it back with the sender's EEZ proxy as the emitter, Ethereum's chain id
-    ///      and the event's fields. Only the stand-in accepts the test guardian's signature.
+    /// @dev A published message, signed with `SignPublishedMessage`'s steps after it has read the
+    ///      event (`observe` reads it from a chain's logs, which a test cannot): the core parses it
+    ///      back with the sender's EEZ proxy as the emitter, Ethereum's chain id, the core's
+    ///      guardian set and the event's fields. Only the stand-in accepts the test guardian's
+    ///      signature.
     function test_publishedMessage_signedFromTheCoresEvent() public {
         WormholeSender sender = new WormholeSender(address(managerL2), address(wormhole));
         address emitter = rollups.computeCrossChainProxyAddress(address(sender), L2_ROLLUP_ID);
@@ -93,9 +96,9 @@ contract MessageToWormholeTest is BridgeIntegrationBase {
         uint64 sequence = _send(sender, payload);
 
         SignPublishedMessage signer = new SignPublishedMessage();
-        bytes memory body = signer.bodyFromEvent(uint32(block.timestamp), wormhole.chainId(), emitter, publishedEvent);
+        bytes memory body = signer.bodyForCore(address(wormhole), uint32(block.timestamp), emitter, publishedEvent);
+        bytes memory vaa = signer.signForCore(address(wormhole), TEST_GUARDIAN_KEY, body);
         uint32 guardianSet = IWormholeCoreViews(address(wormhole)).getCurrentGuardianSetIndex();
-        bytes memory vaa = signer.sign(TEST_GUARDIAN_KEY, guardianSet, body);
 
         IWormhole.VM memory parsed = IWormholeParser(address(wormhole)).parseVM(vaa);
         assertEq(parsed.timestamp, block.timestamp);
@@ -113,6 +116,18 @@ contract MessageToWormholeTest is BridgeIntegrationBase {
         (bool expectedValid, string memory expectedReason) = _testGuardianVerdict();
         assertEq(valid, expectedValid);
         assertEq(reason, expectedReason);
+    }
+
+    /// @dev The core's event carries the caller's nonce and consistency level as given; the
+    ///      senders above always use level 202.
+    function test_publishMessage_emitsTheGivenNonceAndLevel() public {
+        uint8[2] memory levels = [uint8(1), 200];
+        for (uint32 nonce; nonce < levels.length; ++nonce) {
+            uint64 expected = wormhole.nextSequence(address(this));
+            vm.expectEmit(address(wormhole));
+            emit IWormholePublisher.LogMessagePublished(address(this), expected, nonce, "direct", levels[nonce]);
+            assertEq(wormhole.publishMessage(nonce, "direct", levels[nonce]), expected);
+        }
     }
 
     /// @dev The core takes exactly `messageFee()`, which is 0 here, so a sender that pays fails.

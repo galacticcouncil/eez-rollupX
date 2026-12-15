@@ -20,7 +20,7 @@ the repository's [agent guidance](../AGENTS.md#hydration-documentation).
 | --- | --- |
 | [Genesis and deployment](hydration/genesis.md) | Optional genesis section, role accounts, counter seed and fresh-network setup; deployment with this profile remains unexercised. |
 | [Governance guide](hydration/governance.md) | Timelock contracts, local rehearsals, reader and optional ownership handoff; no production runtime activation. |
-| [Governance port design and validation](hydration/governance-port.md) | Source/target revisions, port decisions, permission boundaries, executed checks and remaining activation design. |
+| [Governance port design](hydration/governance-port.md) | Source/target revisions, port decisions, permission boundaries and remaining activation design. |
 
 ## Provenance snapshot
 
@@ -70,7 +70,7 @@ rehearsal release IDs 0/1 are separate from genesis `rulesVersion = 1`.
 | HYD-08 | Test-only | Provide `CounterRelay` for process-test calls and `MockZiskVerifier` for adapter tests. Neither contract is a production authorization or proof system. | `contracts/src/CounterRelay.sol`; `contracts/src/zisk/MockZiskVerifier.sol` |
 | HYD-09 | Supporting tooling and operations | Include the Hydration process-test binary in native artifact inventories and document the optional genesis section and seed, linked from the Chiado deployment runbook. | `scripts/ci/native-tests.py`; `scripts/ci/tests/test_native_artifacts.py`; [Genesis setup](hydration/genesis.md) |
 | HYD-10 | Opt-in authorization PoC; local tests/rehearsals | Timelock exact calls, rotate authority and record release/height metadata. Manager operational ownership and ProxyAdmin ownership remain separate; authenticated OpenGov and native voting are absent. | `contracts/src/governance/`; governance deployment/rehearsal scripts and tests; [Governance guide](hydration/governance.md) |
-| HYD-11 | Isolated reader/model; no production consumers | Read finalized L1 schedule snapshots and rehearse selection, pause/recovery and permit checks. Optional deployment tooling checks local genesis identity; no evm2 runtime switch, signer RPC or height-aware proof enforcement is installed. | `crates/hydration-governance/`; `scripts/deploy-runtime-governance.sh`; `scripts/ci/tests/test_governance_deploy.py`; [Port design](hydration/governance-port.md) |
+| HYD-11 | Isolated reader/model; no production consumers | Read finalized L1 schedule snapshots and rehearse selection, pause/recovery and permit checks. Optional deployment tooling derives the slot interval from rendered genesis and validates the local release policy before handoff; no evm2 runtime switch, signer RPC or height-aware proof enforcement is installed. | `crates/hydration-governance/`; `scripts/deploy-runtime-governance.sh`; `scripts/ci/tests/test_governance_deploy.py`; [Port design](hydration/governance-port.md) |
 
 ## Consensus and execution invariants
 
@@ -183,10 +183,9 @@ These paths are subsequent work, not part of the 48-path introduction snapshot:
   `AGENTS.md`, `contracts/README.md`, `docs/runbooks/README.md`,
   `docs/runbooks/chiado-deployment.md`, this inventory and the documents above.
 
-No production execution, node, signer or core implementation is changed by this
-port. Its [dated validation results](hydration/governance-port.md#executed-validation--2026-11-24)
-cover local tests and rehearsals, not live deployment or an end-to-end runtime
-upgrade. Keep those results separate from the introduction snapshot below.
+For the current governance checks, see [local validation and rehearsal](hydration/governance.md#local-validation-and-rehearsal).
+The [port record at its original revision](https://github.com/galacticcouncil/eez-rollupX/blob/58005543c9e9434483c9fcad22325ce043bbee13/docs/hydration/governance-port.md#executed-validation--2026-11-24)
+preserves the historical results.
 
 ## Validation snapshot
 

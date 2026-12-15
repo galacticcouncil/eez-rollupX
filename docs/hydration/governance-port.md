@@ -76,29 +76,3 @@ registered-key policy, historical replay, all evm2 execution boundaries and
 rollback rules. Those choices must be agreed before wiring this metadata into
 ordinary block production. The old live-reader gate must not become an implicit
 override of the accepted offline profile.
-
-## Executed validation — 2026-11-24
-
-- Rust 1.96.0: 21 governance tests, including finalized reader/selection/permit
-  cases, and 38 existing Hydration config/rules/precompile/node tests passed.
-  Both governance examples compile; the identity inspector was executed against
-  `genesis.dev.json` through the production checked loader/profile constructor.
-- Checksum-verified Foundry 1.7.1: all 227 integration Solidity tests passed,
-  including 48 governance/ownership/proxy tests. Both local simulation scripts
-  passed, with no RPC or broadcast.
-- Seven new mocked deployment-wrapper tests and all 16 existing deployment
-  preflight tests passed. These do not establish a successful real broadcast.
-- Workspace Rust formatting, full integration Solidity formatting, targeted
-  governance all-targets strict clippy, shell syntax and diff checks passed.
-- Cargo.lock adds only the new local package and references existing dependency
-  versions. No core, engine, signer, profile/genesis or production role dependency
-  was changed. Full workspace clippy, dependency audit/deny, CI artifact builds,
-  network/process E2E and production proof validation were not run for this port.
-
-An initial rehearsal failed on Foundry's ephemeral `address(this)` owner check;
-the proxy fixtures now use fixed explicit owner accounts. A node-wide helper
-build also lacked a cached dependency in offline mode; the helper was moved to
-the isolated governance package and uses the same checked production loader.
-Final examples and rehearsals pass; no dependency-version relaxation or global
-tool replacement was used. The port is not a deployment or production-readiness
-claim.

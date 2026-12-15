@@ -182,20 +182,10 @@ impl ExecutionScheduleReader {
             || pins.schedule_code_hash.is_zero()
             || pins.controller_code_hash.is_zero()
             || pins.l2_block_seconds == 0
-            || pins.max_entries == 0
-            || pins.max_entries > 100_000
-            || !pins
-                .supported_releases
-                .iter()
-                .any(|r| r.runtimeVersion == 0)
         {
-            return Err(ScheduleError::Configuration(
-                "missing pins, genesis release, or invalid entry bound",
-            ));
+            return Err(ScheduleError::Configuration("missing deployment pins"));
         }
-        for release in &pins.supported_releases {
-            validate_release(release)?;
-        }
+        validate_reader_policy(pins.max_entries, &pins.supported_releases)?;
         Ok(Self {
             pins,
             previous: None,
@@ -338,6 +328,25 @@ async fn check_canonical<P: Provider>(provider: &P, number: u64, hash: B256) -> 
         return Err(ScheduleError::FinalityViolation);
     }
     Ok(())
+}
+
+/// Check the operator's bounded history and local release allowlist before
+/// deployment and whenever a reader opens an existing pins file.
+pub fn validate_reader_policy(max_entries: usize, supported_releases: &[Release]) -> Result<()> {
+    if !(1..=100_000).contains(&max_entries) {
+        return Err(ScheduleError::Configuration(
+            "max_entries outside 1..=100000",
+        ));
+    }
+    if !supported_releases
+        .iter()
+        .any(|release| release.runtimeVersion == 0)
+    {
+        return Err(ScheduleError::Configuration(
+            "missing supported genesis release",
+        ));
+    }
+    supported_releases.iter().try_for_each(validate_release)
 }
 
 fn validate_release(release: &Release) -> Result<()> {

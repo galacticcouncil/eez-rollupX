@@ -3,7 +3,7 @@
 //! dynamic rules schedule requires a separately agreed execution/proof contract.
 
 use crate::execution_schedule::{ExecutionScheduleReader, FinalizedSchedule, ScheduleError};
-use crate::execution_version::{ExecutionSchedule, ExecutionVersion};
+use crate::execution_version::ExecutionVersion;
 use alloy_primitives::B256;
 use alloy_provider::Provider;
 use std::sync::{Arc, RwLock};
@@ -58,7 +58,7 @@ pub struct ExecutionPermit {
 
 impl ExecutionPermit {
     pub fn check(&self) -> Result<(), RuntimeError> {
-        if self.context.resolve(&self.block)?.1 != self.version {
+        if self.context.resolve(&self.block)? != self.version {
             return Err(RuntimeError::Changed);
         }
         Ok(())
@@ -170,10 +170,7 @@ impl RuntimeContext {
     }
 
     /// Resolve a rehearsal decision only inside the snapshot's safe horizon.
-    pub fn resolve(
-        &self,
-        block: &ExecutionBlock,
-    ) -> Result<(ExecutionSchedule, ExecutionVersion), RuntimeError> {
+    pub fn resolve(&self, block: &ExecutionBlock) -> Result<ExecutionVersion, RuntimeError> {
         let number = block.number;
         let timestamp = block.timestamp;
         let expected_time = u128::from(self.0.genesis_timestamp)
@@ -193,21 +190,12 @@ impl RuntimeContext {
             .snapshot
             .as_ref()
             .ok_or_else(|| RuntimeError::NotReady("no snapshot".into()))?;
-        let version = ExecutionVersion::try_from(snapshot.release_at(number)?.runtimeVersion)
-            .map_err(|error| RuntimeError::Unsupported(error.0))?;
-        let schedule = match snapshot.entries().get(1) {
-            Some(entry) => ExecutionSchedule::with_v1_at(entry.activationBlock)
-                .map_err(|_| RuntimeError::Environment)?,
-            None => ExecutionSchedule::default(),
-        };
-        if schedule.version_at(number) != version {
-            return Err(RuntimeError::Changed);
-        }
-        Ok((schedule, version))
+        ExecutionVersion::try_from(snapshot.release_at(number)?.runtimeVersion)
+            .map_err(|error| RuntimeError::Unsupported(error.0))
     }
 
     pub fn permit(&self, block: ExecutionBlock) -> Result<ExecutionPermit, RuntimeError> {
-        let version = self.resolve(&block)?.1;
+        let version = self.resolve(&block)?;
         Ok(ExecutionPermit {
             context: self.clone(),
             block,

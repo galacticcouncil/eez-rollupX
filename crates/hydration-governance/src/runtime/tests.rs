@@ -117,7 +117,7 @@ async fn resolves_boundary_and_historical_replay_without_an_engine() {
         (1_001, ExecutionVersion::V1),
         (999, ExecutionVersion::V0),
     ] {
-        assert_eq!(context.resolve(&block(height)).unwrap().1, version);
+        assert_eq!(context.resolve(&block(height)).unwrap(), version);
     }
     assert!(context.resolve(&block(1_101)).is_err());
 }
@@ -174,7 +174,7 @@ async fn accepts_cancelled_future_tail_but_not_retroactive_activation() {
     publish(&context, 11, 2_100, 0).await.unwrap();
     publish(&context, 12, 3_000, 0).await.unwrap();
     assert_eq!(
-        context.resolve(&block(1_000)).unwrap().1,
+        context.resolve(&block(1_000)).unwrap(),
         ExecutionVersion::V0
     );
     assert!(publish(&context, 13, 3_010, 1).await.is_err());

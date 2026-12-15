@@ -70,25 +70,33 @@ response margin. Both use `EEZContract()`, not the old `ROLLUPS()` getter.
 `scripts/deploy-runtime-governance.sh` is an explicit follow-on to a normal
 fresh deployment. It defaults to simulation, requires an external Foundry signer,
 refuses raw-key/mnemonic options and existing pins output, checks L1/rollup/timing,
-and derives the actual rendered genesis header identity through the governance
-`genesis_identity` example, using the same pinned ChainSpec as the node. The helper does not compute or replace the registered
+and derives the genesis header identity and L2 block interval from the rendered
+genesis using the node's genesis loader. The constructor and reader pins use
+the same interval. The wrapper validates the local reader policy before invoking
+Forge. The helper does not compute or replace the registered
 network vkey. After an intentional broadcast it checks operational ownership and
 writes public reader pins with observed controller/schedule code hashes. Review
 those hashes against the build. No node configuration is enabled or changed.
 
 The public CONFIG JSON contains `l1_chain_id`, `manager`, `eez_registry`,
 `rollup_id`, `authority`, nonzero bytes32 `source_domain`, `min_delay`,
-`l2_block_seconds`, `min_notice`, `cancel_notice`, and `genesis_release`:
+`min_notice`, `cancel_notice`, and `genesis_release`:
 `runtimeVersion` (0), `releaseHash`, `nodeArtifactHash`, `guestArtifactHash`,
 `programVKey` (zero is permitted for the ECDSA rehearsal). Optional
 `supported_releases` is the local reviewed compatibility list, defaulting to
-genesis only; `max_entries` defaults to 100. Hash fields are bytes32. No keys,
-authenticated URLs or operator state belong in this JSON or source control.
+genesis only. The allowlist must include the exact genesis release. The reader
+checks the manifest, node and guest artifact hashes for every release.
+`max_entries` is an integer from 1 through 100000 and defaults to 100.
+Older configs may specify `l2_block_seconds`, and existing shells may set
+`EEZ_L2_BLOCK_TIME_MS`. Either value, when supplied, must match the rendered
+genesis in its respective unit. Existing reader pins retain their format.
+Hash fields are bytes32. Keep keys, authenticated URLs and operator state out
+of this JSON and source control.
 
 Example invocation, after preparing the actual public config and rendered genesis:
 
 ```sh
-# Set EEZ_L1_RPC_URL and the actual EEZ_L2_BLOCK_TIME_MS in this shell.
+# Set EEZ_L1_RPC_URL in this shell.
 bash scripts/deploy-runtime-governance.sh datadir/governance.json \
   datadir/genesis.json datadir/governance-pins.json --account dev-admin --sender CURRENT_OWNER
 # Add --broadcast only for an explicitly intended ownership handoff.
@@ -126,7 +134,10 @@ Metadata lookups are allowed only through the conservative grid horizon
 or cancellations cannot change selection inside that horizon. A stale lookup
 errors rather than guesses. `RuntimeContext` retains history through pause and
 recovery, checks consumer identity and supported rehearsal IDs, and issues
-recheckable permits. All of this is in memory and separate from production.
+recheckable permits. Its Rust `resolve` method now returns the checked
+`ExecutionVersion` for one block. Rehearsal callers that previously selected
+tuple element `.1` should use that return value directly and resolve each
+additional height against the current snapshot. All of this is in memory and separate from production.
 
 Release IDs 0/1 are **not** `config.hydration.rulesVersion` (currently 1), native
 operations V0/V1, history encoding version 1, validation version 9 or signing

@@ -30,7 +30,6 @@ class GovernanceDeployTest(unittest.TestCase):
             "authority": "0x" + "33" * 20,
             "source_domain": "0x" + "44" * 32,
             "min_delay": 100,
-            "l2_block_seconds": 2,
             "min_notice": 1000,
             "cancel_notice": 200,
             "genesis_release": {
@@ -43,15 +42,21 @@ class GovernanceDeployTest(unittest.TestCase):
         }
         self.config_path = self.root / "config.json"
         self.genesis = self.root / "genesis.json"
-        self.genesis.write_text("{}")
+        shutil.copyfile(REPO / "genesis.dev.json", self.genesis)
         self.pins = self.root / "pins.json"
         self.log = self.root / "forge.log"
         self.env = {**os.environ, "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}",
-                    "EEZ_L1_RPC_URL": "http://example.invalid", "EEZ_L2_BLOCK_TIME_MS": "2000",
+                    "EEZ_L1_RPC_URL": "http://example.invalid",
                     "FORGE_LOG": str(self.log)}
+        self.env.pop("EEZ_L2_BLOCK_TIME_MS", None)
         self.tool("cargo", '''
-[[ "$*" == *"+1.96.0 run"* && "$*" == *"-p hydration-governance --example genesis_identity"* ]] || exit 90
-echo '{"chain_id":"31338","genesis_hash":"0x8888888888888888888888888888888888888888888888888888888888888888","genesis_timestamp":1000}'
+[[ "$*" == *"-p hydration-governance --example genesis_identity --"* ]] || exit 90
+[[ "${TEST_POLICY_FAIL:-0}" == 0 ]] || { echo "invalid reader policy" >&2; exit 1; }
+jq -n --slurpfile genesis "${@: -2:1}" --slurpfile config "${!#}" '
+  {chain_id:"31338", genesis_hash:("0x" + ("8" * 64)), genesis_timestamp:1000,
+   l2_block_seconds:$genesis[0].config.rollupX.blockIntervalSeconds,
+   reader_policy:($config[0] | {l1_chain_id, eez_registry, rollup_id,
+                  max_entries:(.max_entries // 100), supported_releases:(.supported_releases // [.genesis_release])})}'
 ''')
         self.tool("cast", '''
 case "$1" in
@@ -100,11 +105,14 @@ echo EXECUTION_SCHEDULE=0x5555555555555555555555555555555555555555
         self.assertEqual(pins["supported_releases"], [self.config["genesis_release"]])
         self.assertEqual(pins["l2_chain_id"], "31338")
         self.assertEqual(pins["l2_genesis_timestamp"], 1000)
+        self.assertEqual(pins["l2_block_seconds"], 1)
+        self.assertIn(",1000,1,1000,200,", self.log.read_text())
+        self.assertEqual(pins["max_entries"], 100)
         self.assertEqual(pins["controller"], "0x" + "44" * 20)
         self.assertEqual(pins["schedule_code_hash"], "0x" + "99" * 32)
 
     def test_wrong_chain_or_timing_never_reaches_forge(self):
-        for changes in ({"TEST_L1_CHAIN_ID": "31339"}, {"EEZ_L2_BLOCK_TIME_MS": "1000"}):
+        for changes in ({"TEST_L1_CHAIN_ID": "31339"}, {"EEZ_L2_BLOCK_TIME_MS": "2000"}):
             with self.subTest(changes=changes):
                 saved = self.env.copy()
                 self.env.update(changes)
@@ -127,14 +135,29 @@ echo EXECUTION_SCHEDULE=0x5555555555555555555555555555555555555555
                 self.assertNotEqual(self.run_script(flag).returncode, 0)
                 self.assertFalse(self.log.exists())
 
-    def test_genesis_must_be_zero_and_locally_allowlisted(self):
-        self.config["supported_releases"] = []
-        self.assertNotEqual(self.run_script("--broadcast").returncode, 0)
+    def test_matching_operator_settings_cannot_override_rendered_genesis(self):
+        self.config["l2_block_seconds"] = 2
+        self.env["EEZ_L2_BLOCK_TIME_MS"] = "2000"
+        result = self.run_script("--broadcast")
+        self.assertIn("configured L2 cadence disagrees with genesis", result.stderr)
+        self.assertNotEqual(result.returncode, 0)
         self.assertFalse(self.log.exists())
-        self.config.pop("supported_releases")
-        self.config["genesis_release"]["runtimeVersion"] = 1
-        self.assertNotEqual(self.run_script("--broadcast").returncode, 0)
+        self.assertFalse(self.pins.exists())
+
+    def test_accepts_matching_legacy_cadence_assertions(self):
+        self.config["l2_block_seconds"] = 1
+        self.env["EEZ_L2_BLOCK_TIME_MS"] = "1000"
+        result = self.run_script("--broadcast")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.pins.read_text())["l2_block_seconds"], 1)
+
+    def test_policy_preflight_failure_stops_before_forge(self):
+        self.env["TEST_POLICY_FAIL"] = "1"
+        result = self.run_script("--broadcast")
+        self.assertIn("invalid reader policy", result.stderr)
+        self.assertNotEqual(result.returncode, 0)
         self.assertFalse(self.log.exists())
+        self.assertFalse(self.pins.exists())
 
     def test_failed_simulation_is_visible_and_never_writes_pins(self):
         self.env["TEST_FORGE_FAIL"] = "1"

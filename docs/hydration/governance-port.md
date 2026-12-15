@@ -35,7 +35,7 @@ reviewed release manifests; genesis header identity alone is insufficient.
 | Source component | Disposition in this port |
 | --- | --- |
 | Authority registry and timelock | Extended with distinct governance and TC origins, public calldata and a shared rotation epoch |
-| ExecutionUpgradeSchedule | Carried as an opt-in authorization metadata registry; not proof enforcement |
+| RuntimeUpgrades | Carried as an opt-in authorization metadata registry; not proof enforcement |
 | Deploy scripts and local rehearsals | Adapted to actual registry/manager proxies and current ownership checks |
 | Finalized reader and local snapshot consistency changes | Carried into an isolated role-free governance library, not the offline signer |
 | Runtime selection / retained pause state | Adapted to engine-neutral block coordinates and explicit recheckable permits |

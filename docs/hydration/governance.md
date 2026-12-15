@@ -34,7 +34,7 @@ Hydration (Substrate)       OpenGov approves an exact call
 Settlement chain (L1)                 v
                            GovernanceExecutor <--- TC multisig on L1
                               +--> AuthorityRegistry (roles and epoch)
-                              +--> ExecutionUpgradeSchedule (release and L2 height)
+                              +--> RuntimeUpgrades (release and L2 height)
                               +--> Manager ProxyAdmin (implementation)
                               +--> Rollup manager (keys and threshold)
 
@@ -101,7 +101,7 @@ an entry marked `Scheduled` even though it can no longer execute.
   [proxy test](../../contracts/test/GovernanceProxyIntegration.t.sol) shows
   why transferring only the manager leaves implementation upgrades outside
   the queue.
-- **Runtime schedule.** A call to [ExecutionUpgradeSchedule](../../contracts/src/governance/ExecutionUpgradeSchedule.sol)
+- **Runtime schedule.** A call to [RuntimeUpgrades](../../contracts/src/governance/RuntimeUpgrades.sol)
   publishes a release and an L2 height. The following example traces that call from approval to lookup.
 
 ## Walkthrough from V0 to V1 at block 1,000
@@ -131,7 +131,7 @@ omits extra Hydration and RollupX configuration.
 
 ### 2. Queue the exact call on L1
 
-The authority encodes `ExecutionUpgradeSchedule.schedule(V0.releaseHash, V1, 1000)`
+The authority encodes `RuntimeUpgrades.schedule(V0.releaseHash, V1, 1000)`
 and calls `GovernanceExecutor.schedule(operation, data)`. The executor checks
 the calldata hash and publishes the full call, its origin and both deadlines
 in `OperationScheduled`. Reviewers can decode the call before it executes.
@@ -165,7 +165,7 @@ height, deployment, L2 genesis and block interval into an upgrade ID.
 **Cancellation depends on the stage.** Before execution, either role can
 cancel the queued operation. The nonce stays consumed. After publication,
 removing the pending release requires a new operation targeting
-`ExecutionUpgradeSchedule.cancel(upgradeId)`. Even a TC fast-track must respect
+`RuntimeUpgrades.cancel(upgradeId)`. Even a TC fast-track must respect
 `MIN_NOTICE` for publication and `CANCEL_NOTICE` for removal. Neither role
 can rewrite past entries.
 
@@ -241,7 +241,7 @@ from the repository root. The two simulations need no RPC or funded accounts.
 
 ```sh
 cargo +1.96.0 test --locked -p hydration-governance --all-targets
-forge test --root contracts --match-contract 'GovernanceExecutorTest|ExecutionUpgradeScheduleTest|DeployGovernanceExecutorTest|DeployRuntimeGovernanceTest|GovernanceProxyIntegrationTest'
+forge test --root contracts --match-contract 'GovernanceExecutorTest|RuntimeUpgradesTest|DeployGovernanceExecutorTest|DeployRuntimeGovernanceTest|GovernanceProxyIntegrationTest'
 forge script --root contracts contracts/script/RehearseGovernance.s.sol:RehearseGovernance
 forge script --root contracts contracts/script/RehearseExecutionUpgrade.s.sol:RehearseExecutionUpgrade
 ```

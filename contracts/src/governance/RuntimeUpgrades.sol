@@ -6,7 +6,7 @@ import {GovernanceExecutor} from "./GovernanceExecutor.sol";
 /// @notice Executor-owned rehearsal schedule: retained history and a cancellable future tail.
 /// @dev Records authorization, NOT proof verification or observed L2 progress.
 ///      The immutable timestamp grid must match the L2 genesis/slot configuration.
-contract ExecutionUpgradeSchedule {
+contract RuntimeUpgrades {
     struct Release {
         uint32 runtimeVersion;
         bytes32 releaseHash;

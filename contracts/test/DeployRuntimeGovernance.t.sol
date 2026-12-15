@@ -8,7 +8,7 @@ import {Rollup} from "eez-core-protocol/src/rollupContract/Rollup.sol";
 import {DeployRuntimeGovernance} from "../script/DeployRuntimeGovernance.s.sol";
 import {GovernanceDeployment, DeployGovernanceExecutor} from "../script/DeployGovernanceExecutor.s.sol";
 import {GovernanceExecutor} from "../src/governance/GovernanceExecutor.sol";
-import {ExecutionUpgradeSchedule} from "../src/governance/ExecutionUpgradeSchedule.sol";
+import {RuntimeUpgrades} from "../src/governance/RuntimeUpgrades.sol";
 
 contract DeployRuntimeGovernanceTest is Test {
     function _config(address owner) private returns (DeployRuntimeGovernance.Deployment memory d) {
@@ -31,7 +31,7 @@ contract DeployRuntimeGovernanceTest is Test {
             blockSeconds: 2,
             minNotice: 1_001,
             cancelNotice: 200,
-            genesis: ExecutionUpgradeSchedule.Release(
+            genesis: RuntimeUpgrades.Release(
                 0, keccak256("manifest"), keccak256("node"), keccak256("guest"), bytes32(0)
             )
         });
@@ -39,7 +39,7 @@ contract DeployRuntimeGovernanceTest is Test {
 
     function testDeploysAndHandsOffOnlyAfterScheduleExists() external {
         DeployRuntimeGovernance.Deployment memory d = _config(tx.origin);
-        (GovernanceExecutor executor, ExecutionUpgradeSchedule schedule) = new DeployRuntimeGovernance().run(d);
+        (GovernanceExecutor executor, RuntimeUpgrades schedule) = new DeployRuntimeGovernance().run(d);
         assertEq(Rollup(d.config.manager).owner(), tx.origin);
         new DeployGovernanceExecutor().handoff(d.config, executor);
         assertEq(Rollup(d.config.manager).owner(), address(executor));

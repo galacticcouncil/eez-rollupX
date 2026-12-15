@@ -6,9 +6,9 @@ import {RollupDeployment} from "./utils/RollupDeployment.sol";
 import {EEZ} from "eez-core-protocol/src/EEZ.sol";
 import {AuthorityRegistry} from "../src/governance/AuthorityRegistry.sol";
 import {GovernanceExecutor} from "../src/governance/GovernanceExecutor.sol";
-import {ExecutionUpgradeSchedule} from "../src/governance/ExecutionUpgradeSchedule.sol";
+import {RuntimeUpgrades} from "../src/governance/RuntimeUpgrades.sol";
 
-contract ExecutionUpgradeScheduleTest is Test {
+contract RuntimeUpgradesTest is Test {
     address private committee;
     address private constant AUTHORITY = address(0xA11CE);
     bytes32 private constant SOURCE = keccak256("bootstrap");
@@ -19,7 +19,7 @@ contract ExecutionUpgradeScheduleTest is Test {
     uint64 private constant ACTIVATION = 1_000;
 
     GovernanceExecutor private executor;
-    ExecutionUpgradeSchedule private schedule;
+    RuntimeUpgrades private schedule;
     uint64 private nonce;
 
     function setUp() external {
@@ -31,8 +31,8 @@ contract ExecutionUpgradeScheduleTest is Test {
         schedule = _deploy(2, NOTICE, CANCEL_NOTICE, _release(0));
     }
 
-    function _release(uint32 version) private pure returns (ExecutionUpgradeSchedule.Release memory) {
-        return ExecutionUpgradeSchedule.Release({
+    function _release(uint32 version) private pure returns (RuntimeUpgrades.Release memory) {
+        return RuntimeUpgrades.Release({
             runtimeVersion: version,
             releaseHash: keccak256(abi.encode("release manifest", version)),
             nodeArtifactHash: keccak256(abi.encode("node", version)),
@@ -45,12 +45,12 @@ contract ExecutionUpgradeScheduleTest is Test {
         uint64 period,
         uint64 notice,
         uint64 cancellation,
-        ExecutionUpgradeSchedule.Release memory genesis
+        RuntimeUpgrades.Release memory genesis
     )
         private
-        returns (ExecutionUpgradeSchedule)
+        returns (RuntimeUpgrades)
     {
-        return new ExecutionUpgradeSchedule(
+        return new RuntimeUpgrades(
             executor, 31338, keccak256("L2 genesis"), GENESIS_TIME, period, notice, cancellation, genesis
         );
     }
@@ -69,7 +69,7 @@ contract ExecutionUpgradeScheduleTest is Test {
     }
 
     function _enact() private returns (bytes32 id) {
-        ExecutionUpgradeSchedule.Release memory next = _release(1);
+        RuntimeUpgrades.Release memory next = _release(1);
         bytes memory data = abi.encodeCall(schedule.schedule, (_release(0).releaseHash, next, ACTIVATION));
         GovernanceExecutor.Operation memory op = _queue(data);
         vm.warp(block.timestamp + DELAY);
@@ -91,14 +91,14 @@ contract ExecutionUpgradeScheduleTest is Test {
     }
 
     function testAuthorityAndDeployerCannotBypassTimelock() external {
-        vm.expectRevert(ExecutionUpgradeSchedule.Unauthorized.selector);
+        vm.expectRevert(RuntimeUpgrades.Unauthorized.selector);
         schedule.schedule(_release(0).releaseHash, _release(1), ACTIVATION);
         vm.prank(AUTHORITY);
-        vm.expectRevert(ExecutionUpgradeSchedule.Unauthorized.selector);
+        vm.expectRevert(RuntimeUpgrades.Unauthorized.selector);
         schedule.schedule(_release(0).releaseHash, _release(1), ACTIVATION);
         bytes32 id = _enact();
         vm.prank(AUTHORITY);
-        vm.expectRevert(ExecutionUpgradeSchedule.Unauthorized.selector);
+        vm.expectRevert(RuntimeUpgrades.Unauthorized.selector);
         schedule.cancel(id);
     }
 
@@ -109,7 +109,7 @@ contract ExecutionUpgradeScheduleTest is Test {
         vm.expectRevert(
             abi.encodeWithSelector(
                 GovernanceExecutor.TargetCallFailed.selector,
-                abi.encodeWithSelector(ExecutionUpgradeSchedule.InsufficientNotice.selector)
+                abi.encodeWithSelector(RuntimeUpgrades.InsufficientNotice.selector)
             )
         );
         executor.execute(op, data);
@@ -125,7 +125,7 @@ contract ExecutionUpgradeScheduleTest is Test {
         vm.expectRevert(
             abi.encodeWithSelector(
                 GovernanceExecutor.TargetCallFailed.selector,
-                abi.encodeWithSelector(ExecutionUpgradeSchedule.InsufficientNotice.selector)
+                abi.encodeWithSelector(RuntimeUpgrades.InsufficientNotice.selector)
             )
         );
         executor.execute(op, data);
@@ -142,7 +142,7 @@ contract ExecutionUpgradeScheduleTest is Test {
         vm.expectRevert(
             abi.encodeWithSelector(
                 GovernanceExecutor.TargetCallFailed.selector,
-                abi.encodeWithSelector(ExecutionUpgradeSchedule.CancellationTooLate.selector)
+                abi.encodeWithSelector(RuntimeUpgrades.CancellationTooLate.selector)
             )
         );
         executor.execute(op, data);
@@ -150,7 +150,7 @@ contract ExecutionUpgradeScheduleTest is Test {
 
     function testCanRequeueCancellationAfterOnePromptRotation() external {
         // At the minimum accepted margin there is one second left after two delays.
-        vm.expectRevert(ExecutionUpgradeSchedule.InvalidConfiguration.selector);
+        vm.expectRevert(RuntimeUpgrades.InvalidConfiguration.selector);
         _deploy(1, 2 * DELAY + CANCEL_NOTICE, CANCEL_NOTICE, _release(0));
         schedule = _deploy(1, 2 * DELAY + CANCEL_NOTICE + 1, CANCEL_NOTICE, _release(0));
         uint64 activation = 3 * DELAY + CANCEL_NOTICE + 1;
@@ -189,22 +189,22 @@ contract ExecutionUpgradeScheduleTest is Test {
 
     function testOnlyOnePendingUpgradeAndNoVersionSkips() external {
         vm.prank(address(executor));
-        vm.expectRevert(ExecutionUpgradeSchedule.InvalidRelease.selector);
+        vm.expectRevert(RuntimeUpgrades.InvalidRelease.selector);
         schedule.schedule(_release(0).releaseHash, _release(2), ACTIVATION);
         _enact();
         vm.prank(address(executor));
-        vm.expectRevert(ExecutionUpgradeSchedule.PendingUpgrade.selector);
+        vm.expectRevert(RuntimeUpgrades.PendingUpgrade.selector);
         schedule.schedule(_release(1).releaseHash, _release(2), 2_000);
     }
 
     function testRejectsWrongPredecessorAndMissingArtifact() external {
         vm.prank(address(executor));
-        vm.expectRevert(ExecutionUpgradeSchedule.WrongPredecessor.selector);
+        vm.expectRevert(RuntimeUpgrades.WrongPredecessor.selector);
         schedule.schedule(bytes32(0), _release(1), ACTIVATION);
-        ExecutionUpgradeSchedule.Release memory next = _release(1);
+        RuntimeUpgrades.Release memory next = _release(1);
         next.guestArtifactHash = bytes32(0);
         vm.prank(address(executor));
-        vm.expectRevert(ExecutionUpgradeSchedule.InvalidRelease.selector);
+        vm.expectRevert(RuntimeUpgrades.InvalidRelease.selector);
         schedule.schedule(_release(0).releaseHash, next, ACTIVATION);
     }
 
@@ -218,7 +218,7 @@ contract ExecutionUpgradeScheduleTest is Test {
         assertEq(schedule.releaseAt(ACTIVATION).runtimeVersion, 0);
         assertTrue(schedule.used(id));
         vm.prank(address(executor));
-        vm.expectRevert(ExecutionUpgradeSchedule.AlreadyUsed.selector);
+        vm.expectRevert(RuntimeUpgrades.AlreadyUsed.selector);
         schedule.schedule(_release(0).releaseHash, _release(1), ACTIVATION);
     }
 
@@ -226,11 +226,11 @@ contract ExecutionUpgradeScheduleTest is Test {
         bytes32 id = _enact();
         vm.warp(schedule.activationTimestamp(ACTIVATION) - CANCEL_NOTICE);
         vm.prank(address(executor));
-        vm.expectRevert(ExecutionUpgradeSchedule.CancellationTooLate.selector);
+        vm.expectRevert(RuntimeUpgrades.CancellationTooLate.selector);
         schedule.cancel(id);
         vm.warp(schedule.activationTimestamp(ACTIVATION));
         vm.prank(address(executor));
-        vm.expectRevert(ExecutionUpgradeSchedule.CancellationTooLate.selector);
+        vm.expectRevert(RuntimeUpgrades.CancellationTooLate.selector);
         schedule.cancel(id);
     }
 
@@ -262,33 +262,33 @@ contract ExecutionUpgradeScheduleTest is Test {
         assertEq(schedule.releaseAt(2_000).runtimeVersion, 2);
         bytes32 oldId = schedule.entryAt(1).upgradeId;
         vm.prank(address(executor));
-        vm.expectRevert(ExecutionUpgradeSchedule.NotPending.selector);
+        vm.expectRevert(RuntimeUpgrades.NotPending.selector);
         schedule.cancel(oldId);
     }
 
     function testDescriptorBindsChainScheduleArtifactsAndHeight() external {
         bytes32 from = _release(0).releaseHash;
-        ExecutionUpgradeSchedule.Release memory next = _release(1);
+        RuntimeUpgrades.Release memory next = _release(1);
         bytes32 id = schedule.hashUpgrade(from, next, ACTIVATION);
         assertNotEq(id, schedule.hashUpgrade(from, next, ACTIVATION + 1));
         assertNotEq(id, schedule.hashUpgrade(bytes32(0), next, ACTIVATION));
         next.nodeArtifactHash = keccak256("other node");
         assertNotEq(id, schedule.hashUpgrade(from, next, ACTIVATION));
         next = _release(1);
-        ExecutionUpgradeSchedule other = _deploy(2, NOTICE, CANCEL_NOTICE, _release(0));
+        RuntimeUpgrades other = _deploy(2, NOTICE, CANCEL_NOTICE, _release(0));
         assertNotEq(id, other.hashUpgrade(from, next, ACTIVATION));
         vm.chainId(block.chainid + 1);
         assertNotEq(id, schedule.hashUpgrade(from, next, ACTIVATION));
     }
 
     function testRejectsInvalidConfigurationAndNonzeroGenesis() external {
-        vm.expectRevert(ExecutionUpgradeSchedule.InvalidConfiguration.selector);
+        vm.expectRevert(RuntimeUpgrades.InvalidConfiguration.selector);
         _deploy(0, NOTICE, CANCEL_NOTICE, _release(0));
-        vm.expectRevert(ExecutionUpgradeSchedule.InvalidConfiguration.selector);
+        vm.expectRevert(RuntimeUpgrades.InvalidConfiguration.selector);
         _deploy(2, 0, CANCEL_NOTICE, _release(0));
-        vm.expectRevert(ExecutionUpgradeSchedule.InvalidConfiguration.selector);
+        vm.expectRevert(RuntimeUpgrades.InvalidConfiguration.selector);
         _deploy(2, NOTICE, NOTICE + 1, _release(0));
-        vm.expectRevert(ExecutionUpgradeSchedule.InvalidRelease.selector);
+        vm.expectRevert(RuntimeUpgrades.InvalidRelease.selector);
         _deploy(2, NOTICE, CANCEL_NOTICE, _release(1));
     }
 

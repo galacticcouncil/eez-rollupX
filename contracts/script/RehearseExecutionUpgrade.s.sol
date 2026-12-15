@@ -8,7 +8,7 @@ import {EEZProxy} from "eez-core-protocol/src/proxy/EEZProxy.sol";
 import {TransparentUpgradeableProxy} from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
 import {ECDSAProofSystem} from "../src/ECDSAProofSystem.sol";
 import {GovernanceExecutor} from "../src/governance/GovernanceExecutor.sol";
-import {ExecutionUpgradeSchedule} from "../src/governance/ExecutionUpgradeSchedule.sol";
+import {RuntimeUpgrades} from "../src/governance/RuntimeUpgrades.sol";
 
 /// @notice Local authorization simulation, not a running L2 or a proof rehearsal.
 contract RehearseExecutionUpgrade is Script {
@@ -38,9 +38,9 @@ contract RehearseExecutionUpgrade is Script {
         vm.prank(AUTHORITY);
         manager.transferOwnership(address(executor));
 
-        ExecutionUpgradeSchedule.Release memory genesis = _release(0);
-        ExecutionUpgradeSchedule.Release memory next = _release(1);
-        ExecutionUpgradeSchedule schedule = new ExecutionUpgradeSchedule(
+        RuntimeUpgrades.Release memory genesis = _release(0);
+        RuntimeUpgrades.Release memory next = _release(1);
+        RuntimeUpgrades schedule = new RuntimeUpgrades(
             executor, 31338, keccak256("fixture genesis"), uint64(block.timestamp), 2, 1_000, 200, genesis
         );
         bytes memory data = abi.encodeCall(schedule.schedule, (genesis.releaseHash, next, uint64(1_000)));
@@ -66,8 +66,8 @@ contract RehearseExecutionUpgrade is Script {
         console.log("Simulation only: no L2 node or proof verification was exercised.");
     }
 
-    function _release(uint32 version) private pure returns (ExecutionUpgradeSchedule.Release memory) {
-        return ExecutionUpgradeSchedule.Release({
+    function _release(uint32 version) private pure returns (RuntimeUpgrades.Release memory) {
+        return RuntimeUpgrades.Release({
             runtimeVersion: version,
             releaseHash: keccak256(abi.encode("fixture manifest", version)),
             nodeArtifactHash: keccak256(abi.encode("fixture node", version)),

@@ -1,15 +1,19 @@
 # Hydration governance and runtime upgrades
 
-Hydration can use a timelock on L1 to authorize contract calls. What changes
-depends on the contract receiving the call. Updating a verification key on the
-rollup manager changes what L1 accepts. Scheduling a runtime release records
-which rules should apply from a particular L2 block onward.
+Hydration needs a way to recover its EEZ rollup even if the rollup stops
+producing blocks. That’s why governance runs on the settlement chain (L1).
+From there, governance can replace an attester or upgrade the rollup manager
+without waiting for another block on the rollup (L2).
 
-**Can blocks produced under the old rules still settle after that height?**
-Yes. In this proof of concept, the Composer, followers, offline signer and L1
-verifier do not consult the schedule. A batch that satisfies the existing
-settlement checks can still settle. Publishing a release leaves the manager's
-verification key unchanged.
+Governance can also schedule changes to the rules for executing transactions
+on L2. This guide follows a proposed runtime upgrade from V0 to V1 at L2
+block 1,000. It shows how governance publishes the decision on L1 and how
+operators can check which version applies on either side of that boundary.
+
+**Can blocks produced under V0 still settle at or after block 1,000?** Yes.
+This proof of concept records the approved release and activation height.
+The Composer, followers, offline signer and L1 verifier still use the existing
+rules. Publishing a release leaves the manager's verification key unchanged.
 
 ## Where governance runs
 
@@ -37,8 +41,7 @@ For example, to replace an attester, OpenGov would approve the exact manager
 call. A relayer would bring the decision to L1, where an adapter would check
 its origin and authorization before queuing it. Today a configured L1 address
 stands in for that adapter. Once the executor owns the manager, an approved
-call can change its settings directly on L1. **This path must remain usable
-even if L2 stops producing or settling blocks.**
+call can change its settings directly on L1.
 
 An application change takes a different route. The separate
 [Hydration message bridge](https://github.com/galacticcouncil/eez-rollupX/blob/hydration-bridge/bridge/README.md)

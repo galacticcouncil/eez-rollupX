@@ -34,7 +34,7 @@ reviewed release manifests; genesis header identity alone is insufficient.
 
 | Source component | Disposition in this port |
 | --- | --- |
-| Authority registry and timelock | Ported as `AuthorityRegistry` and `GovernanceExecutor`, preserving epoch, nonce and timelock behavior |
+| Authority registry and timelock | Extended with distinct governance and TC origins, public calldata and a shared rotation epoch |
 | ExecutionUpgradeSchedule | Carried as an opt-in authorization metadata registry; not proof enforcement |
 | Deploy scripts and local rehearsals | Adapted to actual registry/manager proxies and current ownership checks |
 | Finalized reader and local snapshot consistency changes | Carried into an isolated role-free governance library, not the offline signer |
@@ -46,11 +46,14 @@ reviewed release manifests; genesis header identity alone is insufficient.
 
 ## Permission boundaries
 
-Manager operational ownership and ProxyAdmin ownership are separate. Handing
-the manager to GovernanceExecutor does not timelock implementation upgrades.
-Registry, manager, L2 EEZ/history/FeeVault ProxyAdmins, recovery and the proof
-attester remain separate authorities unless deliberately transferred under a
-reviewed permission plan. No automatic admin transfer is added here.
+The opt-in [L1 handoff](governance.md#optional-handoff-on-a-fresh-test-network)
+transfers the manager and its ProxyAdmin separately to the immutable executor.
+The EEZ registry and L2 ProxyAdmins, recovery roles and attester stay separate.
+The TC can accelerate a governance operation, veto it, or propose a 30-day
+recovery operation. Either role can cancel pending calls directly. A role
+rotation invalidates both queues. The V2 operation format uses a separate
+nonce space per role and starts the clock at queue inclusion. V1 calls cannot
+be imported. This change affects the L1 administrative contracts only.
 
 The registered vkey binds the current network profile, not a padded ECDSA address.
 Rehearsal hashes are fixtures and cannot replace a deployed profile/key. Existing

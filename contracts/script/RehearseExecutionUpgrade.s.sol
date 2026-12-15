@@ -16,6 +16,8 @@ contract RehearseExecutionUpgrade is Script {
     bytes32 private constant SOURCE = keccak256("bootstrap rehearsal");
 
     function run() external {
+        address committee = address(0xC011);
+        vm.etch(committee, hex"00");
         EEZ eez = EEZ(address(new EEZProxy(address(new EEZ(address(0xCAFE))), AUTHORITY)));
         address[] memory systems = new address[](1);
         systems[0] = address(new ECDSAProofSystem(address(0x51)));
@@ -32,7 +34,7 @@ contract RehearseExecutionUpgrade is Script {
         );
         vm.prank(AUTHORITY);
         uint64 rollupId = eez.registerRollup(address(manager), keccak256("initial root"));
-        GovernanceExecutor executor = new GovernanceExecutor(address(eez), rollupId, AUTHORITY, SOURCE, 100);
+        GovernanceExecutor executor = new GovernanceExecutor(address(eez), rollupId, AUTHORITY, SOURCE, committee, 100);
         vm.prank(AUTHORITY);
         manager.transferOwnership(address(executor));
 
@@ -48,13 +50,12 @@ contract RehearseExecutionUpgrade is Script {
             sourceDomain: SOURCE,
             target: address(schedule),
             calldataHash: keccak256(data),
-            notBefore: uint64(block.timestamp + 100),
-            expiresAt: uint64(block.timestamp + 500)
+            origin: GovernanceExecutor.Origin.Governance
         });
         vm.prank(AUTHORITY);
-        executor.schedule(op);
+        executor.schedule(op, data);
         require(schedule.releaseAt(1_000).runtimeVersion == 0, "queue changed execution schedule");
-        vm.warp(op.notBefore);
+        vm.warp(block.timestamp + 100);
         executor.execute(op, data);
         require(schedule.releaseAt(999).runtimeVersion == 0, "old history changed");
         require(schedule.releaseAt(1_000).runtimeVersion == 1, "boundary not recorded");

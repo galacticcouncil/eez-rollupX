@@ -4,10 +4,12 @@ pragma solidity 0.8.34;
 import {Test} from "forge-std/Test.sol";
 import {RollupDeployment} from "./utils/RollupDeployment.sol";
 import {EEZ} from "eez-core-protocol/src/EEZ.sol";
+import {AuthorityRegistry} from "../src/governance/AuthorityRegistry.sol";
 import {GovernanceExecutor} from "../src/governance/GovernanceExecutor.sol";
 import {ExecutionUpgradeSchedule} from "../src/governance/ExecutionUpgradeSchedule.sol";
 
 contract ExecutionUpgradeScheduleTest is Test {
+    address private committee;
     address private constant AUTHORITY = address(0xA11CE);
     bytes32 private constant SOURCE = keccak256("bootstrap");
     uint64 private constant GENESIS_TIME = 1_000_000;
@@ -22,8 +24,10 @@ contract ExecutionUpgradeScheduleTest is Test {
 
     function setUp() external {
         vm.warp(GENESIS_TIME);
+        committee = makeAddr("TC");
+        vm.etch(committee, hex"00");
         EEZ eez = RollupDeployment.deployEEZ(address(0xCAFE), address(this));
-        executor = new GovernanceExecutor(address(eez), 1, AUTHORITY, SOURCE, DELAY);
+        executor = new GovernanceExecutor(address(eez), 1, AUTHORITY, SOURCE, committee, DELAY);
         schedule = _deploy(2, NOTICE, CANCEL_NOTICE, _release(0));
     }
 
@@ -58,18 +62,17 @@ contract ExecutionUpgradeScheduleTest is Test {
             sourceDomain: SOURCE,
             target: address(schedule),
             calldataHash: keccak256(data),
-            notBefore: uint64(block.timestamp + DELAY),
-            expiresAt: uint64(block.timestamp + DELAY + 5_000)
+            origin: GovernanceExecutor.Origin.Governance
         });
         vm.prank(AUTHORITY);
-        executor.schedule(op);
+        executor.schedule(op, data);
     }
 
     function _enact() private returns (bytes32 id) {
         ExecutionUpgradeSchedule.Release memory next = _release(1);
         bytes memory data = abi.encodeCall(schedule.schedule, (_release(0).releaseHash, next, ACTIVATION));
         GovernanceExecutor.Operation memory op = _queue(data);
-        vm.warp(op.notBefore);
+        vm.warp(block.timestamp + DELAY);
         executor.execute(op, data);
         return schedule.hashUpgrade(_release(0).releaseHash, next, ACTIVATION);
     }
@@ -111,7 +114,70 @@ contract ExecutionUpgradeScheduleTest is Test {
         );
         executor.execute(op, data);
         assertEq(schedule.entryCount(), 1);
-        assertEq(uint256(executor.status(executor.hashOperation(op))), uint256(GovernanceExecutor.Status.Scheduled));
+        (GovernanceExecutor.Status status,) = executor.entries(executor.hashOperation(op));
+        assertEq(uint256(status), uint256(GovernanceExecutor.Status.Scheduled));
+    }
+
+    function testFastTrackCannotShortenReleaseOrCancellationNotice() external {
+        bytes memory data = abi.encodeCall(schedule.schedule, (_release(0).releaseHash, _release(1), uint64(499)));
+        GovernanceExecutor.Operation memory op = _queue(data);
+        vm.prank(committee);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                GovernanceExecutor.TargetCallFailed.selector,
+                abi.encodeWithSelector(ExecutionUpgradeSchedule.InsufficientNotice.selector)
+            )
+        );
+        executor.execute(op, data);
+        data = abi.encodeCall(schedule.schedule, (_release(0).releaseHash, _release(1), ACTIVATION));
+        op = _queue(data);
+        vm.prank(committee);
+        executor.execute(op, data);
+        assertEq(schedule.releaseAt(999).runtimeVersion, 0);
+        assertEq(schedule.releaseAt(1000).runtimeVersion, 1);
+        vm.warp(schedule.activationTimestamp(ACTIVATION) - CANCEL_NOTICE);
+        data = abi.encodeCall(schedule.cancel, (schedule.entryAt(1).upgradeId));
+        op = _queue(data);
+        vm.prank(committee);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                GovernanceExecutor.TargetCallFailed.selector,
+                abi.encodeWithSelector(ExecutionUpgradeSchedule.CancellationTooLate.selector)
+            )
+        );
+        executor.execute(op, data);
+    }
+
+    function testCanRequeueCancellationAfterOnePromptRotation() external {
+        // At the minimum accepted margin there is one second left after two delays.
+        vm.expectRevert(ExecutionUpgradeSchedule.InvalidConfiguration.selector);
+        _deploy(1, 2 * DELAY + CANCEL_NOTICE, CANCEL_NOTICE, _release(0));
+        schedule = _deploy(1, 2 * DELAY + CANCEL_NOTICE + 1, CANCEL_NOTICE, _release(0));
+        uint64 activation = 3 * DELAY + CANCEL_NOTICE + 1;
+        bytes memory publish = abi.encodeCall(schedule.schedule, (_release(0).releaseHash, _release(1), activation));
+        GovernanceExecutor.Operation memory proposal = _queue(publish);
+        vm.warp(GENESIS_TIME + DELAY);
+        executor.execute(proposal, publish);
+        bytes memory cancel = abi.encodeCall(schedule.cancel, (schedule.entryAt(1).upgradeId));
+        GovernanceExecutor.Operation memory stale = _queue(cancel);
+        address next = address(0xB0B);
+        AuthorityRegistry registry = executor.AUTHORITY_REGISTRY();
+        bytes memory rotate = abi.encodeCall(registry.rotateAuthority, (next, SOURCE));
+        GovernanceExecutor.Operation memory rotation = GovernanceExecutor.Operation(
+            GovernanceExecutor.Origin.Governance, 1, nonce++, SOURCE, address(registry), keccak256(rotate)
+        );
+        vm.prank(AUTHORITY);
+        executor.schedule(rotation, rotate);
+        vm.warp(GENESIS_TIME + 2 * DELAY);
+        executor.execute(rotation, rotate);
+        vm.expectRevert(GovernanceExecutor.WrongAuthority.selector);
+        executor.execute(stale, cancel);
+        stale.authorityEpoch = registry.epoch();
+        vm.prank(next);
+        executor.schedule(stale, cancel);
+        vm.warp(GENESIS_TIME + 3 * DELAY);
+        executor.execute(stale, cancel);
+        assertEq(schedule.entryCount(), 1);
     }
 
     function testExactNoticeBoundary() external {
@@ -146,7 +212,7 @@ contract ExecutionUpgradeScheduleTest is Test {
         bytes32 id = _enact();
         bytes memory data = abi.encodeCall(schedule.cancel, (id));
         GovernanceExecutor.Operation memory op = _queue(data);
-        vm.warp(op.notBefore);
+        vm.warp(block.timestamp + DELAY);
         executor.execute(op, data);
         assertEq(schedule.entryCount(), 1);
         assertEq(schedule.releaseAt(ACTIVATION).runtimeVersion, 0);

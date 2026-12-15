@@ -12,6 +12,7 @@ import {GovernanceExecutor} from "../src/governance/GovernanceExecutor.sol";
 
 /// @notice Real EEZ/Rollup ownership handoff, with no mocked governance permissions.
 contract GovernanceExecutorTest is Test {
+    address private committee;
     address private constant AUTHORITY = address(0xA11CE);
     address private constant NEXT_AUTHORITY = address(0xB0B);
     bytes32 private constant SOURCE = keccak256("alpha bootstrap authority");
@@ -27,6 +28,8 @@ contract GovernanceExecutorTest is Test {
 
     function setUp() external {
         vm.warp(1_000_000);
+        committee = makeAddr("TC");
+        vm.etch(committee, hex"00");
         eez = RollupDeployment.deployEEZ(address(0xCAFE), address(this));
         proofSystem = new ECDSAProofSystem(address(0x51));
         address[] memory systems = new address[](1);
@@ -35,7 +38,7 @@ contract GovernanceExecutorTest is Test {
         keys[0] = bytes32(uint256(0x51));
         manager = RollupDeployment.deploy(address(eez), address(this), 1, systems, keys);
         uint64 rollupId = eez.registerRollup(address(manager), keccak256("initial root"));
-        executor = new GovernanceExecutor(address(eez), rollupId, AUTHORITY, SOURCE, DELAY);
+        executor = new GovernanceExecutor(address(eez), rollupId, AUTHORITY, SOURCE, committee, DELAY);
         registry = executor.AUTHORITY_REGISTRY();
         manager.transferOwnership(address(executor));
     }
@@ -51,16 +54,154 @@ contract GovernanceExecutorTest is Test {
         assertEq(executor.MIN_DELAY(), DELAY);
     }
 
+    function testPublicQueueAndCommitteeFastTrackExactGovernanceCall() external {
+        (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
+        bytes32 id = executor.hashOperation(op);
+        uint64 ready = uint64(block.timestamp + DELAY);
+        vm.expectEmit(address(executor));
+        emit GovernanceExecutor.OperationScheduled(id, op.origin, op.authorityEpoch, op, data, ready, ready + 7 days);
+        _schedule(op, data);
+        vm.prank(AUTHORITY);
+        vm.expectRevert(GovernanceExecutor.NotReady.selector);
+        executor.execute(op, data);
+        vm.prank(committee);
+        vm.expectRevert(GovernanceExecutor.CalldataMismatch.selector);
+        executor.execute(op, hex"00");
+        vm.expectEmit(address(executor));
+        emit GovernanceExecutor.OperationFastTracked(id, committee);
+        vm.prank(committee);
+        executor.execute(op, data);
+        assertEq(manager.verificationKey(address(proofSystem)), NEW_KEY);
+        vm.warp(ready);
+        vm.expectRevert(GovernanceExecutor.NotScheduled.selector);
+        executor.execute(op, data);
+    }
+
+    function testOriginBindsProposerAndSeparatesNonces() external {
+        (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
+        vm.prank(committee);
+        vm.expectRevert(GovernanceExecutor.Unauthorized.selector);
+        executor.schedule(op, data);
+        bytes32 id = _schedule(op, data);
+        op.origin = GovernanceExecutor.Origin.Committee;
+        vm.prank(AUTHORITY);
+        vm.expectRevert(GovernanceExecutor.Unauthorized.selector);
+        executor.schedule(op, data);
+        vm.prank(committee);
+        bytes32 recovery = executor.schedule(op, data);
+        assertNotEq(recovery, id);
+        vm.prank(committee);
+        vm.expectRevert(GovernanceExecutor.NonceAlreadyUsed.selector);
+        executor.schedule(op, data);
+    }
+
+    function _recovery() private returns (GovernanceExecutor.Operation memory op, bytes memory data) {
+        (op, data) = _keyOperation(1);
+        op.origin = GovernanceExecutor.Origin.Committee;
+        vm.prank(committee);
+        executor.schedule(op, data);
+    }
+
+    function testCommitteeRecoveryRequiresFullThirtyDaysEvenWithBothRoles() external {
+        (GovernanceExecutor.Operation memory op, bytes memory data) = _recovery();
+        uint256 ready = block.timestamp + 30 days;
+        vm.warp(ready - 1);
+        vm.prank(committee);
+        vm.expectRevert(GovernanceExecutor.NotReady.selector);
+        executor.execute(op, data);
+        vm.prank(AUTHORITY);
+        vm.expectRevert(GovernanceExecutor.NotReady.selector);
+        executor.execute(op, data);
+        vm.warp(ready);
+        executor.execute(op, data);
+        assertEq(manager.verificationKey(address(proofSystem)), NEW_KEY);
+    }
+
+    function testCommitteeRecoveryExpiresAfterSevenDayGrace() external {
+        (GovernanceExecutor.Operation memory op, bytes memory data) = _recovery();
+        vm.warp(block.timestamp + 37 days);
+        vm.expectRevert(GovernanceExecutor.Expired.selector);
+        executor.execute(op, data);
+    }
+
+    function testGovernanceVetoIsImmediateAndCannotBeOverridden() external {
+        (GovernanceExecutor.Operation memory op, bytes memory data) = _recovery();
+        vm.prank(AUTHORITY);
+        executor.cancel(op);
+        vm.prank(committee);
+        vm.expectRevert(GovernanceExecutor.NotScheduled.selector);
+        executor.cancel(op);
+        vm.warp(block.timestamp + 30 days);
+        vm.expectRevert(GovernanceExecutor.NotScheduled.selector);
+        executor.execute(op, data);
+    }
+
+    function testCommitteeCanVetoGovernanceOrWithdrawRecoveryUntilExecution() external {
+        (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
+        _schedule(op, data);
+        vm.warp(block.timestamp + DELAY);
+        vm.prank(committee);
+        executor.cancel(op);
+        vm.expectRevert(GovernanceExecutor.NotScheduled.selector);
+        executor.execute(op, data);
+        (op, data) = _recovery();
+        vm.prank(committee);
+        executor.cancel(op);
+        assertEq(uint256(_status(executor.hashOperation(op))), uint256(GovernanceExecutor.Status.Cancelled));
+    }
+
+    function testOnlyDistinctCommitteeContractAndBoundedDelay() external {
+        vm.expectRevert(AuthorityRegistry.InvalidAuthority.selector);
+        new GovernanceExecutor(address(eez), 1, AUTHORITY, SOURCE, address(0xBAD), DELAY);
+        vm.expectRevert(AuthorityRegistry.InvalidAuthority.selector);
+        new GovernanceExecutor(address(eez), 1, committee, SOURCE, committee, DELAY);
+        vm.expectRevert(GovernanceExecutor.InvalidConfiguration.selector);
+        new GovernanceExecutor(address(eez), 1, AUTHORITY, SOURCE, committee, 23 days + 1);
+        vm.prank(address(executor));
+        vm.expectRevert(AuthorityRegistry.InvalidAuthority.selector);
+        registry.rotateAuthority(committee, SOURCE);
+    }
+
+    function testCommitteeRotationInvalidatesBothQueuesAndRevokesOldRole() external {
+        (GovernanceExecutor.Operation memory recovery, bytes memory data) = _recovery();
+        (GovernanceExecutor.Operation memory old,) = _keyOperation(1);
+        _schedule(old, data);
+        address next = makeAddr("new TC");
+        vm.etch(next, hex"00");
+        bytes memory rotation = abi.encodeCall(registry.rotateCommittee, (next));
+        GovernanceExecutor.Operation memory op = _operation(2, address(registry), rotation);
+        _schedule(op, rotation);
+        vm.warp(block.timestamp + DELAY);
+        executor.execute(op, rotation);
+        assertEq(registry.technicalCommittee(), next);
+        assertEq(registry.epoch(), 2);
+        vm.expectRevert(GovernanceExecutor.WrongAuthority.selector);
+        executor.execute(recovery, data);
+        vm.expectRevert(GovernanceExecutor.WrongAuthority.selector);
+        executor.execute(old, data);
+        (op, data) = _keyOperation(1);
+        _schedule(op, data);
+        vm.prank(committee);
+        vm.expectRevert(GovernanceExecutor.Unauthorized.selector);
+        executor.cancel(op);
+        vm.prank(committee);
+        vm.expectRevert(GovernanceExecutor.NotReady.selector);
+        executor.execute(op, data);
+        vm.prank(next);
+        executor.execute(op, data);
+        assertEq(manager.verificationKey(address(proofSystem)), NEW_KEY);
+    }
+
     function testPermissionlessExecutionAfterDelay() external {
         (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
-        bytes32 id = _schedule(op);
-        assertEq(uint256(executor.status(id)), uint256(GovernanceExecutor.Status.Scheduled));
+        bytes32 id = _schedule(op, data);
+        assertEq(uint256(_status(id)), uint256(GovernanceExecutor.Status.Scheduled));
         assertEq(manager.verificationKey(address(proofSystem)), bytes32(uint256(0x51)));
-        vm.warp(op.notBefore);
+        vm.warp(block.timestamp + DELAY);
         vm.prank(address(0xF00D));
         executor.execute(op, data);
         assertEq(manager.verificationKey(address(proofSystem)), NEW_KEY);
-        assertEq(uint256(executor.status(id)), uint256(GovernanceExecutor.Status.Executed));
+        assertEq(uint256(_status(id)), uint256(GovernanceExecutor.Status.Executed));
     }
 
     function testFormerOwnerAndAuthorityCannotBypassDelay() external {
@@ -72,53 +213,51 @@ contract GovernanceExecutorTest is Test {
     }
 
     function testRejectsUnauthorizedScheduleAndCancellation() external {
-        (GovernanceExecutor.Operation memory op,) = _keyOperation(1);
+        (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
         vm.expectRevert(GovernanceExecutor.Unauthorized.selector);
-        executor.schedule(op);
-        _schedule(op);
+        executor.schedule(op, data);
+        _schedule(op, data);
         vm.expectRevert(GovernanceExecutor.Unauthorized.selector);
         executor.cancel(op);
     }
 
     function testRejectsEarlyAndExpiredExecutionAtExactBoundaries() external {
         (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
-        _schedule(op);
-        vm.warp(op.notBefore - 1);
+        _schedule(op, data);
+        vm.warp(block.timestamp + DELAY - 1);
         vm.expectRevert(GovernanceExecutor.NotReady.selector);
         executor.execute(op, data);
-        vm.warp(op.expiresAt);
+        vm.warp(1_000_000 + DELAY + 7 days);
         vm.expectRevert(GovernanceExecutor.Expired.selector);
         executor.execute(op, data);
     }
 
     function testExecutesImmediatelyBeforeExpiry() external {
         (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
-        _schedule(op);
-        vm.warp(op.expiresAt - 1);
+        _schedule(op, data);
+        vm.warp(block.timestamp + DELAY + 7 days - 1);
         executor.execute(op, data);
         assertEq(manager.verificationKey(address(proofSystem)), NEW_KEY);
     }
 
     function testCancellationIsTerminalAndNonceCannotBeReused() external {
         (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
-        bytes32 id = _schedule(op);
+        bytes32 id = _schedule(op, data);
         vm.prank(AUTHORITY);
         executor.cancel(op);
-        assertEq(uint256(executor.status(id)), uint256(GovernanceExecutor.Status.Cancelled));
-        vm.warp(op.notBefore);
+        assertEq(uint256(_status(id)), uint256(GovernanceExecutor.Status.Cancelled));
+        vm.warp(block.timestamp + DELAY);
         vm.expectRevert(GovernanceExecutor.NotScheduled.selector);
         executor.execute(op, data);
-        op.notBefore = uint64(block.timestamp + DELAY);
-        op.expiresAt = op.notBefore + 1 days;
         vm.prank(AUTHORITY);
         vm.expectRevert(GovernanceExecutor.NonceAlreadyUsed.selector);
-        executor.schedule(op);
+        executor.schedule(op, data);
     }
 
     function testCannotCancelExecutedOperation() external {
         (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
-        _schedule(op);
-        vm.warp(op.notBefore);
+        _schedule(op, data);
+        vm.warp(block.timestamp + DELAY);
         executor.execute(op, data);
         vm.prank(AUTHORITY);
         vm.expectRevert(GovernanceExecutor.NotScheduled.selector);
@@ -127,83 +266,84 @@ contract GovernanceExecutorTest is Test {
 
     function testExecutionReplayRejected() external {
         (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
-        _schedule(op);
-        vm.warp(op.notBefore);
+        _schedule(op, data);
+        vm.warp(block.timestamp + DELAY);
         executor.execute(op, data);
         vm.expectRevert(GovernanceExecutor.NotScheduled.selector);
         executor.execute(op, data);
     }
 
     function testNonceCannotScheduleDifferentPayload() external {
-        (GovernanceExecutor.Operation memory op,) = _keyOperation(1);
-        _schedule(op);
-        op.calldataHash = keccak256("different payload");
+        (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
+        _schedule(op, data);
+        data = bytes("different payload");
+        op.calldataHash = keccak256(data);
         vm.prank(AUTHORITY);
         vm.expectRevert(GovernanceExecutor.NonceAlreadyUsed.selector);
-        executor.schedule(op);
+        executor.schedule(op, data);
     }
 
     function testRejectsUnscheduledAndChangedOperation() external {
         (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
         vm.expectRevert(GovernanceExecutor.NotScheduled.selector);
         executor.execute(op, data);
-        _schedule(op);
-        vm.warp(op.notBefore);
-        op.expiresAt += 1;
+        _schedule(op, data);
+        vm.warp(block.timestamp + DELAY);
+        op.nonce += 1;
         vm.expectRevert(GovernanceExecutor.NotScheduled.selector);
         executor.execute(op, data);
     }
 
     function testRejectsChangedCalldata() external {
-        (GovernanceExecutor.Operation memory op,) = _keyOperation(1);
-        _schedule(op);
-        vm.warp(op.notBefore);
+        (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
+        _schedule(op, data);
+        vm.warp(block.timestamp + DELAY);
         vm.expectRevert(GovernanceExecutor.CalldataMismatch.selector);
         executor.execute(op, abi.encodeCall(manager.setThreshold, (0)));
     }
 
     function testRejectsWrongEpochAndSourceDomain() external {
-        (GovernanceExecutor.Operation memory op,) = _keyOperation(1);
+        (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
         op.authorityEpoch = 2;
         vm.prank(AUTHORITY);
         vm.expectRevert(GovernanceExecutor.WrongAuthority.selector);
-        executor.schedule(op);
+        executor.schedule(op, data);
         op.authorityEpoch = 1;
         op.sourceDomain = NEXT_SOURCE;
         vm.prank(AUTHORITY);
         vm.expectRevert(GovernanceExecutor.WrongAuthority.selector);
-        executor.schedule(op);
+        executor.schedule(op, data);
     }
 
-    function testRejectsInvalidWindows() external {
-        (GovernanceExecutor.Operation memory op,) = _keyOperation(1);
-        op.notBefore -= 1;
-        vm.prank(AUTHORITY);
-        vm.expectRevert(GovernanceExecutor.InvalidWindow.selector);
-        executor.schedule(op);
-        op.notBefore += 1;
-        op.expiresAt = op.notBefore;
-        vm.prank(AUTHORITY);
-        vm.expectRevert(GovernanceExecutor.InvalidWindow.selector);
-        executor.schedule(op);
+    function _status(bytes32 id) private view returns (GovernanceExecutor.Status result) {
+        (result,) = executor.entries(id);
+    }
+
+    function testQueueRejectsUnpublishedPayloadAndDerivesWindow() external {
+        (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
+        vm.expectRevert(GovernanceExecutor.CalldataMismatch.selector);
+        _schedule(op, hex"00");
+        bytes32 id = _schedule(op, data);
+        (, uint64 ready) = executor.entries(id);
+        assertEq(ready, block.timestamp + DELAY);
     }
 
     function testRejectsEOAAndSelfTargets() external {
-        (GovernanceExecutor.Operation memory op,) = _keyOperation(1);
+        (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
         op.target = AUTHORITY;
         vm.prank(AUTHORITY);
         vm.expectRevert(GovernanceExecutor.InvalidTarget.selector);
-        executor.schedule(op);
+        executor.schedule(op, data);
         op.target = address(executor);
         vm.prank(AUTHORITY);
         vm.expectRevert(GovernanceExecutor.InvalidTarget.selector);
-        executor.schedule(op);
+        executor.schedule(op, data);
     }
 
     function testTargetWithoutCodeCannotExecute() external {
         (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
-        _schedule(op);
-        vm.warp(op.notBefore);
+        _schedule(op, data);
+        vm.warp(block.timestamp + DELAY);
         vm.etch(op.target, hex"");
         vm.expectRevert(GovernanceExecutor.InvalidTarget.selector);
         executor.execute(op, data);
@@ -215,7 +355,7 @@ contract GovernanceExecutorTest is Test {
         vm.chainId(block.chainid + 1);
         assertNotEq(executor.hashOperation(op), id);
         vm.chainId(block.chainid - 1);
-        GovernanceExecutor other = new GovernanceExecutor(address(eez), 1, AUTHORITY, SOURCE, DELAY);
+        GovernanceExecutor other = new GovernanceExecutor(address(eez), 1, AUTHORITY, SOURCE, committee, DELAY);
         assertNotEq(other.hashOperation(op), id);
         // Explicitly pin the hash preimage: registry and rollup are domain fields,
         // rather than relying on different deployed executor addresses alone.
@@ -228,26 +368,26 @@ contract GovernanceExecutorTest is Test {
         RetryTarget target = new RetryTarget();
         bytes memory data = abi.encodeCall(target.invoke, ());
         GovernanceExecutor.Operation memory op = _operation(1, address(target), data);
-        bytes32 id = _schedule(op);
-        vm.warp(op.notBefore);
+        bytes32 id = _schedule(op, data);
+        vm.warp(block.timestamp + DELAY);
         vm.expectRevert(
             abi.encodeWithSelector(
                 GovernanceExecutor.TargetCallFailed.selector, abi.encodeWithSignature("Error(string)", "try later")
             )
         );
         executor.execute(op, data);
-        assertEq(uint256(executor.status(id)), uint256(GovernanceExecutor.Status.Scheduled));
+        assertEq(uint256(_status(id)), uint256(GovernanceExecutor.Status.Scheduled));
         target.allow();
         assertEq(abi.decode(executor.execute(op, data), (uint256)), 42);
     }
 
     function testReentrancyCannotExecuteAnotherReadyOperation() external {
         (GovernanceExecutor.Operation memory inner, bytes memory data) = _keyOperation(1);
-        _schedule(inner);
+        _schedule(inner, data);
         ReentrantTarget target = new ReentrantTarget(executor, inner, data);
         GovernanceExecutor.Operation memory outer = _operation(2, address(target), abi.encodeCall(target.invoke, ()));
-        _schedule(outer);
-        vm.warp(outer.notBefore);
+        _schedule(outer, abi.encodeCall(target.invoke, ()));
+        vm.warp(block.timestamp + DELAY);
         executor.execute(outer, abi.encodeCall(target.invoke, ()));
         assertEq(target.failure(), GovernanceExecutor.ReentrantExecution.selector);
         assertEq(manager.verificationKey(address(proofSystem)), bytes32(uint256(0x51)));
@@ -257,13 +397,13 @@ contract GovernanceExecutorTest is Test {
 
     function testRotationRequiresDelayAndInvalidatesAllOldOperations() external {
         (GovernanceExecutor.Operation memory stale, bytes memory staleData) = _keyOperation(1);
-        _schedule(stale);
+        _schedule(stale, staleData);
         bytes memory rotation = abi.encodeCall(registry.rotateAuthority, (NEXT_AUTHORITY, NEXT_SOURCE));
         GovernanceExecutor.Operation memory op = _operation(2, address(registry), rotation);
-        _schedule(op);
+        _schedule(op, rotation);
         vm.expectRevert(GovernanceExecutor.NotReady.selector);
         executor.execute(op, rotation);
-        vm.warp(op.notBefore);
+        vm.warp(block.timestamp + DELAY);
         executor.execute(op, rotation);
         assertEq(registry.authority(), NEXT_AUTHORITY);
         assertEq(registry.sourceDomain(), NEXT_SOURCE);
@@ -272,15 +412,15 @@ contract GovernanceExecutorTest is Test {
         executor.execute(stale, staleData);
         vm.prank(AUTHORITY);
         vm.expectRevert(GovernanceExecutor.Unauthorized.selector);
-        executor.schedule(stale);
+        executor.schedule(stale, staleData);
 
         // Nonce 1 may be reused in epoch 2, but still requires a fresh complete delay.
         (GovernanceExecutor.Operation memory fresh, bytes memory freshData) = _keyOperation(1);
         vm.prank(NEXT_AUTHORITY);
-        executor.schedule(fresh);
+        executor.schedule(fresh, freshData);
         vm.expectRevert(GovernanceExecutor.NotReady.selector);
         executor.execute(fresh, freshData);
-        vm.warp(fresh.notBefore);
+        vm.warp(block.timestamp + DELAY);
         executor.execute(fresh, freshData);
         assertEq(manager.verificationKey(address(proofSystem)), NEW_KEY);
     }
@@ -294,8 +434,8 @@ contract GovernanceExecutorTest is Test {
     function testRetiredAuthorityAndDomainCannotBeReactivated() external {
         bytes memory rotation = abi.encodeCall(registry.rotateAuthority, (NEXT_AUTHORITY, NEXT_SOURCE));
         GovernanceExecutor.Operation memory op = _operation(1, address(registry), rotation);
-        _schedule(op);
-        vm.warp(op.notBefore);
+        _schedule(op, rotation);
+        vm.warp(block.timestamp + DELAY);
         executor.execute(op, rotation);
         assertTrue(registry.retiredAuthority(AUTHORITY));
         assertTrue(registry.retiredDomain(SOURCE));
@@ -310,8 +450,8 @@ contract GovernanceExecutorTest is Test {
     function testCanRotateAdapterWithinSameSourceDomain() external {
         bytes memory rotation = abi.encodeCall(registry.rotateAuthority, (NEXT_AUTHORITY, SOURCE));
         GovernanceExecutor.Operation memory op = _operation(1, address(registry), rotation);
-        _schedule(op);
-        vm.warp(op.notBefore);
+        _schedule(op, rotation);
+        vm.warp(block.timestamp + DELAY);
         executor.execute(op, rotation);
         assertEq(registry.epoch(), 2);
         assertEq(registry.sourceDomain(), SOURCE);
@@ -321,15 +461,15 @@ contract GovernanceExecutorTest is Test {
 
     function testRejectsInvalidAuthorityAndConfiguration() external {
         vm.expectRevert(GovernanceExecutor.InvalidConfiguration.selector);
-        new GovernanceExecutor(AUTHORITY, 1, AUTHORITY, SOURCE, DELAY);
+        new GovernanceExecutor(AUTHORITY, 1, AUTHORITY, SOURCE, committee, DELAY);
         vm.expectRevert(GovernanceExecutor.InvalidConfiguration.selector);
-        new GovernanceExecutor(address(eez), 0, AUTHORITY, SOURCE, DELAY);
+        new GovernanceExecutor(address(eez), 0, AUTHORITY, SOURCE, committee, DELAY);
         vm.expectRevert(GovernanceExecutor.InvalidConfiguration.selector);
-        new GovernanceExecutor(address(eez), 1, AUTHORITY, SOURCE, 0);
+        new GovernanceExecutor(address(eez), 1, AUTHORITY, SOURCE, committee, 0);
         vm.expectRevert(AuthorityRegistry.InvalidAuthority.selector);
-        new GovernanceExecutor(address(eez), 1, address(0), SOURCE, DELAY);
+        new GovernanceExecutor(address(eez), 1, address(0), SOURCE, committee, DELAY);
         vm.expectRevert(AuthorityRegistry.InvalidAuthority.selector);
-        new GovernanceExecutor(address(eez), 1, AUTHORITY, bytes32(0), DELAY);
+        new GovernanceExecutor(address(eez), 1, AUTHORITY, bytes32(0), committee, DELAY);
         vm.prank(address(executor));
         vm.expectRevert(AuthorityRegistry.InvalidAuthority.selector);
         registry.rotateAuthority(address(executor), NEXT_SOURCE);
@@ -341,16 +481,16 @@ contract GovernanceExecutorTest is Test {
     function testFuzzPayloadBinding(bytes memory changedData) external {
         (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
         vm.assume(keccak256(changedData) != keccak256(data));
-        _schedule(op);
-        vm.warp(op.notBefore);
+        _schedule(op, data);
+        vm.warp(block.timestamp + DELAY);
         vm.expectRevert(GovernanceExecutor.CalldataMismatch.selector);
         executor.execute(op, changedData);
     }
 
     function testFuzzEarlyExecution(uint64 timestamp) external {
         (GovernanceExecutor.Operation memory op, bytes memory data) = _keyOperation(1);
-        _schedule(op);
-        timestamp = uint64(bound(timestamp, block.timestamp, op.notBefore - 1));
+        _schedule(op, data);
+        timestamp = uint64(bound(timestamp, block.timestamp, block.timestamp + DELAY - 1));
         vm.warp(timestamp);
         vm.expectRevert(GovernanceExecutor.NotReady.selector);
         executor.execute(op, data);
@@ -368,9 +508,9 @@ contract GovernanceExecutorTest is Test {
         return keccak256(abi.encode(executor.DOMAIN(), block.chainid, address(executor), registryAddress, rollupId, op));
     }
 
-    function _schedule(GovernanceExecutor.Operation memory op) private returns (bytes32) {
+    function _schedule(GovernanceExecutor.Operation memory op, bytes memory data) private returns (bytes32) {
         vm.prank(AUTHORITY);
-        return executor.schedule(op);
+        return executor.schedule(op, data);
     }
 
     function _keyOperation(uint64 nonce)
@@ -397,8 +537,7 @@ contract GovernanceExecutorTest is Test {
             sourceDomain: registry.sourceDomain(),
             target: target,
             calldataHash: keccak256(data),
-            notBefore: uint64(block.timestamp + DELAY),
-            expiresAt: uint64(block.timestamp + DELAY + 1 days)
+            origin: GovernanceExecutor.Origin.Governance
         });
     }
 }

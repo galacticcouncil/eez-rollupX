@@ -13,9 +13,9 @@ verification key unchanged.
 
 ## Where governance runs
 
-**All three governance contracts live on L1**, the chain where EEZ settles
-the rollup. L2 runs the execution rules and applications. Hydration OpenGov
-on the Substrate chain is the intended source of decisions.
+**The optional deployment puts all three governance contracts on L1**, where
+EEZ settles the rollup. L2 runs the execution rules and applications.
+Hydration OpenGov on the Substrate chain is the intended source of decisions.
 
 ```text
 Hydration (Substrate)       OpenGov approves an exact call
@@ -23,12 +23,11 @@ Hydration (Substrate)       OpenGov approves an exact call
                            relay and L1 authentication (planned)
                                       |
 Settlement chain (L1)                 v
-                           GovernanceExecutor <--- AuthorityRegistry
-                              |       |       |
-                              |       |       +--> ExecutionUpgradeSchedule
-                              |       |            (release and L2 height)
-                              |       +----------> Manager ProxyAdmin (separate handoff)
-                              +------------------> Rollup manager (keys and threshold)
+                           GovernanceExecutor <--- TC multisig on L1
+                              +--> AuthorityRegistry (roles and epoch)
+                              +--> ExecutionUpgradeSchedule (release and L2 height)
+                              +--> Manager ProxyAdmin (implementation)
+                              +--> Rollup manager (keys and threshold)
 
 Hydration rollup (L2)      Execution rules, precompiles and application state
                            Automatic use of the L1 schedule is still pending.
@@ -47,32 +46,41 @@ passes messages through an L1 inbox to an L2 receiver. The receiver must
 authenticate the Hydration sender and have permission to change the app.
 Passing through that inbox does not authorize a call to the L1 executor.
 
-The planned Technical Committee (TC) multisig would be a second L1 actor.
-It could veto or immediately execute an already approved governance call.
-Its own proposals would wait 30 days and remain subject to a governance veto.
-Fast-tracking publication of a runtime release would still leave the L2
-activation height and the schedule's notice requirements in force.
-
 ## Who can do what?
 
-For a Substrate developer, the closest analogy is a scheduled Root call.
-Authority here comes from the permissions each target grants the executor.
-There is no chain-wide Root origin or on-chain Wasm replacement.
+The [AuthorityRegistry](../../contracts/src/governance/AuthorityRegistry.sol)
+identifies a governance address and a distinct Technical Committee (TC)
+contract. The [GovernanceExecutor](../../contracts/src/governance/GovernanceExecutor.sol)
+can call contracts on L1 with the permissions they grant it. It forwards no ETH.
+For a Substrate developer, the closest analogy is a scheduled Root call with
+authority limited to specific contracts.
 
-| Component | Role |
-| --- | --- |
-| [AuthorityRegistry](../../contracts/src/governance/AuthorityRegistry.sol) | Identifies the one L1 address allowed to queue or cancel operations. This could be a multisig. |
-| [GovernanceExecutor](../../contracts/src/governance/GovernanceExecutor.sol) | Enforces a delay, then calls the approved target with the exact approved arguments. It sends no ETH with the call. |
-| [ExecutionUpgradeSchedule](../../contracts/src/governance/ExecutionUpgradeSchedule.sol) | Records the release assigned to each range of L2 block heights. Only the executor can change the schedule. |
-| [hydration-governance](../../crates/hydration-governance/src/lib.rs) | Reads finalized L1 state and models runtime selection locally. No production binary uses it. |
+| Who queues the call | Normal wait on L1 | Who can execute early | Who can stop it |
+| --- | --- | --- | --- |
+| Governance | 24 hours by default | TC, with the exact approved call | TC veto or governance withdrawal |
+| TC multisig | 30 days | Nobody | Governance veto or TC withdrawal |
 
-The registry also stores a source identifier (`sourceDomain`) and an authority
-generation (`epoch`). Rotating the authority requires a timelocked call to
-`rotateAuthority`. It increments the epoch, invalidates outstanding operations
-from the old epoch and retires the old address and any departed domain.
-Already recorded releases remain in the schedule. Connecting Hydration OpenGov
-would require an adapter that authenticates its decisions. A domain label alone
-provides no such authentication.
+The clock starts when the queue transaction lands on L1. After the wait,
+anyone can execute for seven days. The deadline is exclusive. A veto or
+withdrawal calls `cancel(operation)` directly and is final. In particular,
+the TC cannot veto a governance cancellation. Once a call matures, the first
+successful execution or cancellation wins.
+
+For an urgent manager change, governance queues the exact call and the TC
+calls `execute(operation, data)` immediately. This skips only the executor
+delay. It cannot accelerate a referendum or deliver a missing message. If
+governance is unavailable, the TC can instead queue its own recovery call,
+including a change of authority. **After 30 days, a TC proposal can exercise
+all permissions held by the executor unless governance has cancelled it.**
+
+Both roles use independent nonces within a shared `epoch`. Changing either
+address through `rotateAuthority` or `rotateCommittee` increments the epoch,
+invalidates both queues and retires the replaced address. A departed governance
+domain is retired too. Existing entries in the runtime schedule stay intact.
+
+When monitoring the queue, check the operation's epoch against the registry
+and compare the L1 timestamp with `expiresAt`. Rotation and expiry can leave
+an entry marked `Scheduled` even though it can no longer execute.
 
 ## What the executor can change
 
@@ -80,12 +88,13 @@ provides no such authentication.
   it can call owner functions such as `setThreshold` and `updateVerificationKey`.
   [RehearseGovernance](../../contracts/script/RehearseGovernance.s.sol) changes
   a key, rotates the authority and shows why an old queued call fails.
-- **Contract implementation.** The manager's ProxyAdmin has a separate owner.
-  Whoever controls it can replace the implementation outside the manager's
-  operational timelock. The [proxy integration test](../../contracts/test/GovernanceProxyIntegration.t.sol)
-  shows how a separate ProxyAdmin handoff brings `upgradeAndCall` under the timelock.
-- **Runtime schedule.** A call to the schedule publishes a release and an L2
-  height. The following example traces that call from approval to lookup.
+- **Contract implementation.** The manager and its ProxyAdmin have separate
+  owners. The optional handoff transfers both to the executor. The
+  [proxy test](../../contracts/test/GovernanceProxyIntegration.t.sol) shows
+  why transferring only the manager leaves implementation upgrades outside
+  the queue.
+- **Runtime schedule.** A call to [ExecutionUpgradeSchedule](../../contracts/src/governance/ExecutionUpgradeSchedule.sol)
+  publishes a release and an L2 height. The following example traces that call from approval to lookup.
 
 ## Walkthrough from V0 to V1 at block 1,000
 
@@ -115,10 +124,11 @@ omits extra Hydration and RollupX configuration.
 ### 2. Queue the exact call on L1
 
 The authority encodes `ExecutionUpgradeSchedule.schedule(V0.releaseHash, V1, 1000)`
-and calls `GovernanceExecutor.schedule(operation)`. The operation includes the
-target, calldata hash, epoch, source domain, single-use nonce, earliest execution
-time and expiry. `hashOperation` also binds it to the L1 chain, executor, EEZ
-registry and rollup.
+and calls `GovernanceExecutor.schedule(operation, data)`. The executor checks
+the calldata hash and publishes the full call, its origin and both deadlines
+in `OperationScheduled`. Reviewers can decode the call before it executes.
+`hashOperation` binds the origin, epoch, domain, nonce, target and calldata
+hash to this chain, executor, EEZ registry and rollup.
 
 **The two calls named `schedule` happen at different times.** At this point
 only the executor has a pending operation. The script checks that
@@ -139,17 +149,17 @@ height, deployment, L2 genesis and block interval into an upgrade ID.
 
 | Seconds since fixture genesis | What happens |
 | ---: | --- |
-| 0 | The authority queues the call. The executor requires a 100-second delay. |
+| 0 | The authority queues the call. The rehearsal uses a 100-second governance delay. |
 | 100 | The script executes the call. The 1,900 seconds remaining exceed the required 1,000 seconds of notice. |
-| 500 | The original execution window closes. The recorded release remains in place. |
 | 1,800 | The 200-second cancellation cutoff takes effect. Cancellation must execute strictly before this point. |
 | 2,000 | Expected time of L2 block 1,000. The script checks the lookup without producing this block. |
 
-**Cancellation depends on the stage.** Before execution, the authority can
-call `GovernanceExecutor.cancel`. The nonce stays consumed. After execution,
-removing the one pending release requires a new timelocked call to
-`ExecutionUpgradeSchedule.cancel(upgradeId)`. It must reach the schedule more
-than `CANCEL_NOTICE` seconds before activation. Historical entries stay intact.
+**Cancellation depends on the stage.** Before execution, either role can
+cancel the queued operation. The nonce stays consumed. After publication,
+removing the pending release requires a new operation targeting
+`ExecutionUpgradeSchedule.cancel(upgradeId)`. Even a TC fast-track must respect
+`MIN_NOTICE` for publication and `CANCEL_NOTICE` for removal. Neither role
+can rewrite past entries.
 
 ### 4. Look up the scheduled rules
 
@@ -231,15 +241,15 @@ forge script --root contracts contracts/script/RehearseExecutionUpgrade.s.sol:Re
 ## Optional handoff on a fresh test network
 
 Normal startup skips governance deployment. Read the [deployment runbook](../runbooks/chiado-deployment.md)
-first. Use an initialized, registered Core manager proxy owned by the broadcasting
-account. This procedure cannot migrate an older network into the offline profile.
+first. Use an initialized, registered Core manager proxy. The signer must own
+both the manager and its ProxyAdmin. Reserve that account exclusively until
+both transfers are confirmed. The wrapper stops if either owner differs.
 
-[DeployGovernanceExecutor](../../contracts/script/DeployGovernanceExecutor.s.sol)
-checks registration and ownership before transferring the manager.
-[DeployRuntimeGovernance](../../contracts/script/DeployRuntimeGovernance.s.sol)
-also deploys the schedule and requires `min_notice > min_delay + cancel_notice`
-so there is time to cancel. Both leave ProxyAdmins, recovery roles and the
-attester with their existing owners.
+The executor is immutable. The new operation ABI, event layout, and
+`HYDRATION_EEZ_GOVERNANCE_V2` domain require matching callers and indexers.
+Use a fresh deployment with new reader pins. Existing executors and pending
+calls stay on their original version. There is no automatic migration or
+rollback of ownership. Chain history and the Rust pins format are unchanged.
 
 The [deployment wrapper](../../scripts/deploy-runtime-governance.sh) defaults
 to simulation. It validates the L1 chain, registry, rollup and local reader
@@ -251,10 +261,25 @@ loader. Prepare a public JSON configuration with these fields.
 | --- | --- |
 | `l1_chain_id`, `manager`, `eez_registry`, `rollup_id` | Match the existing deployment. |
 | `authority`, `source_domain` | Initial authority address and nonzero bytes32 domain. |
-| `min_delay`, `min_notice`, `cancel_notice` | Positive intervals in seconds. |
+| `technical_committee` | Deployed TC multisig address. Verify its signers and threshold independently. The registry checks code presence and role separation. |
+| `manager_proxy_admin` | The manager's ERC-1967 ProxyAdmin contract address, distinct from its owner. |
+| `min_delay` | Optional governance delay in seconds. Defaults to 86,400. Allowed range is 1 second through 23 days. |
+| `min_notice`, `cancel_notice`, `finality_budget` | Positive intervals in seconds as described below. |
 | `genesis_release` | All five release fields above with version 0 and bytes32 hashes and key. |
 | `supported_releases` | Optional local list including the exact genesis release. Defaults to genesis only. |
 | `max_entries` | Optional history bound from 1 to 100,000. Defaults to 100. |
+
+Set `min_notice > 2 × min_delay + cancel_notice`. This leaves time for two
+delays if a role change invalidates a promptly queued cancellation. Allow
+extra time for detection, voting and inclusion. Repeated rotations can still
+exhaust that window.
+
+Choose `finality_budget` to cover expected L1 finality lag and reader refresh
+latency. The wrapper requires `cancel_notice > finality_budget`. The budget
+is supplied by the operator. If finality stalls, the reader still refuses
+stale lookups. For example, a 30-minute budget, one-hour cancellation notice
+and seven-day minimum notice fit the default governance delay. The 200-second
+fixture above is unsuitable for a network with a 15-minute finality lag.
 
 If supplied, `l2_block_seconds` and the environment variable
 `EEZ_L2_BLOCK_TIME_MS` must match the rendered genesis in their respective units.
@@ -267,10 +292,23 @@ bash scripts/deploy-runtime-governance.sh datadir/governance.json \
   datadir/genesis.json datadir/governance-pins.json --account dev-admin --sender "$CURRENT_OWNER"
 ```
 
-Add `--broadcast` only for an intentional ownership transfer. Deploying the
-executor, deploying the schedule and transferring ownership are three separate
-transactions. If any step or the pins write fails, inspect receipts and current
-ownership before retrying. The wrapper refuses to overwrite an existing pins file.
+Simulation checks the deployment and current owners. Add `--broadcast` only
+when authorizing **both** transfers. The wrapper uses `--slow` for each phase.
+
+1. [DeployRuntimeGovernance](../../contracts/script/DeployRuntimeGovernance.s.sol)
+   deploys the executor with its registry, then the schedule. The wrapper checks
+   for code at both confirmed addresses and verifies the schedule's executor.
+2. [DeployGovernanceExecutor.handoff](../../contracts/script/DeployGovernanceExecutor.s.sol)
+   checks the roles, delay, rollup and owners again. It transfers the manager,
+   then the manager's ProxyAdmin. The wrapper checks both owners before writing
+   pins. Other ProxyAdmins, recovery roles and the attester stay unchanged.
+
+For an executor without a schedule, run `DeployGovernanceExecutor.run` and
+`handoff` separately with the same configuration and `--slow`. Verify the
+confirmed executor before the second call. Transactions are independent.
+On partial failure, inspect receipts, contract code and both owners before
+resuming. If only the admin transfer remains, the current admin owner must
+complete it separately. Never rerun deployment blindly or overwrite old pins.
 
 After broadcast, verify the recorded contract code hashes against the build.
 Forge prints `GOVERNANCE_EXECUTOR`. The registry and schedule retain the

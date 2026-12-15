@@ -18,6 +18,8 @@ contract RehearseGovernance is Script {
     uint64 private constant DELAY = 1 days;
 
     function run() external {
+        address committee = address(0xC011);
+        vm.etch(committee, hex"00");
         EEZ eez = EEZ(address(new EEZProxy(address(new EEZ(address(0xCAFE))), BOOTSTRAP)));
         ECDSAProofSystem proofSystem = new ECDSAProofSystem(address(0x51));
         address[] memory systems = new address[](1);
@@ -35,7 +37,8 @@ contract RehearseGovernance is Script {
         );
         vm.prank(BOOTSTRAP);
         uint64 rollupId = eez.registerRollup(address(manager), keccak256("initial root"));
-        GovernanceExecutor executor = new GovernanceExecutor(address(eez), rollupId, BOOTSTRAP, SOURCE, DELAY);
+        GovernanceExecutor executor =
+            new GovernanceExecutor(address(eez), rollupId, BOOTSTRAP, SOURCE, committee, DELAY);
         vm.prank(BOOTSTRAP);
         manager.transferOwnership(address(executor));
         require(manager.owner() == address(executor), "handoff failed");
@@ -44,9 +47,9 @@ contract RehearseGovernance is Script {
         bytes memory data = abi.encodeCall(manager.updateVerificationKey, (address(proofSystem), nextKey));
         GovernanceExecutor.Operation memory op = _operation(executor, 1, address(manager), data);
         vm.prank(BOOTSTRAP);
-        executor.schedule(op);
+        executor.schedule(op, data);
         require(manager.verificationKey(address(proofSystem)) == keys[0], "executed before delay");
-        vm.warp(op.notBefore);
+        vm.warp(block.timestamp + DELAY);
         executor.execute(op, data);
         require(manager.verificationKey(address(proofSystem)) == nextKey, "key update failed");
 
@@ -54,13 +57,13 @@ contract RehearseGovernance is Script {
         data = abi.encodeCall(manager.setThreshold, (2));
         GovernanceExecutor.Operation memory stale = _operation(executor, 2, address(manager), data);
         vm.prank(BOOTSTRAP);
-        executor.schedule(stale);
+        executor.schedule(stale, data);
         AuthorityRegistry registry = executor.AUTHORITY_REGISTRY();
         bytes memory rotation = abi.encodeCall(registry.rotateAuthority, (NATIVE, keccak256("native governance")));
         op = _operation(executor, 3, address(registry), rotation);
         vm.prank(BOOTSTRAP);
-        executor.schedule(op);
-        vm.warp(op.notBefore);
+        executor.schedule(op, rotation);
+        vm.warp(block.timestamp + DELAY);
         executor.execute(op, rotation);
         require(registry.epoch() == 2 && registry.authority() == NATIVE, "cutover failed");
         (bool success, bytes memory reason) = address(executor).call(abi.encodeCall(executor.execute, (stale, data)));
@@ -68,11 +71,26 @@ contract RehearseGovernance is Script {
 
         op = _operation(executor, 1, address(manager), data);
         vm.prank(NATIVE);
-        executor.schedule(op);
-        vm.warp(op.notBefore);
+        executor.schedule(op, data);
+        vm.prank(committee);
         executor.execute(op, data);
-        require(manager.threshold() == 2, "native operation failed");
-        console.log("PASS: handoff, delayed manager change, authority cutover, stale rejection, native execution");
+        require(manager.threshold() == 2, "committee fast-track failed");
+
+        data = abi.encodeCall(manager.setThreshold, (1));
+        op = _operation(executor, 1, address(manager), data);
+        op.origin = GovernanceExecutor.Origin.Committee;
+        vm.prank(committee);
+        executor.schedule(op, data);
+        vm.prank(NATIVE);
+        executor.cancel(op);
+        op.nonce = 2;
+        vm.prank(committee);
+        executor.schedule(op, data);
+        vm.warp(block.timestamp + 30 days);
+        executor.execute(op, data);
+        require(manager.threshold() == 1, "committee recovery failed");
+        console.log("PASS: TC fast-track, governance veto, 30-day recovery");
+        console.log("PASS: handoff, delayed manager change, authority cutover, stale rejection");
         console.log("GOVERNANCE_EXECUTOR=%s", address(executor));
         console.log("AUTHORITY_REGISTRY=%s", address(registry));
     }
@@ -94,8 +112,7 @@ contract RehearseGovernance is Script {
             sourceDomain: registry.sourceDomain(),
             target: target,
             calldataHash: keccak256(data),
-            notBefore: uint64(block.timestamp + DELAY),
-            expiresAt: uint64(block.timestamp + DELAY + 1 days)
+            origin: GovernanceExecutor.Origin.Governance
         });
     }
 }

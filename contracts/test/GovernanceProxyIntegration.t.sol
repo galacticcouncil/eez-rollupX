@@ -12,6 +12,7 @@ import {GovernanceExecutor} from "../src/governance/GovernanceExecutor.sol";
 contract GovernanceProxyIntegrationTest is Test {
     bytes32 private constant ADMIN_SLOT = bytes32(uint256(keccak256("eip1967.proxy.admin")) - 1);
     bytes32 private constant IMPL_SLOT = bytes32(uint256(keccak256("eip1967.proxy.implementation")) - 1);
+    address private committee;
     address private constant AUTHORITY = address(0xA11CE);
     bytes32 private constant SOURCE = keccak256("bootstrap");
 
@@ -22,7 +23,7 @@ contract GovernanceProxyIntegrationTest is Test {
         assertNotEq(admin.owner(), address(executor));
     }
 
-    function testExplicitAdminHandoffRequiresTimelockForImplementationChange() external {
+    function testExplicitAdminHandoffUsesGovernanceQueueForImplementationChange() external {
         (Rollup manager, GovernanceExecutor executor, ProxyAdmin admin) = _deploy();
         admin.transferOwnership(address(executor));
         Rollup implementation = new Rollup(manager.EEZContract());
@@ -36,14 +37,13 @@ contract GovernanceProxyIntegrationTest is Test {
             sourceDomain: SOURCE,
             target: address(admin),
             calldataHash: keccak256(data),
-            notBefore: uint64(block.timestamp + 100),
-            expiresAt: uint64(block.timestamp + 1_000)
+            origin: GovernanceExecutor.Origin.Governance
         });
         vm.prank(AUTHORITY);
-        executor.schedule(op);
+        executor.schedule(op, data);
         vm.expectRevert(GovernanceExecutor.NotReady.selector);
         executor.execute(op, data);
-        vm.warp(op.notBefore);
+        vm.warp(block.timestamp + 100);
         executor.execute(op, data);
         assertEq(address(uint160(uint256(vm.load(address(manager), IMPL_SLOT)))), address(implementation));
         assertEq(manager.owner(), address(executor));
@@ -51,10 +51,12 @@ contract GovernanceProxyIntegrationTest is Test {
     }
 
     function _deploy() private returns (Rollup manager, GovernanceExecutor executor, ProxyAdmin admin) {
+        committee = address(0xC011);
+        vm.etch(committee, hex"00");
         EEZ eez = RollupDeployment.deployEEZ(address(0xCAFE), address(this));
         manager = RollupDeployment.deploy(address(eez), address(this), 1, new address[](0), new bytes32[](0));
         uint64 id = eez.registerRollup(address(manager), keccak256("genesis"));
-        executor = new GovernanceExecutor(address(eez), id, AUTHORITY, SOURCE, 100);
+        executor = new GovernanceExecutor(address(eez), id, AUTHORITY, SOURCE, committee, 100);
         admin = ProxyAdmin(address(uint160(uint256(vm.load(address(manager), ADMIN_SLOT)))));
         manager.transferOwnership(address(executor));
     }

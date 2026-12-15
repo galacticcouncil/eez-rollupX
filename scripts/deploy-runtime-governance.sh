@@ -54,35 +54,61 @@ fi
 if [[ -v EEZ_L2_BLOCK_TIME_MS && "$EEZ_L2_BLOCK_TIME_MS" != "${block_seconds}000" ]]; then
     echo "EEZ_L2_BLOCK_TIME_MS disagrees with genesis" >&2; exit 1
 fi
-tuple="$(jq -er --slurpfile preflight "$identity" '
+# Require explicit opt-in to both ownership transfers and a network-specific
+# finality budget. Solidity repeats the role and timing checks before broadcast.
+admin="$(jq -er '.manager_proxy_admin' "$CONFIG")"
+roles="$(jq -er '
+    def address: type == "string" and test("^0x[0-9a-fA-F]{40}$") and . != ("0x" + "0"*40);
+    def seconds: type == "number" and . > 0 and . == floor and . <= 9007199254740991;
+    (if has("min_delay") then .min_delay else 86400 end) as $delay |
+    if ([.manager,.manager_proxy_admin,.authority,.technical_committee] | all(address)) and
+        (.authority | ascii_downcase) != (.technical_committee | ascii_downcase) and
+        (.source_domain | type == "string" and test("^0x[0-9a-fA-F]{64}$")) and
+        ([$delay,.min_notice,.cancel_notice,.finality_budget] | all(seconds)) and
+        .cancel_notice > .finality_budget and .min_notice > 2 * $delay + .cancel_notice
+    then "(" + ([.manager,.manager_proxy_admin,.authority,.source_domain,.technical_committee,$delay] | map(tostring) | join(",")) + ")"
+    else error("invalid governance roles or timing margins") end
+' "$CONFIG")"
+tuple="$(jq -er --arg roles "$roles" --slurpfile preflight "$identity" '
     def release: "(" + ([.runtimeVersion,.releaseHash,.nodeArtifactHash,.guestArtifactHash,.programVKey] | map(tostring) | join(",")) + ")";
     $preflight[0] as $identity |
-    "(" + ([.manager,.authority,.source_domain,.min_delay,$identity.chain_id,$identity.genesis_hash,
-        $identity.genesis_timestamp,$identity.l2_block_seconds,.min_notice,.cancel_notice] | map(tostring) | join(","))
+    "(" + ([$roles,$identity.chain_id,$identity.genesis_hash,
+        $identity.genesis_timestamp,$identity.l2_block_seconds,.min_notice,.cancel_notice,.finality_budget] | map(tostring) | join(","))
         + "," + (.genesis_release | release) + ")"
 ' "$CONFIG")"
 if ! output="$(cd "$REPO/contracts" && forge script script/DeployRuntimeGovernance.s.sol:DeployRuntimeGovernance \
-    --sig 'run((address,address,bytes32,uint64,uint256,bytes32,uint64,uint64,uint64,uint64,(uint32,bytes32,bytes32,bytes32,bytes32)))' \
-    "$tuple" --rpc-url "$EEZ_L1_RPC_URL" "$@")"; then
+    --sig 'run(((address,address,address,bytes32,address,uint64),uint256,bytes32,uint64,uint64,uint64,uint64,uint64,(uint32,bytes32,bytes32,bytes32,bytes32)))' \
+    "$tuple" --slow --rpc-url "$EEZ_L1_RPC_URL" "$@")"; then
     printf '%s\n' "$output" >&2
     echo "deployment failed; inspect broadcast receipts and current owner before retrying" >&2
     exit 1
 fi
 printf '%s\n' "$output"
 if ! "$broadcast"; then
-    echo "Simulation only. No pins written. Add --broadcast for an intentional devnet handoff."
+    echo "Simulation only. Deployment preflight passed. No handoff or pins written. Add --broadcast for an intentional devnet handoff."
     exit 0
 fi
 executor="$(sed -nE 's/.*GOVERNANCE_EXECUTOR=(0x[0-9a-fA-F]{40}).*/\1/p' <<< "$output" | tail -1)"
 schedule="$(sed -nE 's/.*EXECUTION_SCHEDULE=(0x[0-9a-fA-F]{40}).*/\1/p' <<< "$output" | tail -1)"
 [[ -n "$executor" && -n "$schedule" ]] || { echo "cannot identify deployment; inspect broadcast receipts before retrying" >&2; exit 1; }
-owner="$(cast call "$manager" 'owner()(address)' --rpc-url "$EEZ_L1_RPC_URL")"
-[[ "${owner,,}" == "${executor,,}" ]] || { echo "manager handoff incomplete" >&2; exit 1; }
 schedule_code="$(cast code "$schedule" --rpc-url "$EEZ_L1_RPC_URL")"
 executor_code="$(cast code "$executor" --rpc-url "$EEZ_L1_RPC_URL")"
 [[ "$schedule_code" != "0x" && "$executor_code" != "0x" ]] || { echo "deployment code missing" >&2; exit 1; }
 schedule_hash="$(cast keccak "$schedule_code")"
 executor_hash="$(cast keccak "$executor_code")"
+controller="$(cast call "$schedule" 'CONTROLLER()(address)' --rpc-url "$EEZ_L1_RPC_URL")"
+[[ "${controller,,}" == "${executor,,}" ]] || { echo "wrong schedule executor" >&2; exit 1; }
+# Simulate the handoff against the confirmed contracts before signing either transfer.
+if ! (cd "$REPO/contracts" && forge script script/DeployGovernanceExecutor.s.sol:DeployGovernanceExecutor \
+    --sig 'handoff((address,address,address,bytes32,address,uint64),address)' \
+    "$roles" "$executor" --slow --rpc-url "$EEZ_L1_RPC_URL" "$@"); then
+    echo "handoff failed; inspect both owners and receipts before retrying" >&2
+    exit 1
+fi
+for target in "$manager" "$admin"; do
+    owner="$(cast call "$target" 'owner()(address)' --rpc-url "$EEZ_L1_RPC_URL")"
+    [[ "${owner,,}" == "${executor,,}" ]] || { echo "governance handoff incomplete; inspect both owners" >&2; exit 1; }
+done
 # The allowlist is local operator policy; never populate it from on-chain entries.
 # noclobber also protects against a concurrent invocation claiming the same file.
 set -o noclobber

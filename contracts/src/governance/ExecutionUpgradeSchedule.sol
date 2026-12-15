@@ -60,7 +60,8 @@ contract ExecutionUpgradeSchedule {
         if (
             address(executor).code.length == 0 || l2ChainId == 0 || l2GenesisHash == bytes32(0)
                 || l2GenesisTimestamp > block.timestamp || l2BlockSeconds == 0 || minNotice == 0 || cancelNotice == 0
-                || cancelNotice > minNotice
+                // Leave time for one prompt cancellation and a requeue after a role rotation.
+                || uint256(minNotice) <= 2 * uint256(executor.MIN_DELAY()) + cancelNotice
         ) revert InvalidConfiguration();
         _validateRelease(genesis);
         if (genesis.runtimeVersion != 0) revert InvalidRelease();

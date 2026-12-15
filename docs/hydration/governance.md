@@ -10,10 +10,15 @@ on L2. This guide follows a proposed runtime upgrade from V0 to V1 at L2
 block 1,000. It shows how governance publishes the decision on L1 and how
 operators can check which version applies on either side of that boundary.
 
-**Can blocks produced under V0 still settle at or after block 1,000?** Yes.
-This proof of concept records the approved release and activation height.
-The Composer, followers, offline signer and L1 verifier still use the existing
-rules. Publishing a release leaves the manager's verification key unchanged.
+**What happens at L2 block 1,000 in this example?** Anyone looking up block
+999 sees V0. Looking up block 1,000 returns V1. That tells operators which
+rules governance approved for each block.
+
+Publishing the schedule does **not** switch the software that produces or
+checks blocks. L1 also keeps its existing verification key. So if a node
+still uses V0 for block 1,000, that block can settle as long as it passes
+the existing checks. [Enforcing V1](#what-production-enforcement-would-require)
+is a separate step.
 
 ## Where governance runs
 

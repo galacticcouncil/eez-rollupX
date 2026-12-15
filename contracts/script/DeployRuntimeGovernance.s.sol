@@ -4,7 +4,7 @@ pragma solidity 0.8.34;
 import {Script, console} from "forge-std/Script.sol";
 import {EEZ} from "eez-core-protocol/src/EEZ.sol";
 import {Rollup} from "eez-core-protocol/src/rollupContract/Rollup.sol";
-import {UpgradeController} from "../src/governance/UpgradeController.sol";
+import {GovernanceExecutor} from "../src/governance/GovernanceExecutor.sol";
 import {ExecutionUpgradeSchedule} from "../src/governance/ExecutionUpgradeSchedule.sol";
 
 /// @notice Explicit opt-in devnet deployment. Run as the manager's owner.
@@ -27,7 +27,7 @@ contract DeployRuntimeGovernance is Script {
 
     function run(Deployment memory d)
         external
-        returns (UpgradeController controller, ExecutionUpgradeSchedule schedule)
+        returns (GovernanceExecutor executor, ExecutionUpgradeSchedule schedule)
     {
         Rollup manager = Rollup(d.manager);
         uint64 rollupId = manager.rollupId();
@@ -38,9 +38,9 @@ contract DeployRuntimeGovernance is Script {
         vm.startBroadcast();
         (, address broadcaster,) = vm.readCallers();
         require(manager.owner() == broadcaster, "broadcast as current owner");
-        controller = new UpgradeController(manager.EEZContract(), rollupId, d.authority, d.sourceDomain, d.minDelay);
+        executor = new GovernanceExecutor(manager.EEZContract(), rollupId, d.authority, d.sourceDomain, d.minDelay);
         schedule = new ExecutionUpgradeSchedule(
-            controller,
+            executor,
             d.l2ChainId,
             d.l2GenesisHash,
             d.l2GenesisTimestamp,
@@ -49,12 +49,12 @@ contract DeployRuntimeGovernance is Script {
             d.cancelNotice,
             d.genesis
         );
-        manager.transferOwnership(address(controller));
+        manager.transferOwnership(address(executor));
         vm.stopBroadcast();
-        require(manager.owner() == address(controller), "ownership handoff failed");
-        console.log("UPGRADE_CONTROLLER=%s", address(controller));
+        require(manager.owner() == address(executor), "ownership handoff failed");
+        console.log("GOVERNANCE_EXECUTOR=%s", address(executor));
         console.log("EXECUTION_SCHEDULE=%s", address(schedule));
-        console.log("AUTHORITY_REGISTRY=%s", address(controller.AUTHORITY_REGISTRY()));
+        console.log("AUTHORITY_REGISTRY=%s", address(executor.AUTHORITY_REGISTRY()));
         console.log("Manager owner only: ProxyAdmin and recovery ownership are unchanged.");
     }
 }

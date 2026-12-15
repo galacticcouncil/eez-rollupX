@@ -73,24 +73,24 @@ if ! "$broadcast"; then
     echo "Simulation only. No pins written. Add --broadcast for an intentional devnet handoff."
     exit 0
 fi
-controller="$(sed -nE 's/.*UPGRADE_CONTROLLER=(0x[0-9a-fA-F]{40}).*/\1/p' <<< "$output" | tail -1)"
+executor="$(sed -nE 's/.*GOVERNANCE_EXECUTOR=(0x[0-9a-fA-F]{40}).*/\1/p' <<< "$output" | tail -1)"
 schedule="$(sed -nE 's/.*EXECUTION_SCHEDULE=(0x[0-9a-fA-F]{40}).*/\1/p' <<< "$output" | tail -1)"
-[[ -n "$controller" && -n "$schedule" ]] || { echo "cannot identify deployment; inspect broadcast receipts before retrying" >&2; exit 1; }
+[[ -n "$executor" && -n "$schedule" ]] || { echo "cannot identify deployment; inspect broadcast receipts before retrying" >&2; exit 1; }
 owner="$(cast call "$manager" 'owner()(address)' --rpc-url "$EEZ_L1_RPC_URL")"
-[[ "${owner,,}" == "${controller,,}" ]] || { echo "manager handoff incomplete" >&2; exit 1; }
+[[ "${owner,,}" == "${executor,,}" ]] || { echo "manager handoff incomplete" >&2; exit 1; }
 schedule_code="$(cast code "$schedule" --rpc-url "$EEZ_L1_RPC_URL")"
-controller_code="$(cast code "$controller" --rpc-url "$EEZ_L1_RPC_URL")"
-[[ "$schedule_code" != "0x" && "$controller_code" != "0x" ]] || { echo "deployment code missing" >&2; exit 1; }
+executor_code="$(cast code "$executor" --rpc-url "$EEZ_L1_RPC_URL")"
+[[ "$schedule_code" != "0x" && "$executor_code" != "0x" ]] || { echo "deployment code missing" >&2; exit 1; }
 schedule_hash="$(cast keccak "$schedule_code")"
-controller_hash="$(cast keccak "$controller_code")"
+executor_hash="$(cast keccak "$executor_code")"
 # The allowlist is local operator policy; never populate it from on-chain entries.
 # noclobber also protects against a concurrent invocation claiming the same file.
 set -o noclobber
-jq --arg schedule "$schedule" --arg controller "$controller" \
-    --arg schedule_hash "$schedule_hash" --arg controller_hash "$controller_hash" '
+jq --arg schedule "$schedule" --arg executor "$executor" \
+    --arg schedule_hash "$schedule_hash" --arg executor_hash "$executor_hash" '
     . as $identity |
-    {schedule:$schedule, schedule_code_hash:$schedule_hash, controller:$controller,
-     controller_code_hash:$controller_hash,
+    {schedule:$schedule, schedule_code_hash:$schedule_hash, controller:$executor,
+     controller_code_hash:$executor_hash,
      l2_chain_id:($identity.chain_id | tostring), l2_genesis_hash:$identity.genesis_hash,
      l2_genesis_timestamp:$identity.genesis_timestamp, l2_block_seconds:$identity.l2_block_seconds}
      + $identity.reader_policy

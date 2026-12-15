@@ -8,7 +8,7 @@ import {EEZProxy} from "eez-core-protocol/src/proxy/EEZProxy.sol";
 import {TransparentUpgradeableProxy} from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
 import {ECDSAProofSystem} from "../src/ECDSAProofSystem.sol";
 import {AuthorityRegistry} from "../src/governance/AuthorityRegistry.sol";
-import {UpgradeController} from "../src/governance/UpgradeController.sol";
+import {GovernanceExecutor} from "../src/governance/GovernanceExecutor.sol";
 
 /// @notice Local simulation only: no RPC, funded keys, broadcast, or public deployment.
 contract RehearseGovernance is Script {
@@ -35,61 +35,60 @@ contract RehearseGovernance is Script {
         );
         vm.prank(BOOTSTRAP);
         uint64 rollupId = eez.registerRollup(address(manager), keccak256("initial root"));
-        UpgradeController controller = new UpgradeController(address(eez), rollupId, BOOTSTRAP, SOURCE, DELAY);
+        GovernanceExecutor executor = new GovernanceExecutor(address(eez), rollupId, BOOTSTRAP, SOURCE, DELAY);
         vm.prank(BOOTSTRAP);
-        manager.transferOwnership(address(controller));
-        require(manager.owner() == address(controller), "handoff failed");
+        manager.transferOwnership(address(executor));
+        require(manager.owner() == address(executor), "handoff failed");
 
         bytes32 nextKey = keccak256("rehearsal version two");
         bytes memory data = abi.encodeCall(manager.updateVerificationKey, (address(proofSystem), nextKey));
-        UpgradeController.Operation memory op = _operation(controller, 1, address(manager), data);
+        GovernanceExecutor.Operation memory op = _operation(executor, 1, address(manager), data);
         vm.prank(BOOTSTRAP);
-        controller.schedule(op);
+        executor.schedule(op);
         require(manager.verificationKey(address(proofSystem)) == keys[0], "executed before delay");
         vm.warp(op.notBefore);
-        controller.execute(op, data);
+        executor.execute(op, data);
         require(manager.verificationKey(address(proofSystem)) == nextKey, "key update failed");
 
         // One queued epoch-1 operation must become unexecutable at rotation.
         data = abi.encodeCall(manager.setThreshold, (2));
-        UpgradeController.Operation memory stale = _operation(controller, 2, address(manager), data);
+        GovernanceExecutor.Operation memory stale = _operation(executor, 2, address(manager), data);
         vm.prank(BOOTSTRAP);
-        controller.schedule(stale);
-        AuthorityRegistry registry = controller.AUTHORITY_REGISTRY();
+        executor.schedule(stale);
+        AuthorityRegistry registry = executor.AUTHORITY_REGISTRY();
         bytes memory rotation = abi.encodeCall(registry.rotateAuthority, (NATIVE, keccak256("native governance")));
-        op = _operation(controller, 3, address(registry), rotation);
+        op = _operation(executor, 3, address(registry), rotation);
         vm.prank(BOOTSTRAP);
-        controller.schedule(op);
+        executor.schedule(op);
         vm.warp(op.notBefore);
-        controller.execute(op, rotation);
+        executor.execute(op, rotation);
         require(registry.epoch() == 2 && registry.authority() == NATIVE, "cutover failed");
-        (bool success, bytes memory reason) =
-            address(controller).call(abi.encodeCall(controller.execute, (stale, data)));
-        require(!success && bytes4(reason) == UpgradeController.WrongAuthority.selector, "stale operation accepted");
+        (bool success, bytes memory reason) = address(executor).call(abi.encodeCall(executor.execute, (stale, data)));
+        require(!success && bytes4(reason) == GovernanceExecutor.WrongAuthority.selector, "stale operation accepted");
 
-        op = _operation(controller, 1, address(manager), data);
+        op = _operation(executor, 1, address(manager), data);
         vm.prank(NATIVE);
-        controller.schedule(op);
+        executor.schedule(op);
         vm.warp(op.notBefore);
-        controller.execute(op, data);
+        executor.execute(op, data);
         require(manager.threshold() == 2, "native operation failed");
         console.log("PASS: handoff, delayed manager change, authority cutover, stale rejection, native execution");
-        console.log("UPGRADE_CONTROLLER=%s", address(controller));
+        console.log("GOVERNANCE_EXECUTOR=%s", address(executor));
         console.log("AUTHORITY_REGISTRY=%s", address(registry));
     }
 
     function _operation(
-        UpgradeController controller,
+        GovernanceExecutor executor,
         uint64 nonce,
         address target,
         bytes memory data
     )
         private
         view
-        returns (UpgradeController.Operation memory)
+        returns (GovernanceExecutor.Operation memory)
     {
-        AuthorityRegistry registry = controller.AUTHORITY_REGISTRY();
-        return UpgradeController.Operation({
+        AuthorityRegistry registry = executor.AUTHORITY_REGISTRY();
+        return GovernanceExecutor.Operation({
             authorityEpoch: registry.epoch(),
             nonce: nonce,
             sourceDomain: registry.sourceDomain(),

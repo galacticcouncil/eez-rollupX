@@ -4,7 +4,7 @@ pragma solidity 0.8.34;
 import {Test} from "forge-std/Test.sol";
 import {RollupDeployment} from "./utils/RollupDeployment.sol";
 import {EEZ} from "eez-core-protocol/src/EEZ.sol";
-import {UpgradeController} from "../src/governance/UpgradeController.sol";
+import {GovernanceExecutor} from "../src/governance/GovernanceExecutor.sol";
 import {ExecutionUpgradeSchedule} from "../src/governance/ExecutionUpgradeSchedule.sol";
 
 contract ExecutionUpgradeScheduleTest is Test {
@@ -16,14 +16,14 @@ contract ExecutionUpgradeScheduleTest is Test {
     uint64 private constant CANCEL_NOTICE = 200;
     uint64 private constant ACTIVATION = 1_000;
 
-    UpgradeController private controller;
+    GovernanceExecutor private executor;
     ExecutionUpgradeSchedule private schedule;
     uint64 private nonce;
 
     function setUp() external {
         vm.warp(GENESIS_TIME);
         EEZ eez = RollupDeployment.deployEEZ(address(0xCAFE), address(this));
-        controller = new UpgradeController(address(eez), 1, AUTHORITY, SOURCE, DELAY);
+        executor = new GovernanceExecutor(address(eez), 1, AUTHORITY, SOURCE, DELAY);
         schedule = _deploy(2, NOTICE, CANCEL_NOTICE, _release(0));
     }
 
@@ -47,12 +47,12 @@ contract ExecutionUpgradeScheduleTest is Test {
         returns (ExecutionUpgradeSchedule)
     {
         return new ExecutionUpgradeSchedule(
-            controller, 31338, keccak256("L2 genesis"), GENESIS_TIME, period, notice, cancellation, genesis
+            executor, 31338, keccak256("L2 genesis"), GENESIS_TIME, period, notice, cancellation, genesis
         );
     }
 
-    function _queue(bytes memory data) private returns (UpgradeController.Operation memory op) {
-        op = UpgradeController.Operation({
+    function _queue(bytes memory data) private returns (GovernanceExecutor.Operation memory op) {
+        op = GovernanceExecutor.Operation({
             authorityEpoch: 1,
             nonce: nonce++,
             sourceDomain: SOURCE,
@@ -62,15 +62,15 @@ contract ExecutionUpgradeScheduleTest is Test {
             expiresAt: uint64(block.timestamp + DELAY + 5_000)
         });
         vm.prank(AUTHORITY);
-        controller.schedule(op);
+        executor.schedule(op);
     }
 
     function _enact() private returns (bytes32 id) {
         ExecutionUpgradeSchedule.Release memory next = _release(1);
         bytes memory data = abi.encodeCall(schedule.schedule, (_release(0).releaseHash, next, ACTIVATION));
-        UpgradeController.Operation memory op = _queue(data);
+        GovernanceExecutor.Operation memory op = _queue(data);
         vm.warp(op.notBefore);
-        controller.execute(op, data);
+        executor.execute(op, data);
         return schedule.hashUpgrade(_release(0).releaseHash, next, ACTIVATION);
     }
 
@@ -101,43 +101,43 @@ contract ExecutionUpgradeScheduleTest is Test {
 
     function testNoticeStartsAtExecutionNotQueueTime() external {
         bytes memory data = abi.encodeCall(schedule.schedule, (_release(0).releaseHash, _release(1), ACTIVATION));
-        UpgradeController.Operation memory op = _queue(data);
+        GovernanceExecutor.Operation memory op = _queue(data);
         vm.warp(GENESIS_TIME + 1_001);
         vm.expectRevert(
             abi.encodeWithSelector(
-                UpgradeController.TargetCallFailed.selector,
+                GovernanceExecutor.TargetCallFailed.selector,
                 abi.encodeWithSelector(ExecutionUpgradeSchedule.InsufficientNotice.selector)
             )
         );
-        controller.execute(op, data);
+        executor.execute(op, data);
         assertEq(schedule.entryCount(), 1);
-        assertEq(uint256(controller.status(controller.hashOperation(op))), uint256(UpgradeController.Status.Scheduled));
+        assertEq(uint256(executor.status(executor.hashOperation(op))), uint256(GovernanceExecutor.Status.Scheduled));
     }
 
     function testExactNoticeBoundary() external {
         vm.warp(GENESIS_TIME + 1_000);
-        vm.prank(address(controller));
+        vm.prank(address(executor));
         schedule.schedule(_release(0).releaseHash, _release(1), ACTIVATION);
         assertEq(schedule.entryCount(), 2);
     }
 
     function testOnlyOnePendingUpgradeAndNoVersionSkips() external {
-        vm.prank(address(controller));
+        vm.prank(address(executor));
         vm.expectRevert(ExecutionUpgradeSchedule.InvalidRelease.selector);
         schedule.schedule(_release(0).releaseHash, _release(2), ACTIVATION);
         _enact();
-        vm.prank(address(controller));
+        vm.prank(address(executor));
         vm.expectRevert(ExecutionUpgradeSchedule.PendingUpgrade.selector);
         schedule.schedule(_release(1).releaseHash, _release(2), 2_000);
     }
 
     function testRejectsWrongPredecessorAndMissingArtifact() external {
-        vm.prank(address(controller));
+        vm.prank(address(executor));
         vm.expectRevert(ExecutionUpgradeSchedule.WrongPredecessor.selector);
         schedule.schedule(bytes32(0), _release(1), ACTIVATION);
         ExecutionUpgradeSchedule.Release memory next = _release(1);
         next.guestArtifactHash = bytes32(0);
-        vm.prank(address(controller));
+        vm.prank(address(executor));
         vm.expectRevert(ExecutionUpgradeSchedule.InvalidRelease.selector);
         schedule.schedule(_release(0).releaseHash, next, ACTIVATION);
     }
@@ -145,13 +145,13 @@ contract ExecutionUpgradeScheduleTest is Test {
     function testCancellationViaTimelockRetainsReplayProtection() external {
         bytes32 id = _enact();
         bytes memory data = abi.encodeCall(schedule.cancel, (id));
-        UpgradeController.Operation memory op = _queue(data);
+        GovernanceExecutor.Operation memory op = _queue(data);
         vm.warp(op.notBefore);
-        controller.execute(op, data);
+        executor.execute(op, data);
         assertEq(schedule.entryCount(), 1);
         assertEq(schedule.releaseAt(ACTIVATION).runtimeVersion, 0);
         assertTrue(schedule.used(id));
-        vm.prank(address(controller));
+        vm.prank(address(executor));
         vm.expectRevert(ExecutionUpgradeSchedule.AlreadyUsed.selector);
         schedule.schedule(_release(0).releaseHash, _release(1), ACTIVATION);
     }
@@ -159,11 +159,11 @@ contract ExecutionUpgradeScheduleTest is Test {
     function testCannotCancelAtOrInsideSafetyWindow() external {
         bytes32 id = _enact();
         vm.warp(schedule.activationTimestamp(ACTIVATION) - CANCEL_NOTICE);
-        vm.prank(address(controller));
+        vm.prank(address(executor));
         vm.expectRevert(ExecutionUpgradeSchedule.CancellationTooLate.selector);
         schedule.cancel(id);
         vm.warp(schedule.activationTimestamp(ACTIVATION));
-        vm.prank(address(controller));
+        vm.prank(address(executor));
         vm.expectRevert(ExecutionUpgradeSchedule.CancellationTooLate.selector);
         schedule.cancel(id);
     }
@@ -171,31 +171,31 @@ contract ExecutionUpgradeScheduleTest is Test {
     function testCancellationImmediatelyBeforeSafetyWindow() external {
         bytes32 id = _enact();
         vm.warp(schedule.activationTimestamp(ACTIVATION) - CANCEL_NOTICE - 1);
-        vm.prank(address(controller));
+        vm.prank(address(executor));
         schedule.cancel(id);
         assertEq(schedule.entryCount(), 1);
     }
 
-    function testCancelledControllerOperationDoesNotRewriteEnactedSchedule() external {
+    function testCancelledExecutorOperationDoesNotRewriteEnactedSchedule() external {
         bytes32 id = _enact();
         bytes memory data = abi.encodeCall(schedule.cancel, (id));
-        UpgradeController.Operation memory op = _queue(data);
+        GovernanceExecutor.Operation memory op = _queue(data);
         vm.prank(AUTHORITY);
-        controller.cancel(op);
+        executor.cancel(op);
         assertEq(schedule.releaseAt(ACTIVATION).runtimeVersion, 1);
     }
 
     function testAppendAfterActivationPreservesHistoricalRules() external {
         _enact();
         vm.warp(schedule.activationTimestamp(ACTIVATION));
-        vm.prank(address(controller));
+        vm.prank(address(executor));
         schedule.schedule(_release(1).releaseHash, _release(2), 2_000);
         assertEq(schedule.releaseAt(999).runtimeVersion, 0);
         assertEq(schedule.releaseAt(1_000).runtimeVersion, 1);
         assertEq(schedule.releaseAt(1_999).runtimeVersion, 1);
         assertEq(schedule.releaseAt(2_000).runtimeVersion, 2);
         bytes32 oldId = schedule.entryAt(1).upgradeId;
-        vm.prank(address(controller));
+        vm.prank(address(executor));
         vm.expectRevert(ExecutionUpgradeSchedule.NotPending.selector);
         schedule.cancel(oldId);
     }

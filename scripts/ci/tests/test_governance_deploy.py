@@ -76,7 +76,7 @@ esac
         self.tool("forge", '''
 printf '%s\\n' "$@" > "$FORGE_LOG"
 [[ "${TEST_FORGE_FAIL:-0}" == 0 ]] || { echo 'fixture simulation failed'; exit 93; }
-echo UPGRADE_CONTROLLER=0x4444444444444444444444444444444444444444
+echo GOVERNANCE_EXECUTOR=0x4444444444444444444444444444444444444444
 echo EXECUTION_SCHEDULE=0x5555555555555555555555555555555555555555
 ''')
 
@@ -109,6 +109,7 @@ echo EXECUTION_SCHEDULE=0x5555555555555555555555555555555555555555
         self.assertIn(",1000,1,1000,200,", self.log.read_text())
         self.assertEqual(pins["max_entries"], 100)
         self.assertEqual(pins["controller"], "0x" + "44" * 20)
+        self.assertEqual(pins["controller_code_hash"], "0x" + "99" * 32)
         self.assertEqual(pins["schedule_code_hash"], "0x" + "99" * 32)
 
     def test_wrong_chain_or_timing_never_reaches_forge(self):

@@ -34,7 +34,7 @@ reviewed release manifests; genesis header identity alone is insufficient.
 
 | Source component | Disposition in this port |
 | --- | --- |
-| AuthorityRegistry / UpgradeController | Carried as independent contracts, preserving epoch, nonce and timelock behavior |
+| Authority registry and timelock | Ported as `AuthorityRegistry` and `GovernanceExecutor`, preserving epoch, nonce and timelock behavior |
 | ExecutionUpgradeSchedule | Carried as an opt-in authorization metadata registry; not proof enforcement |
 | Deploy scripts and local rehearsals | Adapted to actual registry/manager proxies and current ownership checks |
 | Finalized reader and local snapshot consistency changes | Carried into an isolated role-free governance library, not the offline signer |
@@ -47,7 +47,7 @@ reviewed release manifests; genesis header identity alone is insufficient.
 ## Permission boundaries
 
 Manager operational ownership and ProxyAdmin ownership are separate. Handing
-the manager to UpgradeController does not timelock implementation upgrades.
+the manager to GovernanceExecutor does not timelock implementation upgrades.
 Registry, manager, L2 EEZ/history/FeeVault ProxyAdmins, recovery and the proof
 attester remain separate authorities unless deliberately transferred under a
 reviewed permission plan. No automatic admin transfer is added here.

@@ -8,7 +8,7 @@ import {AuthorityRegistry} from "./AuthorityRegistry.sol";
 /// @dev Controls the EEZ manager only after its operational ownership handoff;
 ///      ProxyAdmin/recovery ownership is separate. This settlement-chain timelock does not
 ///      enforce an L2-height execution/program schedule. No immediate-execution path.
-contract UpgradeController {
+contract GovernanceExecutor {
     struct Operation {
         uint64 authorityEpoch;
         uint64 nonce;

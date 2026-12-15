@@ -19,7 +19,7 @@ the repository's [agent guidance](../AGENTS.md#hydration-documentation).
 | Document | Purpose and status |
 | --- | --- |
 | [Genesis and deployment](hydration/genesis.md) | Optional genesis section, role accounts, counter seed and fresh-network setup; deployment with this profile remains unexercised. |
-| [Governance guide](hydration/governance.md) | Timelock contracts, local rehearsals, reader and optional ownership handoff; no production runtime activation. |
+| [Governance guide](hydration/governance.md) | Follow a V0 to V1 release through GovernanceExecutor, the L1 schedule and the Rust reader. Covers enforcement limits, local rehearsals and optional ownership handoff. |
 | [Governance port design](hydration/governance-port.md) | Source/target revisions, port decisions, permission boundaries and remaining activation design. |
 
 ## Provenance snapshot
@@ -170,9 +170,9 @@ The governance port targets baseline
 `9666c539919cdcebb7d939e30ede133312ba3434` with the same pinned Core revision.
 These paths are subsequent work, not part of the 48-path introduction snapshot:
 
-- Contracts: `contracts/src/governance/{AuthorityRegistry,UpgradeController,ExecutionUpgradeSchedule}.sol`.
-- Deployment and rehearsal: `contracts/script/{DeployUpgradeController,DeployRuntimeGovernance,RehearseGovernance,RehearseExecutionUpgrade}.s.sol`.
-- Contract coverage: `contracts/test/{UpgradeController,ExecutionUpgradeSchedule,DeployUpgradeController,DeployRuntimeGovernance,GovernanceProxyIntegration}.t.sol`.
+- Contracts: `contracts/src/governance/{AuthorityRegistry,GovernanceExecutor,ExecutionUpgradeSchedule}.sol`.
+- Deployment and rehearsal: `contracts/script/{DeployGovernanceExecutor,DeployRuntimeGovernance,RehearseGovernance,RehearseExecutionUpgrade}.s.sol`.
+- Contract coverage: `contracts/test/{GovernanceExecutor,ExecutionUpgradeSchedule,DeployGovernanceExecutor,DeployRuntimeGovernance,GovernanceProxyIntegration}.t.sol`.
 - Isolated library: `crates/hydration-governance/Cargo.toml`, `src/lib.rs`,
   `src/execution_schedule.rs`, `src/execution_schedule/tests.rs`, `src/execution_version.rs`,
   `src/runtime.rs`, `src/runtime/tests.rs`, `examples/runtime_schedule.rs` and

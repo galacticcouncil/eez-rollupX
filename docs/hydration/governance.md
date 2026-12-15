@@ -1,156 +1,245 @@
-# Hydration governance PoC
+# Hydration governance and runtime upgrades
 
-Opt-in port to branch `gov` at target baseline `9666c539`, with pinned Core
-`84a5b5207880f192a6a5896cbfe0bac5249db47f`. Source: the original
-`../eez-rollup0` `runtime_upgrades` checkpoint `2858f7e`, including local
-reader/context follow-up work. See the [port inventory and compatibility boundaries](governance-port.md).
+Hydration can use a timelock on L1 to authorize contract calls. What changes
+depends on the contract receiving the call. Updating a verification key on the
+rollup manager changes what L1 accepts. Scheduling a runtime release records
+which rules should apply from a particular L2 block onward.
 
-This is authorization/rehearsal tooling, not enabled production governance or
-an on-chain executable runtime. The Core pin, genesis, native operations,
-validation identity, registered keys, evm2 engine, and offline signer are unchanged.
+**Can blocks produced under the old rules still settle after that height?**
+Yes. In this proof of concept, the Composer, followers, offline signer and L1
+verifier do not consult the schedule. A batch that satisfies the existing
+settlement checks can still settle. Publishing a release leaves the manager's
+verification key unchanged.
 
-## Components
+## Who can do what?
 
-- [UpgradeController](../../contracts/src/governance/UpgradeController.sol): the authority queues
-  an exact call hash; after an immutable L1-time delay anyone can execute the
-  matching calldata within its expiry window. Epoch/nonces, cancellation,
-  domain binding, target-code checks and an execution reentrancy guard apply.
-  Failed target calls revert the execution and leave the operation retryable.
-- [AuthorityRegistry](../../contracts/src/governance/AuthorityRegistry.sol): stores the current
-  authority/domain/epoch. Rotation goes through the same timelock, retires old
-  authorities/departed domains and invalidates old-epoch queued operations.
-  An address/domain is not proof of an OpenGov decision; authentication adapters
-  and native voting are not implemented.
-- [ExecutionUpgradeSchedule](../../contracts/src/governance/ExecutionUpgradeSchedule.sol): records
-  predecessor, release/node/guest/program-key hashes and increasing L2 activation
-  heights. Genesis release ID is 0; successors increment by one. One future tail
-  may be cancelled; activated history stays. This records intent, not proof
-  selection, software installation or a production fork schedule.
-- [hydration-governance](../../crates/hydration-governance/src/lib.rs): isolated
-  administrative reader and engine-neutral rehearsal model. No shipping runtime
-  depends on it. No signer RPC source, background task or startup flag is added.
+For a Substrate developer, the closest analogy is a scheduled Root call.
+Authority here comes from the permissions each target grants the executor.
+There is no chain-wide Root origin or on-chain Wasm replacement.
 
-The controller operation hash binds its exact fields to the L1 chain, controller,
-EEZ registry and rollup. Use `hashOperation` for canonical encoding. The release
-descriptor similarly binds its deployment/L2 genesis/grid and activation through
-`hashUpgrade`. Controller timestamps are L1 seconds, not L2 heights.
+| Component | Role |
+| --- | --- |
+| [AuthorityRegistry](../../contracts/src/governance/AuthorityRegistry.sol) | Identifies the one L1 address allowed to queue or cancel operations. This could be a multisig. |
+| [GovernanceExecutor](../../contracts/src/governance/GovernanceExecutor.sol) | Enforces a delay, then calls the approved target with the exact approved arguments. It sends no ETH with the call. |
+| [ExecutionUpgradeSchedule](../../contracts/src/governance/ExecutionUpgradeSchedule.sol) | Records the release assigned to each range of L2 block heights. Only the executor can change the schedule. |
+| [hydration-governance](../../crates/hydration-governance/src/lib.rs) | Reads finalized L1 state and models runtime selection locally. No production binary uses it. |
+
+The registry also stores a source identifier (`sourceDomain`) and an authority
+generation (`epoch`). Rotating the authority requires a timelocked call to
+`rotateAuthority`. It increments the epoch, invalidates outstanding operations
+from the old epoch and retires the old address and any departed domain.
+Already recorded releases remain in the schedule. Connecting Hydration OpenGov
+would require an adapter that authenticates its decisions. A domain label alone
+provides no such authentication.
+
+## What the executor can change
+
+- **Manager settings.** Once the executor owns the [rollup manager](../../eez-core-protocol/src/rollupContract/Rollup.sol),
+  it can call owner functions such as `setThreshold` and `updateVerificationKey`.
+  [RehearseGovernance](../../contracts/script/RehearseGovernance.s.sol) changes
+  a key, rotates the authority and shows why an old queued call fails.
+- **Contract implementation.** The manager's ProxyAdmin has a separate owner.
+  Whoever controls it can replace the implementation outside the manager's
+  operational timelock. The [proxy integration test](../../contracts/test/GovernanceProxyIntegration.t.sol)
+  shows how a separate ProxyAdmin handoff brings `upgradeAndCall` under the timelock.
+- **Runtime schedule.** A call to the schedule publishes a release and an L2
+  height. The following example traces that call from approval to lookup.
+
+## Walkthrough from V0 to V1 at block 1,000
+
+[RehearseExecutionUpgrade](../../contracts/script/RehearseExecutionUpgrade.s.sol)
+uses two-second L2 blocks and a simulated L1 clock. The timings and hashes
+below are fixtures. The script runs entirely in Foundry.
+
+### 1. Identify the release
+
+The genesis release is V0. Each successor increments `runtimeVersion` by one
+and must specify the previous release hash, a different release hash and a
+later activation height. A release has five fields.
+
+| Field | Meaning |
+| --- | --- |
+| `runtimeVersion` | Sequential identifier for the execution rules |
+| `releaseHash` | Hash of the reviewed release manifest |
+| `nodeArtifactHash` | Expected hash of the native node binary |
+| `guestArtifactHash` | Expected hash of the program built for the proving environment |
+| `programVKey` | Verification key for that program, which may be zero in the ECDSA rehearsal |
+
+The first three hashes must be nonzero. The contract stores supplied values.
+It never downloads software or checks the binary running on a machine. The
+manifest should cover the full chain document because the genesis header alone
+omits extra Hydration and RollupX configuration.
+
+### 2. Queue the exact call on L1
+
+The authority encodes `ExecutionUpgradeSchedule.schedule(V0.releaseHash, V1, 1000)`
+and calls `GovernanceExecutor.schedule(operation)`. The operation includes the
+target, calldata hash, epoch, source domain, single-use nonce, earliest execution
+time and expiry. `hashOperation` also binds it to the L1 chain, executor, EEZ
+registry and rollup.
+
+**The two calls named `schedule` happen at different times.** At this point
+only the executor has a pending operation. The script checks that
+`releaseAt(1000)` still returns V0.
+
+### 3. Execute after the delay
+
+Anyone with the approved calldata can call `GovernanceExecutor.execute` once
+`notBefore` arrives and before `expiresAt`. The executor checks the current
+authority epoch, target and calldata hash. If the target reverts, the operation
+can be retried until expiry. A successful call cannot be replayed.
+
+Here the target is the schedule. It checks the predecessor and the remaining
+notice **at execution time**. It computes the expected activation time as
+`L2_GENESIS_TIMESTAMP + activationBlock × L2_BLOCK_SECONDS`. It does not
+observe the actual L2 head. `hashUpgrade` binds the predecessor, new release,
+height, deployment, L2 genesis and block interval into an upgrade ID.
+
+| Seconds since fixture genesis | What happens |
+| ---: | --- |
+| 0 | The authority queues the call. The executor requires a 100-second delay. |
+| 100 | The script executes the call. The 1,900 seconds remaining exceed the required 1,000 seconds of notice. |
+| 500 | The original execution window closes. The recorded release remains in place. |
+| 1,800 | The 200-second cancellation cutoff takes effect. Cancellation must execute strictly before this point. |
+| 2,000 | Expected time of L2 block 1,000. The script checks the lookup without producing this block. |
+
+**Cancellation depends on the stage.** Before execution, the authority can
+call `GovernanceExecutor.cancel`. The nonce stays consumed. After execution,
+removing the one pending release requires a new timelocked call to
+`ExecutionUpgradeSchedule.cancel(upgradeId)`. It must reach the schedule more
+than `CANCEL_NOTICE` seconds before activation. Historical entries stay intact.
+
+### 4. Look up the scheduled rules
+
+After the call succeeds, the contract can answer queries about future heights.
+
+| L2 block | `releaseAt(block)` | Meaning |
+| ---: | --- | --- |
+| 999 | V0 | The schedule preserves the original release for historical lookups. |
+| 1,000 | V1 | First block assigned to V1. |
+| 1,001 | V1 | V1 remains scheduled until a later release. |
+
+The script also checks that the manager still has its original verification
+key. These assertions cover schedule data only.
+
+## How Rust selects a version
+
+The [schedule reader](../../crates/hydration-governance/src/execution_schedule.rs)
+reads contract code and state at a single finalized L1 block hash using
+EIP-1898 `requireCanonical`. It trusts the RPC provider. It checks deployment
+addresses, contract bytecode hashes, chain identity, timing and ordered history.
+Missing finality or unsupported hash reads cause an error.
+
+Every entry, including a pending release, must exactly match a locally reviewed
+`supported_releases` entry. **A matching version number with a different binary
+hash fails this check.** Operators must independently verify the builds used
+to prepare that list. Copying hashes from the schedule would defeat the check.
+
+A future release may still be cancelled. The reader therefore answers only
+through the last L2 block whose expected timestamp is at most
+`finalized L1 timestamp + min(MIN_NOTICE, CANCEL_NOTICE)`. In the example,
+a snapshot finalized at second 100 can answer through second 300, or block
+150. To resolve block 1,000 it needs a snapshot finalized at second 1,800 or
+later. A refresh may reflect a cancellation but cannot rewrite previously
+safe history.
+
+[RuntimeContext](../../crates/hydration-governance/src/runtime.rs) checks the
+chain and block timestamp. Its `resolve` method returns one
+[ExecutionVersion](../../crates/hydration-governance/src/execution_version.rs)
+per block. The rehearsal recognizes V0 and V1. Publishing a snapshot with an
+unknown version pauses selection even if the operator listed it. Failed
+refreshes also pause selection until recovery. A caller can recheck an
+`ExecutionPermit` before using a result. This state exists only in memory.
+Older callers that used `resolve(...).1` should use the returned version
+directly and resolve each additional height separately.
+
+These release numbers are independent of Hydration `rulesVersion`, native
+operations, history encoding, RPC validation version and signing domain.
+
+## What production enforcement would require
+
+The [ECDSA verifier](../../contracts/src/ECDSAProofSystem.sol) checks the
+authorized attester's signature over the batch commitment. The
+[registered verification key](../../crates/eez-control-rpc/VALIDATION_IDENTITY.md)
+binds the network profile. Neither identifies the executable holding the key.
+
+A production upgrade needs consistent rule selection in the Composer, evm2,
+followers and historical replay. The offline signer or ZisK guest needs
+authenticated evidence of the applicable rules. L1 must enforce the authorized
+proof policy for the heights covered by each batch, including batches spanning
+an upgrade. Recording `programVKey` alone does none of this.
+
+For incompatible changes today, follow the [coordinated upgrade procedure](../runbooks/chiado-deployment.md#rollup-manager-and-coordinated-upgrades).
+It covers pending proofs, replacing or revoking old keys, coordinating runtime
+roles and rollback limits. See the [port design](governance-port.md) for the
+source revisions and compatibility boundaries.
 
 ## Local validation and rehearsal
 
-Use Rust 1.96.0 and Foundry 1.7.1, with the pinned protocol initialized. From the
-repository root:
+Use Rust 1.96.0 and Foundry 1.7.1 with the pinned protocol initialized. Run
+from the repository root. The two simulations need no RPC or funded accounts.
 
 ```sh
 cargo +1.96.0 test --locked -p hydration-governance --all-targets
-forge test --root contracts --match-contract 'UpgradeControllerTest|ExecutionUpgradeScheduleTest|DeployUpgradeControllerTest|DeployRuntimeGovernanceTest|GovernanceProxyIntegrationTest'
+forge test --root contracts --match-contract 'GovernanceExecutorTest|ExecutionUpgradeScheduleTest|DeployGovernanceExecutorTest|DeployRuntimeGovernanceTest|GovernanceProxyIntegrationTest'
 forge script --root contracts contracts/script/RehearseGovernance.s.sol:RehearseGovernance
 forge script --root contracts contracts/script/RehearseExecutionUpgrade.s.sol:RehearseExecutionUpgrade
 ```
 
-The scripts run in local Foundry simulation without RPC, funded accounts or
-broadcast. They use the pinned real registry/manager proxies, with the original
-four-argument manager initializer and registration by its owner. Hashes and keys
-are fixtures, not published artifacts or deployed network-profile keys. The
-execution rehearsal asserts schedule metadata at A-1/A; it does not run an evm2
-runtime switch, change the manager's key, or verify a ZisK proof.
+## Optional handoff on a fresh test network
 
-## Fresh-devnet operational handoff (optional)
+Normal startup skips governance deployment. Read the [deployment runbook](../runbooks/chiado-deployment.md)
+first. Use an initialized, registered Core manager proxy owned by the broadcasting
+account. This procedure cannot migrate an older network into the offline profile.
 
-This is not part of normal deployment/startup. For operator prerequisites and
-network compatibility, first read the [deployment runbook](../runbooks/chiado-deployment.md),
-especially [manager/key coordination](../runbooks/chiado-deployment.md#rollup-manager-and-coordinated-upgrades).
-Do not use the PoC to migrate an old network into the offline profile.
+[DeployGovernanceExecutor](../../contracts/script/DeployGovernanceExecutor.s.sol)
+checks registration and ownership before transferring the manager.
+[DeployRuntimeGovernance](../../contracts/script/DeployRuntimeGovernance.s.sol)
+also deploys the schedule and requires `min_notice > min_delay + cancel_notice`
+so there is time to cancel. Both leave ProxyAdmins, recovery roles and the
+attester with their existing owners.
 
-The existing registered manager must be the pinned Core proxy, initialized and
-owned by the broadcasting account. `DeployUpgradeController` checks registration
-and current ownership before deploying/handoff. `DeployRuntimeGovernance` adds
-the metadata schedule before handoff; it also requires a usable cancellation
-response margin. Both use `EEZContract()`, not the old `ROLLUPS()` getter.
+The [deployment wrapper](../../scripts/deploy-runtime-governance.sh) defaults
+to simulation. It validates the L1 chain, registry, rollup and local reader
+policy. The [genesis helper](../../crates/hydration-governance/examples/genesis_identity.rs)
+derives the L2 identity and interval from the rendered genesis using the node's
+loader. Prepare a public JSON configuration with these fields.
 
-`scripts/deploy-runtime-governance.sh` is an explicit follow-on to a normal
-fresh deployment. It defaults to simulation, requires an external Foundry signer,
-refuses raw-key/mnemonic options and existing pins output, checks L1/rollup/timing,
-and derives the genesis header identity and L2 block interval from the rendered
-genesis using the node's genesis loader. The constructor and reader pins use
-the same interval. The wrapper validates the local reader policy before invoking
-Forge. The helper does not compute or replace the registered
-network vkey. After an intentional broadcast it checks operational ownership and
-writes public reader pins with observed controller/schedule code hashes. Review
-those hashes against the build. No node configuration is enabled or changed.
+| Fields | Requirements |
+| --- | --- |
+| `l1_chain_id`, `manager`, `eez_registry`, `rollup_id` | Match the existing deployment. |
+| `authority`, `source_domain` | Initial authority address and nonzero bytes32 domain. |
+| `min_delay`, `min_notice`, `cancel_notice` | Positive intervals in seconds. |
+| `genesis_release` | All five release fields above with version 0 and bytes32 hashes and key. |
+| `supported_releases` | Optional local list including the exact genesis release. Defaults to genesis only. |
+| `max_entries` | Optional history bound from 1 to 100,000. Defaults to 100. |
 
-The public CONFIG JSON contains `l1_chain_id`, `manager`, `eez_registry`,
-`rollup_id`, `authority`, nonzero bytes32 `source_domain`, `min_delay`,
-`min_notice`, `cancel_notice`, and `genesis_release`:
-`runtimeVersion` (0), `releaseHash`, `nodeArtifactHash`, `guestArtifactHash`,
-`programVKey` (zero is permitted for the ECDSA rehearsal). Optional
-`supported_releases` is the local reviewed compatibility list, defaulting to
-genesis only. The allowlist must include the exact genesis release. The reader
-checks the manifest, node and guest artifact hashes for every release.
-`max_entries` is an integer from 1 through 100000 and defaults to 100.
-Older configs may specify `l2_block_seconds`, and existing shells may set
-`EEZ_L2_BLOCK_TIME_MS`. Either value, when supplied, must match the rendered
-genesis in its respective unit. Existing reader pins retain their format.
-Hash fields are bytes32. Keep keys, authenticated URLs and operator state out
-of this JSON and source control.
-
-Example invocation, after preparing the actual public config and rendered genesis:
+If supplied, `l2_block_seconds` and the environment variable
+`EEZ_L2_BLOCK_TIME_MS` must match the rendered genesis in their respective units.
+Use an external Foundry signer. Keep secrets and authenticated URLs out of
+the JSON and source control.
 
 ```sh
-# Set EEZ_L1_RPC_URL in this shell.
+# Set EEZ_L1_RPC_URL and CURRENT_OWNER in this shell. Simulate first.
 bash scripts/deploy-runtime-governance.sh datadir/governance.json \
-  datadir/genesis.json datadir/governance-pins.json --account dev-admin --sender CURRENT_OWNER
-# Add --broadcast only for an explicitly intended ownership handoff.
+  datadir/genesis.json datadir/governance-pins.json --account dev-admin --sender "$CURRENT_OWNER"
 ```
 
-Deploying the controller, schedule and ownership transfer are separate
-transactions. Partial broadcast or pins-output failure requires receipt/ownership
-inspection before retrying. Do not blindly rerun a non-idempotent deployment.
+Add `--broadcast` only for an intentional ownership transfer. Deploying the
+executor, deploying the schedule and transferring ownership are three separate
+transactions. If any step or the pins write fails, inspect receipts and current
+ownership before retrying. The wrapper refuses to overwrite an existing pins file.
 
-**Operational ownership is not proxy upgrade ownership.** This helper does not
-transfer the manager, registry, EEZL2, history or FeeVault ProxyAdmins, recovery
-roles, or attester. Any retained upgrade admin may bypass the manager's operational
-timelock by changing its implementation. The proxy integration test demonstrates
-both this separation and a timelocked implementation call after a separate,
-explicit manager-ProxyAdmin ownership handoff. It is not automatic policy.
+After broadcast, verify the recorded contract code hashes against the build.
+Forge prints `GOVERNANCE_EXECUTOR`. The registry and schedule retain the
+`CONTROLLER()` getter. The reader pins retain `controller` and
+`controller_code_hash`. Use matching wrapper and Forge script revisions.
 
-## Reading and modelling the schedule
-
-After deployment finalizes, administrative inspection is read-only:
+After L1 finality, inspect the schedule read-only. The last argument is the
+L2 block number. Start at genesis and use a later height once it falls within
+the reader's safe range.
 
 ```sh
 cargo +1.96.0 run --locked -p hydration-governance --example runtime_schedule -- \
   datadir/governance-pins.json 0
 ```
-
-The reader pins every code/state call to one finalized L1 block hash with
-EIP-1898 requireCanonical. It checks its configured deployment, code, L2 genesis,
-grid, release/artifact identities, bounded ordered history and retained safe
-prefix. Missing finality or unsupported hash reads never fall back to latest.
-Finalized cancellations are reflected by reading retained storage again. The
-reader trusts the RPC; it is not a light client or a storage proof verifier.
-
-Metadata lookups are allowed only through the conservative grid horizon
-`finalized_timestamp + min(MIN_NOTICE, CANCEL_NOTICE)`. Later unseen enactments
-or cancellations cannot change selection inside that horizon. A stale lookup
-errors rather than guesses. `RuntimeContext` retains history through pause and
-recovery, checks consumer identity and supported rehearsal IDs, and issues
-recheckable permits. Its Rust `resolve` method now returns the checked
-`ExecutionVersion` for one block. Rehearsal callers that previously selected
-tuple element `.1` should use that return value directly and resolve each
-additional height against the current snapshot. All of this is in memory and separate from production.
-
-Release IDs 0/1 are **not** `config.hydration.rulesVersion` (currently 1), native
-operations V0/V1, history encoding version 1, validation version 9 or signing
-domain 7. The complete chain document must be committed by reviewed manifests:
-the genesis header alone does not bind Hydration/RollupX extra configuration.
-The library neither verifies installed binaries nor introduces a new vkey policy.
-
-## Deliberately not activated
-
-The source revm factory/guard and 0x0801 marker are not installed in this evm2
-profile. Ordinary production still does not wait for L1; the prover stays offline.
-Future dynamic activation needs an agreed evidence/identity/key/replay contract
-and engine-native implementation across every consumer. The current
-[coordinated-upgrade procedure](../runbooks/chiado-deployment.md#rollup-manager-and-coordinated-upgrades)
-remains authoritative. This port does not establish an end-to-end runtime upgrade,
-OpenGov authentication, native governance, or height-aware proof enforcement.

@@ -6,7 +6,7 @@ import {RollupDeployment} from "./utils/RollupDeployment.sol";
 import {EEZ} from "eez-core-protocol/src/EEZ.sol";
 import {Rollup} from "eez-core-protocol/src/rollupContract/Rollup.sol";
 import {DeployRuntimeGovernance} from "../script/DeployRuntimeGovernance.s.sol";
-import {UpgradeController} from "../src/governance/UpgradeController.sol";
+import {GovernanceExecutor} from "../src/governance/GovernanceExecutor.sol";
 import {ExecutionUpgradeSchedule} from "../src/governance/ExecutionUpgradeSchedule.sol";
 
 contract DeployRuntimeGovernanceTest is Test {
@@ -34,9 +34,9 @@ contract DeployRuntimeGovernanceTest is Test {
 
     function testDeploysAndHandsOffOnlyAfterScheduleExists() external {
         DeployRuntimeGovernance.Deployment memory d = _config(tx.origin);
-        (UpgradeController controller, ExecutionUpgradeSchedule schedule) = new DeployRuntimeGovernance().run(d);
-        assertEq(Rollup(d.manager).owner(), address(controller));
-        assertEq(address(schedule.CONTROLLER()), address(controller));
+        (GovernanceExecutor executor, ExecutionUpgradeSchedule schedule) = new DeployRuntimeGovernance().run(d);
+        assertEq(Rollup(d.manager).owner(), address(executor));
+        assertEq(address(schedule.CONTROLLER()), address(executor));
         assertEq(schedule.L2_GENESIS_HASH(), d.l2GenesisHash);
         assertEq(schedule.L2_GENESIS_TIMESTAMP(), d.l2GenesisTimestamp);
         assertEq(schedule.releaseAt(0).runtimeVersion, 0);

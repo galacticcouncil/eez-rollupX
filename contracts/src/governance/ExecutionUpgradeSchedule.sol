@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.34;
 
-import {UpgradeController} from "./UpgradeController.sol";
+import {GovernanceExecutor} from "./GovernanceExecutor.sol";
 
-/// @notice Controller-owned rehearsal schedule: retained history and a cancellable future tail.
+/// @notice Executor-owned rehearsal schedule: retained history and a cancellable future tail.
 /// @dev Records authorization, NOT proof verification or observed L2 progress.
 ///      The immutable timestamp grid must match the L2 genesis/slot configuration.
 contract ExecutionUpgradeSchedule {
@@ -23,7 +23,7 @@ contract ExecutionUpgradeSchedule {
     }
 
     bytes32 public constant DOMAIN = keccak256("HYDRATION_EEZ_EXECUTION_SCHEDULE_V1");
-    UpgradeController public immutable CONTROLLER;
+    GovernanceExecutor public immutable CONTROLLER;
     uint256 public immutable L2_CHAIN_ID;
     bytes32 public immutable L2_GENESIS_HASH;
     uint64 public immutable L2_GENESIS_TIMESTAMP;
@@ -48,7 +48,7 @@ contract ExecutionUpgradeSchedule {
     event UpgradeCancelled(bytes32 indexed upgradeId);
 
     constructor(
-        UpgradeController controller,
+        GovernanceExecutor executor,
         uint256 l2ChainId,
         bytes32 l2GenesisHash,
         uint64 l2GenesisTimestamp,
@@ -58,13 +58,13 @@ contract ExecutionUpgradeSchedule {
         Release memory genesis
     ) {
         if (
-            address(controller).code.length == 0 || l2ChainId == 0 || l2GenesisHash == bytes32(0)
+            address(executor).code.length == 0 || l2ChainId == 0 || l2GenesisHash == bytes32(0)
                 || l2GenesisTimestamp > block.timestamp || l2BlockSeconds == 0 || minNotice == 0 || cancelNotice == 0
                 || cancelNotice > minNotice
         ) revert InvalidConfiguration();
         _validateRelease(genesis);
         if (genesis.runtimeVersion != 0) revert InvalidRelease();
-        CONTROLLER = controller;
+        CONTROLLER = executor;
         L2_CHAIN_ID = l2ChainId;
         L2_GENESIS_HASH = l2GenesisHash;
         L2_GENESIS_TIMESTAMP = l2GenesisTimestamp;
@@ -116,7 +116,7 @@ contract ExecutionUpgradeSchedule {
         external
         returns (bytes32 upgradeId)
     {
-        _onlyController();
+        _onlyExecutor();
         Entry storage previous = entries[entries.length - 1];
         if (activationTimestamp(previous.activationBlock) > block.timestamp) revert PendingUpgrade();
         if (fromReleaseHash != previous.release.releaseHash) revert WrongPredecessor();
@@ -137,9 +137,9 @@ contract ExecutionUpgradeSchedule {
     }
 
     /// @notice Only the future tail can be cancelled, with its own safety margin.
-    ///         Cancelling a queued controller operation does NOT cancel this schedule.
+    ///         Cancelling a queued executor operation does NOT cancel this schedule.
     function cancel(bytes32 upgradeId) external {
-        _onlyController();
+        _onlyExecutor();
         Entry storage pending = entries[entries.length - 1];
         if (entries.length == 1 || pending.upgradeId != upgradeId) revert NotPending();
         if (activationTimestamp(pending.activationBlock) <= block.timestamp + CANCEL_NOTICE) {
@@ -170,7 +170,7 @@ contract ExecutionUpgradeSchedule {
         return entries[index];
     }
 
-    function _onlyController() private view {
+    function _onlyExecutor() private view {
         if (msg.sender != address(CONTROLLER)) revert Unauthorized();
     }
 

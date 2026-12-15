@@ -3,7 +3,7 @@ pragma solidity 0.8.34;
 
 /// @notice Single Root authority for the alpha. An adapter can later authenticate
 ///         OpenGov, native governance, or matching approvals from both systems.
-/// @dev Only the timelocked controller rotates authority. Rotation invalidates
+/// @dev Only the timelocked executor rotates authority. Rotation invalidates
 ///      all pending operations from previous epochs; none are implicitly imported.
 contract AuthorityRegistry {
     address public immutable CONTROLLER;
@@ -18,9 +18,9 @@ contract AuthorityRegistry {
 
     event AuthorityActivated(uint64 indexed epoch, address indexed authority, bytes32 sourceDomain);
 
-    constructor(address controller, address initialAuthority, bytes32 initialDomain) {
-        if (controller == address(0)) revert InvalidAuthority();
-        CONTROLLER = controller;
+    constructor(address executor, address initialAuthority, bytes32 initialDomain) {
+        if (executor == address(0)) revert InvalidAuthority();
+        CONTROLLER = executor;
         _validate(initialAuthority, initialDomain);
         authority = initialAuthority;
         sourceDomain = initialDomain;

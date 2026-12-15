@@ -24,6 +24,8 @@ sys.path.insert(0,str(LOCAL))
 from runtime import operation_lock
 from builder import start as start_builder
 from quorum import enable as enable_quorum
+from local_governance import run as governance
+from governance import artifacts as governance_artifacts
 from mesh import install as install_mesh
 STACKS = (
     "eez-localnet", "eez-localnet-414141-prep", "eez-localnet-pbs",
@@ -304,6 +306,7 @@ def finish_setup(env, seconds, *, existing=None):
     install("eez-localnet-l2-canary", "l2-canary.yml", env=env)
     wait_job("eez-localnet-l2-canary_canary", seconds)
     enable_quorum(env, seconds)
+    governance("enable-governance")
     install_mesh(seconds, wait_job)
     if not installed("eez-localnet-explorers", render_compose(LOCAL/"network.yml", "explorers")["services"]):
         helper("explorer-prepare", env)
@@ -370,6 +373,9 @@ def main():
             print("Plan only. To destroy and recreate this localnet: bash scripts/localnet.sh reset --yes")
             return
         print("Recreating from the current checkout; no image builds or pulls.", flush=True)
+        if not hasattr(os, 'setns'):
+            raise RuntimeError("Localnet governance requires Linux and Python 3.12+.")
+        governance_artifacts()  # Fail before removing any resource if preparation is incomplete.
         reset(*plan, int(seconds))
 
 

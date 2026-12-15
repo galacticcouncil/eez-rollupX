@@ -16,9 +16,10 @@ sender="$(jq -er .sender /input.json)"
 [[ "$sender" =~ ^0x[0-9a-f]{40}$ ]]
 manager=${EEZ_ROLLUP_MANAGER_ADDRESS:?}
 owner="$(cast call "$manager" 'owner()(address)' --rpc-url "$url" | tr '[:upper:]' '[:lower:]')"
-[[ "$owner" == "$sender" ]]
 threshold="$(cast call "$manager" 'threshold()(uint256)' --rpc-url "$url" | awk '{print $1}')"
-[[ "$threshold" == 1 || "$threshold" == 2 ]]
+# Only the original owner may start a migration. Once activated the original
+# signed plan is reconciled even after a governance handoff.
+[[ "$threshold" == 2 || ( "$threshold" == 1 && "$owner" == "$sender" ) ]]
 [[ "$(cast call "$EEZ_ECDSA_PROOF_SYSTEM_ADDRESS" 'signer()(address)' --rpc-url "$url" | tr '[:upper:]' '[:lower:]')" == "$EEZ_ATTESTER_ADDRESS" ]]
 [[ "$(cast call "$manager" 'verificationKey(address)(bytes32)' "$EEZ_ECDSA_PROOF_SYSTEM_ADDRESS" --rpc-url "$url")" == "$EEZ_VKEY" ]]
 profile="$(eez-genesis-block-hash /out/l2-genesis.json --network-profile /out/l1-genesis.json)"

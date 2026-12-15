@@ -48,16 +48,17 @@ waits (default 180 seconds).
 ## Reset the whole localnet
 
 ```sh
+bash scripts/prepare-swarm-governance.sh
 sudo bash scripts/localnet.sh reset        # preview owned resources
 sudo bash scripts/localnet.sh reset --yes  # erase and provision fresh state
 ```
 
-Reset recreates L1, PBS, rollup contracts, Hydration L2, 2-of-3 attestation and both
-explorers. It destroys localnet chain/database state and keys. Installed images
+Reset recreates L1, PBS, rollup contracts, Hydration L2, 2-of-3 attestation,
+[L1 governance](#l1-governance) and both explorers. It destroys localnet chain/database state and keys. Installed images
 and explorer access settings are reused; unrelated services and caches are left
 alone. Use `down`/`up` to preserve the chain.
 
-For first-time setup, select all five images explicitly:
+For first-time setup, run the preparation command above and select all five images explicitly:
 
 ```sh
 sudo env EEZ_LOCALNET_NODE_IMAGE=YOUR_NODE_IMAGE \
@@ -77,6 +78,56 @@ Run `sudo bash scripts/localnet.sh resume` with the original five image selectio
 when provisioning was interrupted. It reuses original volumes, credentials,
 submitted jobs and transaction journals. Failed or ambiguous operations stop for
 inspection; resume never regenerates credentials or blindly repeats broadcasts.
+
+## L1 governance
+
+Run `bash scripts/prepare-swarm-governance.sh` as the operator before first
+setup or after changing contracts. It needs the initialized Core submodule,
+Foundry 1.7.1, Rust 1.96.0 and curl. It builds the contracts and Rust reader
+and verifies the pinned Safe 1.4.1 archive. Localnet needs Linux and Python
+3.12+ to reach its private RPCs.
+
+Localnet reset and resume install governance after settlement quorum setup.
+On an existing localnet use `sudo bash scripts/localnet.sh enable-governance`.
+On Lark run the following after [exposing the RPCs](#lark-public-endpoints).
+
+```sh
+python3 scripts/lark-swarmpit.py enable-governance --url "$LARK_SWARMPIT_URL" --cast /tmp/eez-lark-tools/cast
+```
+
+The installer funds the authority with 1 L1 test ETH from the deployer,
+deploys a separate 2-of-3 committee Safe and the governance contracts, then
+exercises fast-track and veto with a read-only manager call. Localnet also
+waits for normal execution. To pause here, use `stage-governance` in place
+of `enable-governance`. **Enabling transfers the manager and ProxyAdmin to
+the executor in two transactions.** Reserve the deployer until both complete.
+
+| Network | Governance delay | Release notice | Cancellation notice |
+| --- | --- | --- | --- |
+| Localnet | 120 seconds | 1 hour | 30 minutes |
+| Lark | 24 hours | 7 days | 1 hour |
+
+Committee proposals wait 30 days. Mature calls have a seven-day execution
+window. The [V0 release](../../docs/hydration/governance.md#how-localnet-and-lark-identify-v0)
+records the installed build. Runtime enforcement and OpenGov authentication
+are pending.
+
+Check ownership, committee, release and canonical settlement on the target network.
+Recheck after the next batch if `settled_after_handoff` is false.
+
+```sh
+sudo bash scripts/localnet.sh check-governance
+python3 scripts/lark-swarmpit.py check-governance --url "$LARK_SWARMPIT_URL" --cast /tmp/eez-lark-tools/cast
+```
+
+Localnet uses public fixture indices 11 (authority) and 12–14 (committee).
+Its records are under `artifacts/localnet/governance/<genesis-file-sha256>/`.
+Lark generates four separate wallets under `~/.config/eez-lark-1/` and keeps
+records in its `governance/` subdirectory. One operator initially controls
+all four wallets. Back up the entire directory privately, including the saved
+genesis, signed `deployment.json` journal and reader `pins.json`. After an
+interruption inspect receipts and both owners, then rerun `enable-governance`
+with the same inputs before resuming setup. Never recreate a lost journal.
 
 ## Operational funding
 
@@ -319,7 +370,7 @@ DNS must already point to Lark. The EEZ gateway joins the existing `gateway`
 overlay and uses Traefik's `websecure`/`myresolver` configuration. It rejects
 hostname collisions and leaves shared routes unchanged. RPC supports JSON-RPC POST
 over HTTPS; explorer API/WebSocket URLs follow the page origin. Debug, Engine and
-signer transports stay internal.
+signer transports stay internal. Finish setup with [L1 governance](#l1-governance).
 
 ## Lark operation
 

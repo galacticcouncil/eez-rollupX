@@ -25,6 +25,10 @@ Use the [Swarm lifecycle](../../deploy/swarm/README.md#run-check-and-stop) and
 [L2 runbook](../../deploy/swarm/README.md#services-and-interfaces) for commands; the
 [L2 architecture and lifecycle](l2-architecture.md) explains execution and settlement.
 
+Fresh setup transfers the manager and its ProxyAdmin to the
+[L1 governance executor](../../deploy/swarm/README.md#l1-governance).
+Its 2-of-3 committee uses different accounts from the settlement signers.
+
 ## Local validation
 
 Use the [counter canary](../../deploy/swarm/README.md#fees-and-counter-canary) for

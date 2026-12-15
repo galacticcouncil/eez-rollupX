@@ -15,6 +15,7 @@ import urllib.request
 import yaml
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"deploy/swarm/common"))
 from stack_config import load as load_compose
+from governance import GovernanceError
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -182,7 +183,8 @@ def main():
     verify = commands.add_parser("verify-rollup-images", help="verify anonymous GHCR access and runtime manifest identities")
     verify.add_argument("--images", type=Path, required=True)
     verify.add_argument("--runtime-manifest", type=Path, required=True)
-    for command in ("bootstrap-l1", "l1-start", "l1-stop", "l1-status", "l1-check",
+    governance = ("stage-governance", "enable-governance", "check-governance")
+    for command in (*governance, "bootstrap-l1", "l1-start", "l1-stop", "l1-status", "l1-check",
                     "bootstrap-pbs", "bootstrap-rollup", "enable-quorum", "fund-test-wallets", "fund-reserves", "upgrade-node", "export-fork-config", "cleanup", "repair-l1-sync", "expose", "up", "down", "status", "check", "diagnose", "retry-canary", "probe-pbs", "restart-builder"):
         operation = commands.add_parser(command)
         operation.add_argument("--url", required=True)
@@ -198,7 +200,7 @@ def main():
             operation.add_argument("--node-id", required=True)
             operation.add_argument("--validator-tool", type=Path, required=True,
                                    help="eth2-val-tools extracted by deploy/swarm/lark/scripts/tools.sh")
-        if command in ("bootstrap-pbs", "probe-pbs", "bootstrap-rollup", "enable-quorum", "fund-test-wallets", "fund-reserves"):
+        if command in (*governance, "bootstrap-pbs", "probe-pbs", "bootstrap-rollup", "enable-quorum", "fund-test-wallets", "fund-reserves"):
             operation.add_argument("--cast", type=Path, required=True, help="pinned Foundry 1.7.1 cast binary")
         if command == "bootstrap-rollup":
             operation.add_argument("--images", type=Path, required=True, help="JSON object with five GHCR digest references")
@@ -247,6 +249,9 @@ def main():
                 elif args.command == "cleanup":
                     from cleanup import cleanup
                     result = cleanup(lifecycle, apply=args.apply)
+                elif args.command in governance:
+                    from lark_governance import run
+                    result = run(lifecycle, args.cast, args.command)
                 elif args.command == "enable-quorum":
                     result = lifecycle.enable_quorum(args.cast)
                 elif args.command == "repair-l1-sync":
@@ -267,7 +272,7 @@ def main():
                     result = lifecycle.status()
         # JSON is valid YAML and is accepted as a Compose document by Swarm.
         print(json.dumps(result, indent=2))
-    except (PreflightError, DeploymentError) as error:
+    except (PreflightError, DeploymentError, GovernanceError) as error:
         print(f"lark-swarmpit: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

@@ -102,7 +102,15 @@ def enable(env, timeout):
     context = records[0]
     path = REPO/'artifacts/localnet/attestation'/(shared.word(context['network_profile']) + '.json')
     if path.exists(): state = json.loads(path.read_text())
+    elif context['threshold'] == 2:
+        raise ValueError('restore the existing attestation journal before resuming')
     else: save()
+    if context['owner'] != owner:
+        if not state.get('activated') or state['plan']['context']['manager'] != context['manager']:
+            raise ValueError('quorum ownership changed before activation')
+        from local_governance import run
+        run('check-governance')
+        return
 
     def start():
         l2 = load(LOCAL/'network.yml', 'l2')

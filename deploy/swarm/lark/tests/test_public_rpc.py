@@ -34,7 +34,7 @@ class PublicRpcTest(unittest.TestCase):
                 self.assertEqual(params,['recorded-bytes']);sent=True;return transaction['hash']
             raise AssertionError(method)
         operator=SimpleNamespace(data={'receipt':{'genesis_hash':'genesis'}})
-        with patch.object(rpc,'rpc',side_effect=request),patch.object(rpc.time,'sleep'):
+        with patch.object(rpc,'rpc',side_effect=request),patch.object(rpc.recorded.time,'sleep'):
             if case in ('reorg','failed','wrong-data','nonce-conflict'):
                 with self.assertRaises(DeploymentError):rpc.send_recorded(operator,transaction)
             else:self.assertEqual(rpc.send_recorded(operator,transaction)['hash'],transaction['hash'])

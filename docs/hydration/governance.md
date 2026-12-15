@@ -22,7 +22,7 @@ is a separate step.
 
 ## Where governance runs
 
-**The optional deployment puts all three governance contracts on L1**, where
+**All three governance contracts run on L1**, where
 EEZ settles the rollup. L2 runs the execution rules and applications.
 Hydration OpenGov on the Substrate chain is the intended source of decisions.
 
@@ -129,6 +129,39 @@ It never downloads software or checks the binary running on a machine. The
 manifest should cover the full chain document because the genesis header alone
 omits extra Hydration and RollupX configuration.
 
+#### How localnet and Lark identify V0
+
+The [Hydration Swarm installer](../../deploy/swarm/common/governance.py)
+defines the V0 manifest. EEZ supplies the inputs. Each value is the SHA-256
+of the indicated file, written as 64 lowercase hex characters without `0x`.
+
+| Manifest key | File |
+| --- | --- |
+| `composer_sha256` | Native `eez-composer` executable |
+| `genesis_sha256` | Operator's saved, rendered L2 `genesis.json`, including whitespace |
+| `signer_sha256` | Native `eez-proof-signer` executable |
+
+Localnet reads the running containers. Lark hashes binaries in the pinned
+images and saves a formatted export of the chain document. To reproduce
+`releaseHash`, encode those three fields as a single UTF-8 JSON object
+with sorted keys, the spaces shown below and no trailing newline.
+
+```python
+encoded = json.dumps(manifest, sort_keys=True, separators=(", ", ": ")).encode("utf-8")
+release_hash = "0x" + hashlib.sha256(encoded).hexdigest()
+```
+
+A rebuild or a formatting change to the saved genesis can change this hash
+even if execution rules stay the same. The version and activation height
+are separate. The on-chain `hashUpgrade` binds them to the proposed release,
+its predecessor and the deployment.
+
+These ECDSA testnets put the Composer hash in `nodeArtifactHash` and the
+signer hash in `guestArtifactHash` as a placeholder. There is no ZisK guest
+and `programVKey` is zero. This convention applies to the Swarm V0 installer.
+`RuntimeUpgrades` accepts a supplied hash and does not prescribe a manifest
+format for future releases.
+
 ### 2. Queue the exact call on L1
 
 The authority encodes `RuntimeUpgrades.schedule(V0.releaseHash, V1, 1000)`
@@ -223,6 +256,20 @@ authorized attester's signature over the batch commitment. The
 [registered verification key](../../crates/eez-control-rpc/VALIDATION_IDENTITY.md)
 binds the network profile. Neither identifies the executable holding the key.
 
+For the ECDSA testnets, one possible next step is to have each offline
+signer authenticate the finalized schedule and replay each block using the
+approved rules. If V1 applies at block 1,000, a batch containing blocks 999
+and 1,000 must be checked under both versions or split at that boundary.
+A block produced by older software can still be valid under V1.
+
+To reject approvals for the wrong release on L1, settlement would also need
+to bind signatures to the release and covered heights and check them against
+the schedule. The current verifier receives only a signature and a batch
+digest. Even with that change, L1 would rely on two of three signers to
+execute the checks honestly. A validity proof can establish correct execution
+of an approved program independently of those signers. It does not identify
+the Composer executable that produced the block.
+
 A production upgrade needs consistent rule selection in the Composer, evm2,
 followers and historical replay. The offline signer or ZisK guest needs
 authenticated evidence of the applicable rules. L1 must enforce the authorized
@@ -247,6 +294,9 @@ forge script --root contracts contracts/script/RehearseExecutionUpgrade.s.sol:Re
 ```
 
 ## Optional handoff on a fresh test network
+
+For localnet and Lark use the [Swarm procedure](../../deploy/swarm/README.md#l1-governance).
+The standalone instructions below apply to other fresh networks.
 
 Normal startup skips governance deployment. Read the [deployment runbook](../runbooks/chiado-deployment.md)
 first. Use an initialized, registered Core manager proxy. The signer must own
@@ -328,6 +378,6 @@ L2 block number. Start at genesis and use a later height once it falls within
 the reader's safe range.
 
 ```sh
-cargo +1.96.0 run --locked -p hydration-governance --example runtime_schedule -- \
+cargo +1.96.0 run --locked -p hydration-governance --features alloy-provider/reqwest-rustls-tls --example runtime_schedule -- \
   datadir/governance-pins.json 0
 ```

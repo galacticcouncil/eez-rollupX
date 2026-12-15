@@ -27,6 +27,9 @@ def service(name, stack=None, mounts=(), networks=(), secret_ids=()):
 
 class ResetTest(unittest.TestCase):
     def setUp(self):
+        governance = patch.object(reset, 'governance')
+        self.governance = governance.start()
+        self.addCleanup(governance.stop)
         quorum = patch.object(reset, 'enable_quorum')
         self.quorum = quorum.start()
         self.addCleanup(quorum.stop)
@@ -196,6 +199,7 @@ class ResetTest(unittest.TestCase):
              patch.object(reset, "wait_for", side_effect=lambda _, f, __: self.assertTrue(f())):
             reset.reset({}, [], [], [], [], 1)
         start_builder.assert_called_once()
+        self.governance.assert_called_once_with("enable-governance")
         removed = {args[2] for args, _ in calls if args[:2] == ("volume", "rm")}
         self.assertEqual(removed, set(reset.VOLUMES))
         self.assertTrue(all("prune" not in args for args, _ in calls))

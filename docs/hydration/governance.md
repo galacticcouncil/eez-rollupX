@@ -11,6 +11,48 @@ verifier do not consult the schedule. A batch that satisfies the existing
 settlement checks can still settle. Publishing a release leaves the manager's
 verification key unchanged.
 
+## Where governance runs
+
+**All three governance contracts live on L1**, the chain where EEZ settles
+the rollup. L2 runs the execution rules and applications. Hydration OpenGov
+on the Substrate chain is the intended source of decisions.
+
+```text
+Hydration (Substrate)       OpenGov approves an exact call
+                                      |
+                           relay and L1 authentication (planned)
+                                      |
+Settlement chain (L1)                 v
+                           GovernanceExecutor <--- AuthorityRegistry
+                              |       |       |
+                              |       |       +--> ExecutionUpgradeSchedule
+                              |       |            (release and L2 height)
+                              |       +----------> Manager ProxyAdmin (separate handoff)
+                              +------------------> Rollup manager (keys and threshold)
+
+Hydration rollup (L2)      Execution rules, precompiles and application state
+                           Automatic use of the L1 schedule is still pending.
+```
+
+For example, to replace an attester, OpenGov would approve the exact manager
+call. A relayer would bring the decision to L1, where an adapter would check
+its origin and authorization before queuing it. Today a configured L1 address
+stands in for that adapter. Once the executor owns the manager, an approved
+call can change its settings directly on L1. **This path must remain usable
+even if L2 stops producing or settling blocks.**
+
+An application change takes a different route. The separate
+[Hydration message bridge](https://github.com/galacticcouncil/eez-rollupX/blob/hydration-bridge/bridge/README.md)
+passes messages through an L1 inbox to an L2 receiver. The receiver must
+authenticate the Hydration sender and have permission to change the app.
+Passing through that inbox does not authorize a call to the L1 executor.
+
+The planned Technical Committee (TC) multisig would be a second L1 actor.
+It could veto or immediately execute an already approved governance call.
+Its own proposals would wait 30 days and remain subject to a governance veto.
+Fast-tracking publication of a runtime release would still leave the L2
+activation height and the schedule's notice requirements in force.
+
 ## Who can do what?
 
 For a Substrate developer, the closest analogy is a scheduled Root call.

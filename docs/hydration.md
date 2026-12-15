@@ -19,7 +19,7 @@ the repository's [agent guidance](../AGENTS.md#hydration-documentation).
 | Document | Purpose and status |
 | --- | --- |
 | [Genesis and deployment](hydration/genesis.md) | Optional genesis section, role accounts, counter seed and fresh-network setup; deployment with this profile remains unexercised. |
-| [Governance guide](hydration/governance.md) | Follow a V0 to V1 release through GovernanceExecutor, the L1 schedule and the Rust reader. Covers enforcement limits, local rehearsals and optional ownership handoff. |
+| [Governance guide](hydration/governance.md) | See [where governance runs](hydration/governance.md#where-governance-runs) and follow a V0 to V1 release through the L1 executor, schedule and Rust reader. Covers enforcement limits, local rehearsals and optional ownership handoff. |
 | [Governance port design](hydration/governance-port.md) | Source/target revisions, port decisions, permission boundaries and remaining activation design. |
 
 ## Provenance snapshot

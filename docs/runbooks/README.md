@@ -5,6 +5,7 @@ before reconstructing a process from scripts, old logs, or an earlier conversati
 
 | Task | Procedure | Verification status |
 | --- | --- | --- |
+| Run localnet or Lark with Blockscout | [Swarm testnets](../../deploy/swarm/README.md) | See the network health and settlement checks in the guide |
 | Inspect/rehearse Hydration governance and optional manager ownership handoff | [Governance PoC](../hydration/governance.md) | Ported local tests/rehearsals; no production activation or live deployment |
 | Review and implement backports from rollup0 or another source | [Backport review and implementation](backport-review.md) | Procedure only; each review records its own baseline and evidence |
 | Retire homelab CI, transfer ownership, and publish source/packages | [Public release](public-release.md) | Preparation PR; hosted execution and administrative cutover require verification |
@@ -13,11 +14,14 @@ before reconstructing a process from scripts, old logs, or an earlier conversati
 | Deploy, start, check, and stop a Chiado rollup | [Chiado deployment](chiado-deployment.md) | Source reviewed; static checks; full deployment rehearsal pending |
 | Validate a delayed-cutoff canary with sustained mixed traffic | [Mixed-load validation](chiado-mixed-validation.md) | Complete live workload/replay with funding intervention; later safeguards checked offline |
 | Measure compact fee quotes and nested/Safe settlement | [Chiado fee load](chiado-fee-load.md) | Live candidate ramp and burst completed; expanded independent verification passed after a retained availability-wait correction |
-| Run a Nethermind L2 follower on an existing RollupX network | [Nethermind follower](nethermind-follower.md) | Operated on Chiado-backed and Ethereum-backed networks; see the exact source and topology limits |
-| Serve SNAP or bootstrap a fresh Nethermind RollupX follower | [Nethermind SNAP](nethermind-snap.md) | Exact Compose download/follow/restart passed across public discovery between Nethermind nodes on separate VMs |
 | Start and check a Composer on Ethereum mainnet, Hoodi or Sepolia | [Ethereum node](ethereum-node.md) | Static Compose checks, unit tests and builder acceptance probes; not yet run against a synced Ethereum node |
 | Trace Composer gas for selected source hashes or an address | [Composer gas traces](composer-gas-tracing.md) | Hash-mode Chiado evidence; address-mode local coverage |
-| Run L2 Blockscout, Chiado Blobscan, or both | [Optional explorers](explorers.md) | Compose/helper and isolated Blobscan source checks; full stack rehearsal pending; operated outside CI |
+
+For recovery of older standalone installations, use the archived
+[Nethermind follower](https://github.com/galacticcouncil/hydrationX/blob/cf225f06b17f2de770e4fa3bae447b30c5abb04a/docs/runbooks/nethermind-follower.md),
+[SNAP](https://github.com/galacticcouncil/hydrationX/blob/cf225f06b17f2de770e4fa3bae447b30c5abb04a/docs/runbooks/nethermind-snap.md) and
+[Chiado explorers](https://github.com/galacticcouncil/hydrationX/blob/cf225f06b17f2de770e4fa3bae447b30c5abb04a/docs/runbooks/explorers.md)
+procedures with their matching source revision and existing state.
 
 Use `docs/proposals/` for intended changes, `docs/audits/` for dated evidence,
 and `docs/runbooks/` for the current procedure. Keep host-specific deployment

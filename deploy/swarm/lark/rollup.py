@@ -123,7 +123,7 @@ def prepare(value):
             if 'file' not in definition:
                 continue
             path = Path(definition['file']).resolve()
-            allowed = (ROOT, ROOT.parent / 'common', REPO / 'deploy/explorers')
+            allowed = (ROOT, ROOT.parent / 'common')
             require(any(path.is_relative_to(root.resolve()) for root in allowed),
                     'Lark configs cannot include fixtures or private operator files')
             name = config(path.stem.replace('_', '-'), path.read_bytes())

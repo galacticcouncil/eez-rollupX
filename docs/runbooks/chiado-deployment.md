@@ -114,7 +114,7 @@ L2 HTTP, both fronts, and the L1 engine API bind all host interfaces. Restrict
 unintended access with the host firewall; host networking provides no Docker port
 isolation. Permit required P2P traffic and configure NAT where needed. Public
 HTTPS, explorers, and UI routing are separate; see the
-[gateway's Chiado notes](../../testing/public-gateway/README.md#chiado-deployment).
+[gateway's Chiado notes](https://github.com/galacticcouncil/hydrationX/blob/cf225f06b17f2de770e4fa3bae447b30c5abb04a/testing/public-gateway/README.md#chiado-deployment).
 
 ### Keys, funding, and files
 
@@ -394,23 +394,9 @@ the success banner.
 
 ### Optional explorers
 
-After the rollup is running, use the [explorer runbook](explorers.md) to add
-L2 Blockscout, Chiado Blobscan, or both. These use a separate Compose project
-and `.env.explorers`; they are not built, deployed, or tested by CI.
-
-Use the actual genesis selected by `FRESH_GENESIS` in `.env` for Blockscout.
-For Blobscan, use the desired first L1 block, normally
-`EEZ_REGISTRY_DEPLOY_BLOCK` from `deployments.env`, and endpoints retaining that
-history. Preparation reads the L2 chain ID and derives Blobscan's starting slot.
-Supply reachable node hostnames for the L2 RPC, L1 RPC, and Beacon API during
-preparation. Explorers use a bridge network and service names internally.
-Blockscout connects directly to port 18688, with `trace` enabled and access
-allowed from the explorer Docker network. The preset's Beacon listener is
-loopback-only; see the explorer runbook's endpoint requirements before using it.
-
-Explorer startup/shutdown is independent of the node stack. Preserve its env
-file, databases, and Blobscan origin volume. Explorer readiness and indexed
-L2 confirmations do not establish completed catch-up or canonical L1 settlement.
+For an existing standalone deployment, use the [archived explorer runbook](https://github.com/galacticcouncil/hydrationX/blob/cf225f06b17f2de770e4fa3bae447b30c5abb04a/docs/runbooks/explorers.md)
+with its matching Compose files. Preserve `.env.explorers`, the databases and
+the Blobscan origin volume. For localnet and Lark, use the [Swarm guide](../../deploy/swarm/README.md).
 
 ### Optional wallet bridge UI
 

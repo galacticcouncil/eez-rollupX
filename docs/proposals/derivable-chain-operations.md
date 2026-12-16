@@ -25,10 +25,10 @@ below is retained as design history, not an alternative runtime mode.
 
 Status: implementation in progress, 2026-09-16. Reviewed against
 `ddf40bc2eb5fac8f7973b112eb383256cd8aac74`; the implementation is now aligned with
-`5469c88860408daf776ee812156dd280c1a9e262` ([integration evidence](../research/2026-09-16-blob-efficiency/implementation/main-alignment.md)). No runtime change or deployment is
+`5469c88860408daf776ee812156dd280c1a9e262` ([integration evidence](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/research/2026-09-16-blob-efficiency/implementation/main-alignment.md)). No runtime change or deployment is
 performed by this document. Revised after a two-round Claude review and independent
-code checks; see the [review disposition](../research/2026-09-16-blob-efficiency/claude-review/README.md). It supersedes the ordering in the exploratory
-[research](../research/2026-09-16-blob-efficiency/README.md).
+code checks; see the [review disposition](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/research/2026-09-16-blob-efficiency/claude-review/README.md). It supersedes the ordering in the exploratory
+[research](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/research/2026-09-16-blob-efficiency/README.md).
 
 Scope revision (2026-09-16): the user confirmed this is a **new network**.
 Implement one operations format from genesis: tag `0x03`, profile 1. There is no

@@ -1,4 +1,4 @@
-# Production readiness TODO
+# Production readiness checklist
 
 This checklist tracks the work still required before the EEZ rollup can be
 described as production ready. A successful disposable devnet or protocol E2E

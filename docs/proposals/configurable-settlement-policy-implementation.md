@@ -13,10 +13,10 @@ opt-in activation or disabled behavior are historical. Current configuration is
 documented in [the operator guide](../configurable-settlement-policy.md).
 
 Subsequent live investigation found a
-[cross-chain nonce-gap liveness failure](../audits/2026-09-15-chiado-nonce-gap/README.md).
+[cross-chain nonce-gap liveness failure](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-15-chiado-nonce-gap/README.md).
 The [queue-liveness correction](cross-chain-queue-liveness.md) repairs admission
 after rollback, ordered recovery, explicit readmission, and independent sender
-progress. Its [implementation audit](../audits/2026-09-15-cross-chain-queue-liveness/README.md)
+progress. Its [implementation audit](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-15-cross-chain-queue-liveness/README.md)
 records 89 passing native scenarios, six canonical Chiado requests, independent
 follower convergence and deployment on September 15. The original incident's
 initiating event remains unproven; the reproduced failures and final correction
@@ -61,13 +61,13 @@ those observations from fee/inclusion effects and explains why further
 position-dependent storage credits were left out of this iteration.
 
 The 2026-09-14 ordinary-sequencing extension in proposal §6.5 has a separate
-[implementation and test mapping](../audits/2026-09-14-sequencing-da-budget/README.md).
+[implementation and test mapping](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-14-sequencing-da-budget/README.md).
 It replaces AC38's former accept-then-report behavior for newly submitted
 ordinary data; existing incompatible history still uses explicit error paths.
 
-The [Chiado stress audit](../audits/2026-09-14-chiado-crosschain-stress/README.md)
+The [Chiado stress audit](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-14-chiado-crosschain-stress/README.md)
 records 1,344 canonically settled cross-chain requests, authenticated blob data,
-and independent follower parity. The [recovery audit](../audits/2026-09-14-chiado-capacity-recovery/README.md)
+and independent follower parity. The [recovery audit](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-14-chiado-capacity-recovery/README.md)
 retains the separate unresolved ordinary-pool delay and its evidence. These
 testnet results do not claim a universal packing maximum or mainnet deployment.
 
@@ -195,7 +195,7 @@ Each case must link to executing coverage before completion.
 | AC35 | Restart without a newer settlement; interval already elapsed and pure activity remains | Settlement is still due; process startup does not reset the timer | native restart interval anchored to latest canonical L1 settlement | native verified |
 | AC36 | Restart after an intermediate batch settles; none of the current rules is due | The old drain target is lost; wait until a normal rule becomes due | `restart_after_intermediate_prefix_discards_old_intent_and_uses_current_rules`; current-rule evaluator tests | unit/native verified |
 | AC37 | Reorg makes previously settled activity pending | Restore the canonical anchor and activity; reconcile in-memory intent and reevaluate | `canonical_publication_and_reorg_restore_the_original_timer_and_rebuild_pending_activity`; canonical RPC/generation and ownership reorg tests | component verified; no injected enabled-node L1 fork claimed |
-| AC38 | Ordinary data would exceed the entire hard allowance before its first valid split boundary | Defer ordinary overflow, preserve empty Sync boundaries, reject individually unpostable transactions; retain explicit errors for incompatible history | Network-derived interval sizing and ordinary burst/admission tests; retained-cap startup checks | [2026-09-14 prevention audit](../audits/2026-09-14-sequencing-da-budget/README.md) |
+| AC38 | Ordinary data would exceed the entire hard allowance before its first valid split boundary | Defer ordinary overflow, preserve empty Sync boundaries, reject individually unpostable transactions; retain explicit errors for incompatible history | Network-derived interval sizing and ordinary burst/admission tests; retained-cap startup checks | [2026-09-14 prevention audit](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-14-sequencing-da-budget/README.md) |
 | AC39 | `postBatch` fits its gas budget but required inbound transactions make the bundle too large | Reduce complete admitted groups; do not dispatch the oversized bundle | native `settlement_policy_gas.rs`: measured companion execution exceeds one block, complete groups deferred | native verified on Ethereum/Gnosis |
 | AC40 | Same batch runs against two profiles with different fee markets or fork gas rules | Estimate and price it from the selected network; no shared currency-price assumption | native always and receipt cost comparisons for actual Ethereum/Gnosis executors | native verified |
 | AC41 | Production priority-fee override is unset | Use the active network's fee estimator; do not fall back to the smoke-test 10-gwei tip | native default quote assertion; real receipt prices in both cost runs | native verified |
@@ -372,15 +372,15 @@ they do not replace full node integration tests.
 
 Earlier deployment evidence remains separately versioned:
 
-- [Original cost and Kurtosis audit](../audits/2026-09-13-settlement-policy/README.md):
+- [Original cost and Kurtosis audit](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-13-settlement-policy/README.md):
   equivalent 40-block Ethereum/Gnosis workloads, native multi-blob verification,
   and independent Kurtosis replay through L2 block 288.
 - [Public Chiado deployment](../audits/2026-09-13-chiado-settlement-policy/README.md)
-  and [automatic-admission validation](../audits/2026-09-14-dynamic-admission/README.md):
+  and [automatic-admission validation](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-14-dynamic-admission/README.md):
   real relay, canonical receipts/roots/DA, and all 28 protocol scenarios.
-- [Ordinary DA-budget validation](../audits/2026-09-14-sequencing-da-budget/README.md),
-  [capacity recovery](../audits/2026-09-14-chiado-capacity-recovery/README.md), and
-  [cross-chain stress](../audits/2026-09-14-chiado-crosschain-stress/README.md):
+- [Ordinary DA-budget validation](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-14-sequencing-da-budget/README.md),
+  [capacity recovery](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-14-chiado-capacity-recovery/README.md), and
+  [cross-chain stress](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-14-chiado-crosschain-stress/README.md):
   retained-history verification and 1,344 settled stress requests.
 
 Those deployed binaries precede the final composition-ownership cleanup. Their

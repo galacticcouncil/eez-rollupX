@@ -4,7 +4,7 @@ Status: design accepted by the user on 2026-09-23; initial implementation locall
 
 September 28 extension: user-authorized consecutive-slot recovery; implementation
 validated in focused process tests and deployed on Chiado. The five-minute live
-measurement passed semantic checks with 83.3% Grafana inclusion; results are recorded in the [follow-up audit](../audits/2026-09-28-consecutive-skips/README.md).
+measurement passed semantic checks with 83.3% Grafana inclusion; results are recorded in the [follow-up audit](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-28-consecutive-skips/README.md).
 
 Baseline: fork `1832f970884ca9460646a4cde87cca70eaffb3e1`, protocol
 `3c0cdf4955941a5c23639346932b55b33babebbd`. Replaces the earlier draft that
@@ -50,7 +50,7 @@ all earlier submissions. Exhaustion emits
 `eez.slot.l1_anchored.replacement_limit`; it describes timer exhaustion, not proof
 that a posting was prepared or that a source failed. The existing single-owner
 ledger supports a chain of historical attempts; transport observers cannot
-release users owned by a newer generation. The [follow-up audit](../audits/2026-09-28-consecutive-skips/README.md)
+release users owned by a newer generation. The [follow-up audit](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-28-consecutive-skips/README.md)
 records baseline reproduction, validation and deployment status.
 
 ## Invariants and implementation
@@ -99,7 +99,7 @@ already empty Sync. Since the configured coinbase reached Sync blocks, an empty
 rebuild no longer matched that boundary, and a deadline replacement switched to
 it, unwinding every descendant (about 8,900 blocks on Chiado). Replacement now
 leaves an empty original Sync canonical and only re-proves it. See the
-[settlement-stall audit](../audits/2026-10-02-chiado-settlement-stall/README.md).
+[settlement-stall audit](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-02-chiado-settlement-stall/README.md).
 
 ## Compatibility and operations
 

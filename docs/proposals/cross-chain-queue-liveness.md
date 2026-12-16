@@ -2,7 +2,7 @@
 
 Status: implemented, validated locally and on Chiado, and deployed on
 2026-09-15.
-The [implementation audit](../audits/2026-09-15-cross-chain-queue-liveness/README.md)
+The [implementation audit](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-15-cross-chain-queue-liveness/README.md)
 maps requirements to code and tests. The prototype evidence below describes
 the earlier investigation, not the current implementation's acceptance status.
 
@@ -14,7 +14,7 @@ still need resubmission after a restart.
 
 ## Problem and evidence
 
-The [Chiado investigation](../audits/2026-09-15-chiado-nonce-gap/README.md) found a
+The [Chiado investigation](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-15-chiado-nonce-gap/README.md) found a
 composer repeatedly selecting nonce 14,517 while its sender requires 14,514.
 The queue continued growing while unrelated ordinary history settled on L1.
 

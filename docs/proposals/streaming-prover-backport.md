@@ -2,7 +2,7 @@
 
 This is a historical design record for the #198/#205/#206 dependency integrated
 into RollupX. Its exact upstream/fork revisions, review findings and validation
-limits remain in the [backport audit](../audits/2026-10-19-streaming-backport/README.md).
+limits remain in the [backport audit](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-19-streaming-backport/README.md).
 
 The [fresh-network offline-history design](l1-origin-and-offline-proving.md)
 supersedes the backport's signer header providers, v1 fallback, preparation

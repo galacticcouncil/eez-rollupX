@@ -76,7 +76,7 @@ from this plan; do not treat the historical mainnet incident as solved.
 
 ## Implementation evidence
 
-The [development validation record](../audits/2026-10-18-nested-created-account-fix/README.md)
+The [development validation record](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-18-nested-created-account-fix/README.md)
 retains the original missing-code failures, the first candidate's stale-session
 failure, and the final passing checks: 28 inspector and 378 Composer unit tests,
 89 integration-contract tests, six process regressions with semantic assertions

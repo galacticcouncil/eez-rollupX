@@ -40,7 +40,7 @@ Validate Caddy with every optional path template in an isolated no-network conta
 
 ## Implementation evidence
 
-The [2026-09-24 deployment record](../audits/2026-09-24-gateway-single-domain-deployment/README.md)
+The [2026-09-24 deployment record](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-24-gateway-single-domain-deployment/README.md)
 records the builds, isolated checks, coordinated live cutover, image identities,
 and remaining verification limits. The proposal remains a draft until the
 branches are reviewed and merged.

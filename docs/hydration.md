@@ -1,7 +1,8 @@
 # Hydration customization inventory
 
 This document is the authoritative inventory of Hydration-specific behavior
-added to the RollupX fork. It describes the overlay introduced by the
+added to hydrationX, Hydration’s fork of RollupX.
+It describes the overlay introduced by the
 `hydration-evm` branch over fork `main`, not every historical difference between
 RollupX and `eez-association/eez-rollup0`.
 

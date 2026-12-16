@@ -27,6 +27,8 @@ class BeaconLauncherTest(unittest.TestCase):
                 env={**clean,'EEZ_BEACON_FEE_RECIPIENT':address})
             self.assertEqual(result.returncode,0,result.stderr)
             args = json.loads(result.stdout)
+            self.assertEqual([arg for arg in args if arg.startswith('--logfile-max-number')],
+                             ['--logfile-max-number=0'])
             self.assertIn('--suggested-fee-recipient='+address,args)
             self.assertIn('--boot-nodes='+peer,args)
             self.assertIn('--libp2p-addresses='+peer,args)

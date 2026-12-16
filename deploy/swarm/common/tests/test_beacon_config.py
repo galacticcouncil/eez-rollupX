@@ -11,6 +11,24 @@ SWARM=Path(__file__).resolve().parents[2]
 
 
 class BeaconConfigTest(unittest.TestCase):
+    def test_clients_use_rotated_container_logs_in_both_profiles(self):
+        for network in ('localnet', 'lark'):
+            for component, roles in (('l1', ('execution', 'beacon', 'validator')),
+                                     ('builder', ('builder', 'builder-beacon')),
+                                     ('l2', ('eez-beacon',))):
+                services = load(SWARM/network/'network.yml', component)['services']
+                for role in roles:
+                    with self.subTest(network=network, role=role):
+                        service = services[role]
+                        self.assertEqual(service['logging'], {
+                            'driver': 'json-file', 'options': {'max-size': '20m', 'max-file': '3'}})
+                        if role == 'eez-beacon':
+                            continue  # The launcher's final arguments are tested in test_rollup_beacon.
+                        flag = ('--log.file.max-files' if role in ('execution', 'builder')
+                                else '--logfile-max-number')
+                        self.assertEqual([arg for arg in service['command'] if arg.startswith(flag)],
+                                         [flag+'=0'])
+
     def test_fresh_profiles_mount_shared_launchers_and_enable_udp_discovery(self):
         for network in ('localnet','lark'):
             for component,role in (('l1','beacon'),('builder','builder-beacon')):

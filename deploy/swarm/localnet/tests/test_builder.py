@@ -51,7 +51,7 @@ class BuilderTest(unittest.TestCase):
                 patch.object(builder.time,'monotonic',side_effect=iter(range(1000))):
             builder.start(env={'EEZ_BUILDER_EXECUTION_PEER':'conflicting ambient input','EEZ_BUILDER_BEACON_BOOTSTRAP':'conflicting ambient input'},timeout=1)
 
-    def test_image_arguments_preserve_frozen_execution_and_add_shared_discovery(self):
+    def test_image_arguments_preserve_execution_with_discovery_and_container_logs(self):
         self.exercise()
         deploy=[call for call in self.calls if call[0][:2]==('stack','deploy')]
         self.assertEqual(len(deploy),1)
@@ -65,6 +65,7 @@ class BuilderTest(unittest.TestCase):
             command=[re.sub(r'\$\{([^:}]+):\?[^}]+\}',lambda m:kwargs['env'][m[1]],arg)
                      for arg in service['command']]
             expected=list(oracle[role])
+            expected.append('--logfile-max-number=0' if role=='builder-beacon' else '--log.file.max-files=0')
             if role=='builder-beacon':
                 expected=['--boot-nodes='+PEERS['beacon_enr'] if arg.startswith('--boot-nodes=') else arg for arg in expected]
                 position=expected.index('--enable-private-discovery')+1

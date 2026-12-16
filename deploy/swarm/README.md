@@ -45,6 +45,14 @@ The probe spends 0.01 test ETH and records its signed transaction. Inspect
 inconclusive jobs before retrying. `EEZ_LOCALNET_WAIT_SECONDS` controls lifecycle
 waits (default 180 seconds).
 
+### Log retention
+
+Localnet and Lark keep three 20 MiB Docker log files per runtime task.
+Reth, rbuilder and Lighthouse disable their separate background log files.
+Read localnet logs with `sudo docker service logs --tail 100 SERVICE` and
+Lark logs through Swarmpit. Existing tasks keep their installed arguments
+until updated. Changing retention leaves old files on persistent volumes.
+
 ## Reset the whole localnet
 
 ```sh

@@ -56,7 +56,7 @@ components:
         EEZ_CANARY_ID: reset
   l2:
     values:
-      BEACON_START_CONFIG: beacon_start_v2
+      BEACON_START_CONFIG: beacon_start_v3
       NODE_IMAGE: ${EEZ_LOCALNET_NODE_IMAGE:?Select the locally built node image}
       NODE_ENV_FILE: /l2-fixtures.env
       NODE_CONFIGS:
@@ -80,7 +80,7 @@ components:
           file: ../rollup/start.sh
         fixtures_v1:
           file: ../../localnet/fixtures/l2-fixtures.env
-        beacon_start_v2:
+        beacon_start_v3:
           file: ../rollup/beacon-start.sh
       L2_SECRETS:
         engine_jwt:

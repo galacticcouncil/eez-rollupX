@@ -48,6 +48,7 @@ template:
       - --txpool.no-local-transactions-propagation
       - --rpc.eth-proof-window=3
       - --builder.gaslimit=60000000
+      - --log.file.max-files=0
       volumes:
       - genesis:/genesis:ro
       - __BUILDER_PUBLIC_MOUNTS__
@@ -109,6 +110,7 @@ template:
       - --supernode
       - --always-prepare-payload
       - --suggested-fee-recipient=${EEZ_BUILDER_FEE_RECIPIENT:?Supply fee recipient}
+      - --logfile-max-number=0
       volumes:
       - genesis:/genesis:ro
       - builder_beacon:/beacon

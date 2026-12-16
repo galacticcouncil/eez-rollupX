@@ -14,6 +14,7 @@ fi
     echo 'Invalid beacon bootstrap ENR.' >&2; exit 1;
 }
 exec lighthouse bn --testnet-dir=/genesis/metadata --datadir=/beacon \
+    --logfile-max-number=0 \
     --execution-endpoint=http://eez-node:18551 --execution-jwt=/run/secrets/engine-jwt \
     --http --http-address=0.0.0.0 --http-port=5252 --enable-private-discovery \
     --boot-nodes="$bootstrap" --libp2p-addresses="$peer" \

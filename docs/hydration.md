@@ -1,7 +1,8 @@
 # Hydration customization inventory
 
 This document is the authoritative inventory of Hydration-specific behavior
-added to the RollupX fork. It covers the overlay introduced by the
+added to hydrationX, Hydration’s fork of RollupX.
+It covers the overlay introduced by the
 `hydration-evm` branch over fork `main` and subsequent Hydration work, including
 the governance PoC port. It does not describe every historical difference between
 RollupX and `eez-association/eez-rollup0`.
@@ -190,7 +191,7 @@ These paths are subsequent work, not part of the 48-path introduction snapshot:
   `docs/runbooks/chiado-deployment.md`, this inventory and the documents above.
 
 For the current governance checks, see [local validation and rehearsal](hydration/governance.md#local-validation-and-rehearsal).
-The [port record at its original revision](https://github.com/galacticcouncil/eez-rollupX/blob/58005543c9e9434483c9fcad22325ce043bbee13/docs/hydration/governance-port.md#executed-validation--2026-11-24)
+The [port record at its original revision](https://github.com/galacticcouncil/hydrationX/blob/58005543c9e9434483c9fcad22325ce043bbee13/docs/hydration/governance-port.md#executed-validation--2026-11-24)
 preserves the historical results.
 
 ## Validation snapshot

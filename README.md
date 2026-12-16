@@ -1,6 +1,7 @@
-# rollupX
+# hydrationX
 
-An EEZ rollup with bidirectional L1/L2 calls, derived from
+hydrationX is Hydration’s fork of [EEZ RollupX](https://github.com/eez-association/eez-rollupX).
+It supports bidirectional L1/L2 calls and derives from
 [eez-rollup0](https://github.com/eez-association/eez-rollup0).
 Core contracts are pinned in `eez-core-protocol`;
 [Hydration customizations](docs/hydration.md) are tracked separately.

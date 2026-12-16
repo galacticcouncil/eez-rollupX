@@ -49,7 +49,7 @@ stands in for that adapter. Once the executor owns the manager, an approved
 call can change its settings directly on L1.
 
 An application change takes a different route. The separate
-[Hydration message bridge](https://github.com/galacticcouncil/eez-rollupX/blob/hydration-bridge/bridge/README.md)
+[Hydration message bridge](https://github.com/galacticcouncil/hydrationX/blob/hydration-bridge/bridge/README.md)
 passes messages through an L1 inbox to an L2 receiver. The receiver must
 authenticate the Hydration sender and have permission to change the app.
 Passing through that inbox does not authorize a call to the L1 executor.

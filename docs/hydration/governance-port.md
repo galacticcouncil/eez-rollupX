@@ -5,7 +5,7 @@
 | Design status | User-authorized port of the governance PoC; dynamic production runtime activation remains a draft, not an accepted profile change |
 | Date | 2026-11-24 |
 | Source baseline | Galactic Council eez-rollup0 `runtime_upgrades` at `2858f7e7d864bed222c6c779dff129206297e9f0`, including local guarded-adapter/snapshot changes; governance source commits `5190f47`, `fa74cd9`, `2858f7e` |
-| Target baseline | Galactic Council eez-rollupX, local `../eez`, branch `gov`, `9666c539919cdcebb7d939e30ede133312ba3434` |
+| Target baseline | [galacticcouncil/hydrationX](https://github.com/galacticcouncil/hydrationX), local `../eez`, branch `gov`, `9666c539919cdcebb7d939e30ede133312ba3434` |
 | Protocol baseline | `84a5b5207880f192a6a5896cbfe0bac5249db47f`; unchanged |
 
 ## Scope and compatibility

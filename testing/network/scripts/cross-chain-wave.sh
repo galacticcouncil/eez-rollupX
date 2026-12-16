@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run cross-chain waves against the CI enclave.
+# Run cross-chain waves against the selected network.
 #
 # MODES (EEZ_WAVE_MODE, default "mixed"):
 #   inbound     — L1→L2 only (deposit + setValue + setValueNoRet, direct + wrapper)
@@ -12,7 +12,7 @@
 #   outbound → L2 front  ($L2F, enclave port l2-xchain)  (held Outbound, effect on L1)
 # Pure-L2 txs go to the normal L2 RPC mempool ($L2).
 #
-# Requires cast, forge, jq, curl, openssl, and python3.
+# Requires cast, forge, jq, curl, openssl, bc and python3.
 
 set -euo pipefail
 export FOUNDRY_DISABLE_NIGHTLY_WARNING=1

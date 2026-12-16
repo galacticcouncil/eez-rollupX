@@ -7,6 +7,9 @@ image=ethpandaops/ethereum-genesis-generator@sha256:017f8bdbd454d2fcf4e0f65f6c64
 stack=eez-localnet-l1
 prep=eez-localnet-414141-prep
 case "${1:-}" in
+    validate)
+        exec python3 "$repo/deploy/swarm/localnet/validate.py" "${@:2}"
+        ;;
     resume)
         exec python3 "$repo/deploy/swarm/localnet/scripts/reset.py" --resume "${@:2}"
         ;;
@@ -135,7 +138,7 @@ case "${1:-}" in
         done
         ;;
     *)
-        echo 'usage: bash scripts/localnet.sh reset [--yes]|resume|enable-quorum|stage-governance|enable-governance|check-governance|fund-reserves|repair-peers|up|down|status-all|check-all|check-explorers|check-peers|prepare|start|status|check|check-pbs|probe-pbs|stop|builder-start|l2-deploy|l2-start|l2-status|l2-stop|explorer-prepare|explorer-start|explorer-stop' >&2
+        echo 'usage: bash scripts/localnet.sh reset [--yes]|resume|validate [smoke|extended]|enable-quorum|stage-governance|enable-governance|check-governance|fund-reserves|repair-peers|up|down|status-all|check-all|check-explorers|check-peers|prepare|start|status|check|check-pbs|probe-pbs|stop|builder-start|l2-deploy|l2-start|l2-status|l2-stop|explorer-prepare|explorer-start|explorer-stop' >&2
         exit 2
         ;;
 esac

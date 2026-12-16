@@ -1247,8 +1247,8 @@ Kurtosis assigns different host ports automatically. Remember that
 - `scripts/verify-eezl2-deployment.sh`: live EEZL2 deployment verification.
 - `scripts/verify-eezl2-blockscout.sh`: L2 Blockscout source verification for
   the genesis-installed EEZL2 contract.
-- `scripts/cross-chain-wave.sh`: individual cross-chain workload modes.
+- [cross-chain-wave.sh](../network/scripts/cross-chain-wave.sh): individual cross-chain workload modes.
 - `scripts/verify-cross-chain-limit.sh`: bounded FIFO spillover and loss-safety
   evidence check.
-- `scripts/verify-cross-chain-waves.sh`: complete workload suite.
-- `scripts/verify-state-chaining.sh`: ordered same-Sync-block state-chaining regression.
+- [verify-cross-chain-waves.sh](../network/scripts/verify-cross-chain-waves.sh): complete workload suite.
+- [verify-state-chaining.sh](../network/scripts/verify-state-chaining.sh): ordered same-Sync-block state-chaining regression.

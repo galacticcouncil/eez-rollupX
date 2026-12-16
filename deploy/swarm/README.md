@@ -275,42 +275,43 @@ ssh -N -L 18110:127.0.0.1:18110 -L 18112:127.0.0.1:18112 USER@SERVER
 Open `http://localhost:18110` or `http://localhost:18112`. Compare explorer records
 against canonical RPC. L2 confirmation counts alone do not prove L1 settlement.
 Historical internal-call indexing remains enabled and requires a node capable of
-reconstructing authenticated L1 evidence after restart. Standalone Chiado explorer
-assets are documented [separately](../explorers/README.md).
+reconstructing authenticated L1 evidence after restart.
 
 ## Cross-chain validation
 
-Requires healthy L1/PBS/L2 and application fees enabled in both directions. Select
-an existing validation image matching deployed contracts, protocol and checkout.
-The finite Swarm job spends fixture gas and deploys test contracts. It exercises
-`counter`, `counterL2` and `nestedCounter`, with execution/state-table assertions
-and independent canonical receipt, causal, KZG/blob and native-semantics checks.
+Run on a healthy localnet with quorum and application fees enabled in both
+directions. Both modes deploy contracts and spend fixture funds. Stop any
+other workloads using the same accounts. Build the [validation image](common/checks/Dockerfile.validation)
+once per revision using the matching deployment image.
 
 ```sh
-sudo docker volume create eez-localnet-protocol-84a5b520-out
-sudo docker volume create eez-localnet-protocol-84a5b520-cache
-stamp=$(date -u +%y%m%d%H%M)
-evidence="eez-localnet-validation-$stamp"
-sudo docker volume create "$evidence"
-definition="$(python3 scripts/render-swarm.py localnet cross-chain)"
-sudo env EEZ_LOCALNET_VALIDATION_IMAGE=YOUR_VALIDATION_IMAGE \
-  "EEZ_LOCALNET_VALIDATION_VOLUME=$evidence" "EEZ_LOCALNET_CHECKOUT=$PWD" \
-  docker stack deploy --detach=true --resolve-image never -c - "eez-localnet-validation-$stamp" <<< "$definition"
-sudo docker service ps "eez-localnet-validation-${stamp}_check" --no-trunc
-sudo docker service logs -f "eez-localnet-validation-${stamp}_check"
+tag="eez-localnet-validation:$(git rev-parse --short HEAD)"
+sudo docker build --build-arg DEPLOY_IMAGE="${EEZ_LOCALNET_DEPLOY_IMAGE:?Select the matching deploy image}" \
+  -f deploy/swarm/common/checks/Dockerfile.validation -t "$tag" .
+sudo env EEZ_LOCALNET_VALIDATION_IMAGE="$tag" bash scripts/localnet.sh validate smoke
 ```
 
-Require `Complete`/exit 0 and passing `protocol-e2e/summary.json` in the evidence
-volume. Retain failures before retrying. Use a unique evidence volume per run and
-never run workloads sharing funding accounts concurrently. Cache names above bind
-Core pin `84a5b520`; update template/cache names for another pin.
+`smoke` runs `counter`, `counterL2` and `nestedCounter`. For the full pinned
+Core suite plus inbound, outbound, mixed, mixed-pure and state-chaining checks,
+use the same image and allow several hours.
 
-The [validation image](common/checks/Dockerfile.validation) inherits a matching
-deployment-tool image and adds independent verifier tools plus GNU awk. Build only
-when needed. The job mounts deployment/Git metadata read-only, with no node data,
-Docker socket or published ports. These three scenarios do not qualify the full
-protocol suite, builder refunds, follower replay, crash recovery or ZisK proving.
-Store run evidence outside Git.
+```sh
+sudo env EEZ_LOCALNET_VALIDATION_IMAGE="$tag" bash scripts/localnet.sh validate extended
+```
+
+The job checks both chain IDs and the Core pin before topping up fixture account
+2 from the local poster. The target is 5 ETH for smoke or 100 ETH plus 1 ETH per
+scenario for extended. Both modes verify receipts, causal links and canonical
+blob evidence. Extended also requires every discovered scenario to pass.
+
+The command waits for the task and prints its service and evidence volume names.
+Inspect `sudo docker service logs SERVICE` and `protocol-e2e/summary.json` in
+that volume. Preserve failed runs before retrying. Each run has separate evidence
+and reuses compiler caches for Core `84a5b520`. Extended streams selected Composer
+and signer events through a read-only mount. The job has no Docker socket.
+
+[Kurtosis](../../testing/kurtosis/README.md) still runs the release suite.
+Builder refunds, follower replay and restart recovery have separate exercises.
 
 ## Lark bootstrap
 

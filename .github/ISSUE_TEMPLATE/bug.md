@@ -4,12 +4,9 @@ about: Report incorrect behavior with reproducible evidence.
 type: Bug
 ---
 
-<!-- Maintainers: set Priority after triage and Effort before Ready in the shared
-issue fields, following CONTRIBUTING.md. Reporters may leave both unset. -->
-
 ## Problem and impact
 
-<!-- What happened, what should happen, and how does this affect RollupX? -->
+<!-- What happened, what should happen, and how does this affect hydrationX? -->
 
 ## Reproduction and evidence
 
@@ -19,5 +16,4 @@ Report vulnerabilities through SECURITY.md. -->
 
 ## Done when
 
-<!-- Optional in Backlog. Maintainers: define observable corrected behavior and
-regression coverage before moving to Ready. -->
+<!-- Describe the corrected behavior and regression coverage. -->

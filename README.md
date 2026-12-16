@@ -69,14 +69,14 @@ sudo bash scripts/localnet.sh reset --yes  # destroy localnet state and provisio
 See the [Swarm guide](deploy/swarm/README.md) for first-time image selections,
 explorer access, five-year funding reserves, logs and recovery.
 
-## Other deployments
+## Lark and integration testing
 
 | Use | Guide |
 | --- | --- |
-| Disposable Kurtosis protocol network | [Kurtosis guide](testing/kurtosis/README.md) |
-| Public Chiado L2 | [Chiado quick start](docs/runbooks/chiado-quickstart.md) |
-| Join an existing Chiado rollup | [Existing-rollup procedure](docs/runbooks/chiado-existing-rollup.md) |
-| Lark staging | [Lark bootstrap and operations](deploy/swarm/README.md#lark-bootstrap) |
+| Lark staging | [Swarm bootstrap and operations](deploy/swarm/README.md#lark-bootstrap) |
+| Cross-chain tests on localnet | [Smoke and extended runs](deploy/swarm/README.md#cross-chain-validation) |
+| Disposable protocol network and release CI | [Kurtosis guide](testing/kurtosis/README.md) |
+| Chiado and Ethereum procedures | [Operator runbooks](docs/runbooks/README.md) |
 | Deployment source layout | [Deployment index](deploy/README.md) |
 
 ## How it works

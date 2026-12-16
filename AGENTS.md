@@ -4,7 +4,7 @@ Run commands from the repository root unless stated otherwise. Review this fork
 and its pinned protocol revision; upstream `main` is not a substitute.
 
 For every issue or issue update, read [Writing issues](docs/issue-guidelines.md).
-Follow [CONTRIBUTING.md](CONTRIBUTING.md#issues-and-triage) for triage and board updates.
+Follow [CONTRIBUTING.md](CONTRIBUTING.md#issues-and-triage) for hydrationX issue triage.
 For backport reviews or implementation, follow the
 [backport procedure](docs/runbooks/backport-review.md).
 
@@ -30,7 +30,9 @@ For backport reviews or implementation, follow the
   new enclave. Ordinary Chiado Docker Compose operations do not require this
   variable. Kurtosis scripts default to `eez-ci`, including destructive
   `testing/kurtosis/stop.sh`. Follow the
-  [Kurtosis guide](testing/kurtosis/README.md).
+  [Kurtosis guide](testing/kurtosis/README.md). The [shared network checks](testing/network/README.md)
+  also run against explicit Swarm endpoints. Both localnet validation modes spend
+  fixture funds and require authorization for live transactions.
 - Concurrent protocol Anvil suites need disjoint `BASE_PORT` ranges: the
   [runner](scripts/ci/run-protocol-anvil.sh) allocates two ports per scenario.
 - Respect the [staged Chiado runner](scripts/run-chiado-staged-performance.sh)'s

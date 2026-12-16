@@ -2,7 +2,7 @@
 # Sourced by the staged runner: a shell function receives large arguments before
 # execve can reject them. Other Forge commands retain their original arguments.
 export EEZ_CHIADO_CONTRACTS_ROOT
-EEZ_CHIADO_CONTRACTS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../contracts" && pwd)"
+EEZ_CHIADO_CONTRACTS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../contracts" && pwd)"
 
 forge() (
     local -a args=("$@")

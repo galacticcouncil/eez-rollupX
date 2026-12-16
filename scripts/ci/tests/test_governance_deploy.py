@@ -18,10 +18,10 @@ class GovernanceDeployTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory(prefix="eez-governance-port-")
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        for directory in ("scripts", "contracts", "bin"):
-            (self.root / directory).mkdir()
-        self.script = self.root / "scripts/deploy-runtime-governance.sh"
-        shutil.copy2(REPO / "scripts/deploy-runtime-governance.sh", self.script)
+        for directory in ("scripts/governance", "contracts", "bin"):
+            (self.root / directory).mkdir(parents=True)
+        self.script = self.root / "scripts/governance/deploy-runtime-governance.sh"
+        shutil.copy2(REPO / "scripts/governance/deploy-runtime-governance.sh", self.script)
         self.config = {
             "l1_chain_id": 31337,
             "manager": "0x" + "11" * 20,

@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs
 import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { feeQuoteTransaction } from '../sdk/l2-fees.mjs';
+import { feeQuoteTransaction } from '../../sdk/l2-fees.mjs';
 
 const require = createRequire(resolve(process.env.EEZ_LOAD_UI_ROOT, 'package.json'));
 const { encodeFunctionData, decodeFunctionResult, parseAbi, encodeAbiParameters,

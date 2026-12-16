@@ -5,7 +5,7 @@
 # RPCs below). Decoupled from node bring-up: it assumes the protocol is
 # already deployed (deployments.env present) and the node is up.
 #
-# Flow (mirrors scripts/smoke-chiado.sh steps 7-15, minus node launch):
+# Workload on the running network
 #   - deploy Value on L2, create setter + deposit CrossChainProxies on L1
 #   - fire $EEZ_WAVE_COUNT waves of cross-chain setter/deposit ops (+ L2
 #     filler) at the L2 ingress
@@ -27,7 +27,7 @@
 # submodule initialised (forge compiles contracts/ + lib).
 
 set -euo pipefail
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 
 # ── Endpoints (the running node) ─────────────────────────────────────
 L1_RPC="${L1_RPC:-http://localhost:18645}"      # embedded chiado L1
@@ -43,7 +43,7 @@ FILLER_PER_GAP="${EEZ_FILLER_PER_GAP:-2}"
 RECEIPT_WAIT_SECS="${EEZ_RECEIPT_WAIT_SECS:-300}"
 VALUE_INITIAL="${VALUE_INITIAL:-5}"
 
-# ── Keys (testnet only; match scripts/smoke-chiado.sh defaults) ──────
+# ── Keys (testnet only) ──────
 # Operator = protocol deployer + proof signer (creates the proxies).
 EEZ_OPERATOR_KEY="${EEZ_OPERATOR_KEY:-0x2248a31395af28e24349c8e566c19475a79cb610389204ab26bc585493e5cf27}"
 # User = sends cross-chain setter/deposit ops.

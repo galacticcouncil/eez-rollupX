@@ -9,7 +9,7 @@ import traceback
 from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[3]
-spec = importlib.util.spec_from_file_location('evidence', REPO / 'scripts/settlement_evidence.py')
+spec = importlib.util.spec_from_file_location('evidence', REPO / 'scripts/chiado/settlement_evidence.py')
 evidence = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(evidence)
 
@@ -34,7 +34,7 @@ class SettlementEvidenceTest(unittest.TestCase):
                 self.fail('signing failure must propagate')
 
     def test_optimized_python_is_rejected_instead_of_skipping_gates(self):
-        result = subprocess.run([sys.executable, '-O', str(REPO/'scripts/settlement_evidence.py')],
+        result = subprocess.run([sys.executable, '-O', str(REPO/'scripts/chiado/settlement_evidence.py')],
                                 capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Validation requires Python assertions', result.stderr)

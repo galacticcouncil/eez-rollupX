@@ -137,7 +137,7 @@ the handover and stop using the old posting wallet before reusing it; for an
 additional Composer, keep a separate poster and databases.
 
 ```bash
-bash scripts/chiado-up.sh
+bash scripts/chiado/chiado-up.sh
 ```
 
 Follow progress in another shell at the same checkout:

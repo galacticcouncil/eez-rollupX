@@ -3,10 +3,10 @@
 # keystore/hardware signer options. No keys are read, accepted, or printed here.
 set -euo pipefail
 if (( $# < 3 )); then
-    echo "usage: bash scripts/deploy-runtime-governance.sh CONFIG.json GENESIS.json PINS-OUT.json [--account NAME --sender ADDRESS] [--broadcast]" >&2
+    echo "usage: bash scripts/governance/deploy-runtime-governance.sh CONFIG.json GENESIS.json PINS-OUT.json [--account NAME --sender ADDRESS] [--broadcast]" >&2
     exit 2
 fi
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 config_source="$(realpath "$1")"
 GENESIS="$(realpath "$2")"
 PINS_OUT="$3"

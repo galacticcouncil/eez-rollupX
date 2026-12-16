@@ -1,4 +1,4 @@
-"""Offline checks for scripts/why-excluded.py classification and log parsing."""
+"""Offline checks for scripts/diagnostics/why-excluded.py classification and log parsing."""
 import importlib.util
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 
-SCRIPT = Path(__file__).resolve().parents[2] / "why-excluded.py"
+SCRIPT = Path(__file__).resolve().parents[2] / "diagnostics/why-excluded.py"
 SPEC = importlib.util.spec_from_file_location("why_excluded", SCRIPT)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
@@ -1223,7 +1223,7 @@ class CliTest(unittest.TestCase):
 
 class RunbookTest(unittest.TestCase):
     def test_documented_commands_pass_sourced_builders_to_child(self):
-        runbook = (SCRIPT.parents[1] / "docs/runbooks/ethereum-node.md").read_text()
+        runbook = (SCRIPT.parents[2] / "docs/runbooks/ethereum-node.md").read_text()
         commands = runbook.split("### Why a post was excluded", 1)[1].split("```bash\n", 1)[1].split("```", 1)[0]
         commands = commands.replace("<POSTER_ADDRESS>", POSTER)
         wrapper = '''

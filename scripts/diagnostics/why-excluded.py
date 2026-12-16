@@ -30,8 +30,8 @@ establish why they were omitted. Refund lookups are supplementary evidence.
 
 Usage:
   sudo docker logs --since 2h eez-node-ethereum 2>&1 | \\
-    python3 scripts/why-excluded.py --logs - --builders "$EEZ_L1_BUILDER_RPC_URL"
-  python3 scripts/why-excluded.py 26131577 26131674 --rpc https://ethereum-rpc.publicnode.com
+    python3 scripts/diagnostics/why-excluded.py --logs - --builders "$EEZ_L1_BUILDER_RPC_URL"
+  python3 scripts/diagnostics/why-excluded.py 26131577 26131674 --rpc https://ethereum-rpc.publicnode.com
 """
 import argparse
 import json

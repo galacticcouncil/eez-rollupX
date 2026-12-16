@@ -23,8 +23,8 @@ class ChiadoConfigTest(unittest.TestCase):
         for name in (
             "docker-compose.chiado-node.yml", "docker-compose.chiado.yml",
             "docker-compose.chiado-postings.yml",
-            ".env.chiado.example", "scripts/chiado-up.sh", "scripts/builder-relays.sh",
-            "scripts/teardown-chiado.sh",
+            ".env.chiado.example", "scripts/chiado/chiado-up.sh", "scripts/builder-relays.sh",
+            "scripts/chiado/teardown-chiado.sh",
             "configs/chiado/bootnodes.yaml", "configs/chiado/bootstrap_nodes.yaml",
         ):
             target = self.repo / name
@@ -118,7 +118,7 @@ class ChiadoConfigTest(unittest.TestCase):
             with self.subTest(previous=previous):
                 log.write_text("")
                 result = subprocess.run(
-                    ["bash", self.repo / "scripts/teardown-chiado.sh"],
+                    ["bash", self.repo / "scripts/chiado/teardown-chiado.sh"],
                     env={**os.environ, "PATH": f"{self.root}:{os.environ['PATH']}",
                          "PREVIOUS_CONTAINER": previous}, capture_output=True, text=True,
                 )
@@ -352,7 +352,7 @@ class ChiadoConfigTest(unittest.TestCase):
             stub.write_text(f'#!/bin/sh\nprintf "%s\\n" "$0" >> "{log}"\nexit 99\n')
             stub.chmod(0o755)
         result = subprocess.run(
-            ["bash", str(self.repo / "scripts/chiado-up.sh")],
+            ["bash", str(self.repo / "scripts/chiado/chiado-up.sh")],
             env={**os.environ, "PATH": str(tool_dir) + os.pathsep + os.environ["PATH"]},
             text=True, capture_output=True,
         )
@@ -402,7 +402,7 @@ esac
             path.write_text("#!/bin/sh\n" + body)
             path.chmod(0o755)
         result = subprocess.run(
-            ["bash", str(self.repo / "scripts/chiado-up.sh")],
+            ["bash", str(self.repo / "scripts/chiado/chiado-up.sh")],
             env={**os.environ, "COMPOSE_PROJECT_NAME": "shell-project", "PATH": str(tool_dir) + os.pathsep + os.environ["PATH"]},
             capture_output=True, text=True,
         )

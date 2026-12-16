@@ -7,7 +7,7 @@ Use [`docker-compose.chiado-node.yml`](../../docker-compose.chiado-node.yml):
 `eez-proof-signer` independently validates batches; Lighthouse drives L1 consensus
 and reconstructs blobs. `docker-compose.chiado.yml` is a different, Beacon-only
 profile. Entry points: [deploy](../../scripts/deploy.sh),
-[start](../../scripts/chiado-up.sh), [stop](../../scripts/teardown-chiado.sh).
+[start](../../scripts/chiado/chiado-up.sh), [stop](../../scripts/chiado/teardown-chiado.sh).
 
 | Verification record | Value |
 | --- | --- |
@@ -105,10 +105,10 @@ or local target-RPC URLs. The startup and teardown scripts support named stacks.
 
 | Workload helper | How it selects the deployment |
 | --- | --- |
-| [xchain-test.sh](../../scripts/xchain-test.sh) | Uses the default L1/L2 RPC and front ports even when `NODE_CONTAINER` is overridden. |
-| [run-chiado-mixed-validation.sh](../../scripts/run-chiado-mixed-validation.sh) and [run-chiado-fee-load.sh](../../scripts/run-chiado-fee-load.sh) | Use fixed default RPC/front ports and node/signer container names. Selecting another deployment directory alone still targets those endpoints. |
-| [devnet-test.sh](../../scripts/devnet-test.sh) | Defaults to the Chiado stack. For another stack, use its checkout and set `L1_RPC`, `L2_RPC`, `XCHAIN_L1` and `NODE_CONTAINER`. |
-| [run-chiado-staged-performance.sh](../../scripts/run-chiado-staged-performance.sh) | Reads RPCs, fronts and bindings from `DEVNET_ENV` (default `eez-core-protocol/chain.env`). Select the intended profile and matching `EEZ_STAGED_L2_CHAIN_ID`. |
+| [xchain-test.sh](../../scripts/chiado/xchain-test.sh) | Uses the default L1/L2 RPC and front ports even when `NODE_CONTAINER` is overridden. |
+| [run-chiado-mixed-validation.sh](../../scripts/chiado/run-chiado-mixed-validation.sh) and [run-chiado-fee-load.sh](../../scripts/chiado/run-chiado-fee-load.sh) | Use fixed default RPC/front ports and node/signer container names. Selecting another deployment directory alone still targets those endpoints. |
+| [devnet-test.sh](../../scripts/chiado/devnet-test.sh) | Defaults to the Chiado stack. For another stack, use its checkout and set `L1_RPC`, `L2_RPC`, `XCHAIN_L1` and `NODE_CONTAINER`. |
+| [run-chiado-staged-performance.sh](../../scripts/chiado/run-chiado-staged-performance.sh) | Reads RPCs, fronts and bindings from `DEVNET_ENV` (default `eez-core-protocol/chain.env`). Select the intended profile and matching `EEZ_STAGED_L2_CHAIN_ID`. |
 
 L2 HTTP, both fronts, and the L1 engine API bind all host interfaces. Restrict
 unintended access with the host firewall; host networking provides no Docker port
@@ -379,7 +379,7 @@ and funded poster. For an existing rollup, first follow [restart](#restart-and-s
 Startup can recreate services and begin spending poster funds.
 
 ```bash
-bash scripts/chiado-up.sh
+bash scripts/chiado/chiado-up.sh
 ```
 
 **Pass:** `chiado L2 is UP`, L2 height greater than 3, changed registry commitment,
@@ -430,9 +430,9 @@ canonical, semantic, blob and independent follower checks without restarting
 the node or signer.
 
 Run funded traffic only when the operation includes it. Inspect the
-[matrix driver](../../scripts/xchain-test.sh) before use: its funder must hold funds
+[matrix driver](../../scripts/chiado/xchain-test.sh) before use: its funder must hold funds
 on **both chains**, and it assumes public development accounts. The
-[staged performance runner](../../scripts/run-chiado-staged-performance.sh) locks
+[staged performance runner](../../scripts/chiado/run-chiado-staged-performance.sh) locks
 shared wallets; `--check` is readiness-only and normal runs use `--no-verify`.
 Add `--verify` to run per-job semantic assertions after the measured mining phase,
 under the same wallet lock. This does not itself run an independent follower.
@@ -494,7 +494,7 @@ Rollback requires compatible endpoints and does not restore volatile queue state
 **Stop changes running services; preserves bind-mounted data:**
 
 ```bash
-bash scripts/teardown-chiado.sh
+bash scripts/chiado/teardown-chiado.sh
 ```
 
 **Pass:** the script confirms all three containers stopped. The signer's grace

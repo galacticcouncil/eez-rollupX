@@ -14,7 +14,7 @@ REPO = Path(__file__).resolve().parents[3]
 
 class StagedFundingTest(unittest.TestCase):
     def setUp(self):
-        source = (REPO / "scripts/run-chiado-staged-performance.sh").read_text()
+        source = (REPO / "scripts/chiado/run-chiado-staged-performance.sh").read_text()
         python = source.split("python3 - <<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
         tree = ast.parse(python)
         function = next(n for n in tree.body
@@ -48,12 +48,12 @@ class StagedPerformanceConfigTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix="eez-staged-config-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        (self.root / "scripts").mkdir()
+        (self.root / "scripts/chiado").mkdir(parents=True)
         (self.root / "contracts").mkdir()
         (self.root / "eez-core-protocol").mkdir()
-        self.script = self.root / "scripts/run-chiado-staged-performance.sh"
-        shutil.copy2(REPO / "scripts/run-chiado-staged-performance.sh", self.script)
-        shutil.copy2(REPO / "scripts/chiado-forge.sh", self.root / "scripts/chiado-forge.sh")
+        self.script = self.root / "scripts/chiado/run-chiado-staged-performance.sh"
+        shutil.copy2(REPO / "scripts/chiado/run-chiado-staged-performance.sh", self.script)
+        shutil.copy2(REPO / "scripts/chiado/chiado-forge.sh", self.root / "scripts/chiado/chiado-forge.sh")
         self.tools = self.root / "tools"
         self.tools.mkdir()
         self.marker = self.root / "tool-invoked"

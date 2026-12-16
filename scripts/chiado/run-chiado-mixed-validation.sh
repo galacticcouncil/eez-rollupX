@@ -3,7 +3,7 @@
 set -euo pipefail
 set +x
 umask 077
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$REPO"
 : "${STRESS_DEPLOYMENT_ROOT:?Select the existing deployment checkout}"
 : "${EEZ_MIXED_OUTPUT_DIR:?Select a new private evidence directory}"
@@ -18,7 +18,7 @@ cd "$REPO"
 : "${STRESS_L2_CHAIN_ID:?}"
 export RAYON_NUM_THREADS=2 TOKIO_WORKER_THREADS=2
 OUT="$EEZ_MIXED_OUTPUT_DIR"
-python3 -E -c 'import os; from scripts.settlement_evidence import check_funding; check_funding(os.environ["EEZ_TEST_FUND_AMOUNT_ETH"])'
+python3 -E -c 'import os; from scripts.chiado.settlement_evidence import check_funding; check_funding(os.environ["EEZ_TEST_FUND_AMOUNT_ETH"])'
 mkdir "$OUT"
 # Separate worktrees still share the same funder. Coordinate both known locks.
 exec 200>"$STRESS_DEPLOYMENT_ROOT/eez-core-protocol/tmp/.eez-network-e2e.lock"
@@ -57,11 +57,11 @@ export EEZ_WAVE_MODE=mixed EEZ_WAVE_COUNT=30 EEZ_WAVE_GAP_SECS=30 EEZ_INCLUDE_RE
 export EEZ_NODE_LOG="$OUT/waves-node.log" EEZ_PROOF_SIGNER_LOG="$OUT/waves-signer.log"
 export STRESS_OUTPUT_DIR="$OUT/live-mixed-ordinary" STRESS_DURATION_SECONDS=900
 # Profiles can override inherited variables; validate the effective funding too.
-python3 -E -c 'import os; from scripts.settlement_evidence import check_funding; check_funding(os.environ["EEZ_TEST_FUND_AMOUNT_ETH"])'
+python3 -E -c 'import os; from scripts.chiado.settlement_evidence import check_funding; check_funding(os.environ["EEZ_TEST_FUND_AMOUNT_ETH"])'
 python3 -E - <<'PY'
 import json, os, subprocess
 from pathlib import Path
-from scripts.settlement_evidence import check_funding, cast_with_key
+from scripts.chiado.settlement_evidence import check_funding, cast_with_key
 node, signer, follower = json.loads(subprocess.check_output([
     'docker', 'inspect', 'eez-node-chiado', 'eez-proof-signer-chiado', os.environ['STRESS_FOLLOWER_CONTAINER']]))
 assert all(c['State']['Running'] for c in (node, signer, follower))
@@ -98,7 +98,7 @@ Path(os.environ['EEZ_MIXED_OUTPUT_DIR'], 'identity.json').write_text(json.dumps(
          restarts=c['RestartCount'], labels=c['Config']['Labels']) for c in (node, signer, follower)], indent=2))
 PY
 cast rpc eez_getCrossChainQueueStatus --rpc-url "$L2F" \
-    | python3 -E -c 'import json,sys; from scripts.settlement_evidence import check_queue; check_queue(json.load(sys.stdin), idle=True)'
+    | python3 -E -c 'import json,sys; from scripts.chiado.settlement_evidence import check_queue; check_queue(json.load(sys.stdin), idle=True)'
 jq -n --argjson l1 "$(cast rpc eth_getBlockByNumber latest false --rpc-url "$L1")" \
     --argjson l2 "$(cast rpc eth_getBlockByNumber latest false --rpc-url "$L2")" \
     '{l1:$l1,l2:$l2}' >"$OUT/initial-blocks.json"
@@ -106,7 +106,7 @@ jq -n --argjson l1 "$(cast rpc eth_getBlockByNumber latest false --rpc-url "$L1"
 # funding/deployment ends; mixed (not mixed-pure) never uses it for filler.
 setsid timeout --foreground 2700s bash testing/network/scripts/cross-chain-wave.sh >"$OUT/live-waves.log" 2>&1 &
 wave_pid=$!
-python3 -E scripts/observe-chiado-mixed-load.py --evidence "$OUT" >"$OUT/observer.log" 2>&1 &
+python3 -E scripts/chiado/observe-chiado-mixed-load.py --evidence "$OUT" >"$OUT/observer.log" 2>&1 &
 observer_pid=$!
 deadline=$((SECONDS+900))
 until grep -q '==> firing 30 wave(s)' "$OUT/live-waves.log"; do
@@ -115,7 +115,7 @@ until grep -q '==> firing 30 wave(s)' "$OUT/live-waves.log"; do
     sleep 1
 done
 echo 'Mixed waves running; starting 900 seconds of ordinary load at 5 tx/s.'
-python3 -E -u scripts/chiado-ordinary-stress.py >"$OUT/live-ordinary.log" 2>&1
+python3 -E -u scripts/chiado/chiado-ordinary-stress.py >"$OUT/live-ordinary.log" 2>&1
 wait "$wave_pid"
 wave_pid=''
 # This records only the original workload outcome. Independent verification
@@ -125,7 +125,7 @@ wait "$observer_pid"
 observer_pid=''
 unset SOURCE_PK EEZ_FUND_FROM_KEY EEZ_L1_SETUP_KEY EEZ_L2_SETUP_KEY
 verification_rc=0
-python3 -E scripts/verify-chiado-mixed-load.py --evidence "$OUT" --waves 30 \
+python3 -E scripts/chiado/verify-chiado-mixed-load.py --evidence "$OUT" --waves 30 \
     >"$OUT/independent-verification.log" 2>&1 || verification_rc=$?
 printf '%s\n' "$verification_rc" >"$OUT/independent-verification.exit"
 if (( verification_rc != 0 )); then

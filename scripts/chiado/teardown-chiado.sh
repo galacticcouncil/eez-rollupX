@@ -3,7 +3,7 @@
 # eez-node, eez-proof-signer, lighthouse. Idempotent — safe to call even if
 # nothing is running.
 set -uo pipefail
-REPO="$(cd "$(dirname "$0")/.." && pwd)"; cd "$REPO" || exit 1
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$REPO" || exit 1
 [[ -f .env ]] || { echo "✗ .env missing — nothing to tear down (or wrong dir)"; exit 1; }
 
 COMPOSE=(docker compose -f docker-compose.chiado-node.yml)

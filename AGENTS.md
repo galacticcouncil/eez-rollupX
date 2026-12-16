@@ -35,7 +35,7 @@ For backport reviews or implementation, follow the
   fixture funds and require authorization for live transactions.
 - Concurrent protocol Anvil suites need disjoint `BASE_PORT` ranges: the
   [runner](scripts/ci/run-protocol-anvil.sh) allocates two ports per scenario.
-- Respect the [staged Chiado runner](scripts/run-chiado-staged-performance.sh)'s
+- Respect the [staged Chiado runner](scripts/chiado/run-chiado-staged-performance.sh)'s
   wallet lock; do not bypass it with the upstream runner. The lock is per protocol
   checkout, so separate worktrees must still coordinate use of shared wallets.
   Its default `--no-verify` workload measures execution/throughput, not semantic

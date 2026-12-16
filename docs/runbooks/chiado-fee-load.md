@@ -57,8 +57,8 @@ export EEZ_LOAD_OUTPUT=/absolute/path/to/new-private-evidence-directory
 umask 077
 mkdir -m 700 "$EEZ_LOAD_OUTPUT"
 forge build --root eez-core-protocol
-bash scripts/run-chiado-fee-load.sh > "$EEZ_LOAD_OUTPUT/run.log" 2>&1
-python3 scripts/summarize-chiado-fee-load.py "$EEZ_LOAD_OUTPUT"
+bash scripts/chiado/run-chiado-fee-load.sh > "$EEZ_LOAD_OUTPUT/run.log" 2>&1
+python3 scripts/chiado/summarize-chiado-fee-load.py "$EEZ_LOAD_OUTPUT"
 ```
 
 `mkdir` must fail if the selected output directory already exists. A failed

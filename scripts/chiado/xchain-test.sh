@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 #
 # Cross-chain test driver for a RUNNING dockerized eez-node (chiado) — the
-# "new format" successor to scripts/devnet-test.sh. Instead of poking the raw
+# "new format" successor to scripts/chiado/devnet-test.sh. Instead of poking the raw
 # L2 RPC, it drives the two transparent ingress FRONTS:
 #     L1 front :18999  → L1→L2 (Inbound)      L2 front :18998 → L2→L1 (Outbound)
 # and exercises both directions × op types (setValue / setValueNoRet / deposit /
 # withdraw) × direct + wrapper, then tallies settled successes + pipeline metrics.
 #
-# Bring the node up first (scripts/chiado-up.sh), then:
+# Bring the node up first (scripts/chiado/chiado-up.sh), then:
 #
-#   bash scripts/xchain-test.sh                              # MATRIX (default)
-#   EEZ_MODE=load EEZ_IN_N=100 EEZ_OUT_N=100 bash scripts/xchain-test.sh
+#   bash scripts/chiado/xchain-test.sh                              # MATRIX (default)
+#   EEZ_MODE=load EEZ_IN_N=100 EEZ_OUT_N=100 bash scripts/chiado/xchain-test.sh
 #   EEZ_MODE=load EEZ_PACE_N=10 EEZ_PACE_INTERVAL=10 ...     # paced: ~1 tx/s
 #   EEZ_RESTART=1 ...                                        # docker-restart mid-run
 #
@@ -31,7 +31,7 @@
 
 set -uo pipefail
 export FOUNDRY_DISABLE_NIGHTLY_WARNING=1
-REPO="$(cd "$(dirname "$0")/.." && pwd)"; cd "$REPO"
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$REPO"
 
 # ── Endpoints (the running node) ─────────────────────────────────────
 L1=http://localhost:18645          # embedded chiado L1 (composer watches + posts)
@@ -66,7 +66,7 @@ rand_addr(){ echo "0x$(python3 -c 'import secrets;print(secrets.token_hex(20))')
 L2_DEP_RECIPIENT=$(rand_addr); L1_WD_RECIPIENT=$(rand_addr)
 
 for t in cast forge jq curl docker python3; do command -v "$t" >/dev/null || { echo "✗ $t not in PATH"; exit 1; }; done
-docker inspect "$NODE_CONTAINER" >/dev/null 2>&1 || { echo "✗ container '$NODE_CONTAINER' not up — run scripts/chiado-up.sh"; exit 1; }
+docker inspect "$NODE_CONTAINER" >/dev/null 2>&1 || { echo "✗ container '$NODE_CONTAINER' not up — run scripts/chiado/chiado-up.sh"; exit 1; }
 [[ "$(cast chain-id --rpc-url "$L1" 2>/dev/null)" == "${EEZ_L1_CHAIN_ID:-10200}" ]] || { echo "✗ embedded L1 chain-id != ${EEZ_L1_CHAIN_ID:-10200} on :18645"; exit 1; }
 # The funder must be solvent on BOTH chains before anything is submitted. An
 # unfunded funder otherwise surfaces much later as "lack of funds for max fee"

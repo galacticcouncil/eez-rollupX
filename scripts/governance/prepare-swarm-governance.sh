@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the deployment bytecode as the operator, before any reset or signing.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 dir=artifacts/swarm/governance
 mkdir -p "$dir"
 if [[ ! -f $dir/safe.tgz ]]; then

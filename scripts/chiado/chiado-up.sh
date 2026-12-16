@@ -3,7 +3,7 @@
 # and retrievable post-Fulu blobs. Never deploy contracts or delete datadirs.
 # Setup: docs/runbooks/chiado-quickstart.md. Configuration: .env and deployments.env.
 set -euo pipefail
-REPO="$(cd "$(dirname "$0")/.." && pwd)"; cd "$REPO"
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$REPO"
 COMPOSE=(docker compose -f docker-compose.chiado-node.yml)
 
 for t in docker cast curl jq; do command -v "$t" >/dev/null || { echo "✗ $t not in PATH"; exit 1; }; done
@@ -200,5 +200,5 @@ fi
 echo
 echo " Next:"
 echo "   ${COMPOSE[*]} logs -f eez-node          # follow the node"
-echo "   bash scripts/teardown-chiado.sh                # stop the stack"
+echo "   bash scripts/chiado/teardown-chiado.sh                # stop the stack"
 echo "════════════════════════════════════════════════════════════════"

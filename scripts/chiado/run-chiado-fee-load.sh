@@ -3,7 +3,7 @@
 set -euo pipefail
 set +x
 umask 077
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 : "${EEZ_LOAD_DEPLOYMENT_ROOT:?Select the existing Chiado deployment}"
 : "${EEZ_LOAD_OUTPUT:?Select a private evidence directory}"
@@ -28,6 +28,6 @@ finish() {
     docker logs --since "$STARTED" eez-proof-signer-chiado > "$EEZ_LOAD_OUTPUT/signer.log" 2>&1 || true
 }
 trap finish EXIT
-node scripts/chiado-fee-load.mjs prepare
-node scripts/chiado-fee-load.mjs run
-node scripts/chiado-fee-load.mjs verify
+node scripts/chiado/chiado-fee-load.mjs prepare
+node scripts/chiado/chiado-fee-load.mjs run
+node scripts/chiado/chiado-fee-load.mjs verify

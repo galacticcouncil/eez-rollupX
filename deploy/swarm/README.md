@@ -81,7 +81,7 @@ until updated. Changing retention leaves old files on persistent volumes.
 ## Reset the whole localnet
 
 ```sh
-bash scripts/prepare-swarm-governance.sh
+bash scripts/governance/prepare-swarm-governance.sh
 sudo bash scripts/localnet.sh reset        # preview owned resources
 sudo bash scripts/localnet.sh reset --yes  # erase and provision fresh state
 ```
@@ -114,7 +114,7 @@ inspection; resume never regenerates credentials or blindly repeats broadcasts.
 
 ## L1 governance
 
-Run `bash scripts/prepare-swarm-governance.sh` as the operator before first
+Run `bash scripts/governance/prepare-swarm-governance.sh` as the operator before first
 setup or after changing contracts. It needs the initialized Core submodule,
 Foundry 1.7.1, Rust 1.96.0 and curl. It builds the contracts and Rust reader
 and verifies the pinned Safe 1.4.1 archive. Localnet needs Linux and Python

@@ -4,7 +4,7 @@ set -euo pipefail
 set +x
 umask 077
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PROTOCOL="$ROOT/eez-core-protocol"
 CHECK_ONLY=false
 VERIFY=false
@@ -14,7 +14,7 @@ case "$1" in
     --verify) VERIFY=true; shift ;;
     --help|-h)
         cat <<'HELP'
-Usage: bash scripts/run-chiado-staged-performance.sh [--check] [--verify]
+Usage: bash scripts/chiado/run-chiado-staged-performance.sh [--check] [--verify]
 
 Runs the 14 requested targets (770 jobs / 870 source transactions by default) with
 --no-verify by default. --verify enables per-job semantic assertions after mining.
@@ -224,7 +224,7 @@ PY
 $CHECK_ONLY && exit 0
 # Larger packed batches can exceed Linux's single-argument limit when the pinned
 # verifier passes hex calldata to Forge. Preserve its checks through file input.
-source "$ROOT/scripts/chiado-forge.sh"
+source "$ROOT/scripts/chiado/chiado-forge.sh"
 echo "Starting upstream staged runner; its run directory contains timings.csv and job-timings.csv."
 verify_args=(--no-verify)
 $VERIFY && verify_args=()

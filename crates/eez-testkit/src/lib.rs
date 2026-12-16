@@ -83,6 +83,7 @@ const BEACON_FIXTURE_SECONDS_PER_SLOT: u64 = 1;
 const TEST_L2_GENESIS_ENV: &str = "EEZ_TEST_L2_GENESIS_PATH";
 // Consumed while writing the cross-chain fixture's L2 genesis; never forwarded
 // to `eez-node`. See `setup_cross_chain_with_hydration`.
+const HYDRATION_V1_ENV: &str = "EEZ_TEST_HYDRATION_V1_BLOCK";
 const HYDRATION_ROLES_ENV: &str = "EEZ_TEST_HYDRATION_ROLES";
 
 const TX_SPAM_INTERVAL: Duration = Duration::from_secs(1);
@@ -1458,6 +1459,7 @@ impl NodeHandle {
         for (k, v) in env {
             if *k == TEST_L2_GENESIS_ENV
                 || *k == HYDRATION_ROLES_ENV
+                || *k == HYDRATION_V1_ENV
                 || *k == "EEZ_TEST_L2_GENESIS_AGE_SECONDS"
                 || *k == REJECTING_BUILDER_ENV
                 || *k == POST_BATCHER_ENV
@@ -2977,7 +2979,7 @@ pub fn bind_l2_genesis_reference(
 /// `roles` is `<oracleUpdater>,<peplKeeper>`. The section is checked with the
 /// same decoder as every runtime role, so a malformed fixture fails here rather
 /// than as a startup error in one of the spawned processes.
-fn add_hydration_section(path: &Path, roles: &str) -> Result<()> {
+fn add_hydration_section(path: &Path, roles: &str, activation: Option<u64>) -> Result<()> {
     let (oracle_updater, pepl_keeper) = roles
         .split_once(',')
         .with_context(|| format!("{HYDRATION_ROLES_ENV} must be <oracleUpdater>,<peplKeeper>"))?;
@@ -2989,11 +2991,14 @@ fn add_hydration_section(path: &Path, roles: &str) -> Result<()> {
         .trim()
         .parse()
         .context("Hydration PEPL keeper address")?;
-    let section = serde_json::json!({
+    let mut section = serde_json::json!({
         "rulesVersion": hydration_config::RULES_VERSION_1,
         "oracleUpdater": oracle_updater,
         "peplKeeper": pepl_keeper,
     });
+    if let Some(height) = activation {
+        section["runtimeV1Block"] = height.into();
+    }
     hydration_config::HydrationConfig::decode(&section)
         .map_err(|error| anyhow!("fixture section: {error}"))?;
     let mut genesis: alloy_genesis::Genesis = serde_json::from_slice(&std::fs::read(path)?)?;
@@ -6293,7 +6298,12 @@ async fn setup_native_inner(
         .rev()
         .find(|(name, _)| *name == HYDRATION_ROLES_ENV)
     {
-        add_hydration_section(&cfg.l2_genesis.0, roles)?;
+        let activation = extra_env
+            .iter()
+            .find(|(key, _)| *key == HYDRATION_V1_ENV)
+            .map(|(_, height)| height.parse::<u64>())
+            .transpose()?;
+        add_hydration_section(&cfg.l2_genesis.0, roles, activation)?;
     }
     // Fee/history variants change the reference hash. Finalize the reference
     // before exporting fixtures, starting the signer or registering L2.

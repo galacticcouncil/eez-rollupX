@@ -101,11 +101,18 @@ impl From<EezTxEnvelope> for EezEvmTx {
 
 #[derive(Clone, Copy, Debug)]
 pub struct EezEvmExt {
+    runtime_v1_block: Option<core::num::NonZeroU64>,
     pub(crate) collector: Result<Option<Address>, ProfileError>,
+}
+impl hydration_precompiles::RuntimeSchedule for EezEvmExt {
+    fn runtime_v1_block(&self) -> Option<core::num::NonZeroU64> {
+        self.runtime_v1_block
+    }
 }
 impl Default for EezEvmExt {
     fn default() -> Self {
         Self {
+            runtime_v1_block: None,
             collector: Err(ProfileError("execution profile is not configured")),
         }
     }
@@ -114,11 +121,13 @@ impl EezEvmExt {
     pub fn for_rollup(collector: Address) -> Result<Self, ProfileError> {
         validate_fee_collector(collector)?;
         Ok(Self {
+            runtime_v1_block: None,
             collector: Ok(Some(collector)),
         })
     }
     pub const fn for_l1_simulation() -> Self {
         Self {
+            runtime_v1_block: None,
             collector: Ok(None),
         }
     }
@@ -425,6 +434,7 @@ impl reth_evm_ethereum::EvmFactory for EezEvmFactory {
     fn configure_evm(&self, evm: &mut Evm<'_, Self::Types>) {
         *evm.ext_mut() = EezEvmExt {
             collector: self.collector,
+            runtime_v1_block: self.hydration.and_then(|config| config.runtime_v1_block()),
         };
     }
     /// Reth builds every EVM from this table (plain, precompile-cached and reconfigured),

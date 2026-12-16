@@ -28,6 +28,15 @@ pub const SELECTOR_INCREMENT: [u8; 4] = [0xd0, 0x9d, 0xe0, 0x8a];
 /// `get()`: returns the current value as one 32-byte word. Legal in STATICCALL.
 pub const SELECTOR_GET: [u8; 4] = [0x6d, 0x4c, 0xe6, 0x3c];
 
+/// `runtimeVersion()` is a read-only V1 marker. Earlier executions keep the
+/// original unknown-selector revert, including its gas cost and return data.
+pub const SELECTOR_RUNTIME_VERSION: [u8; 4] = [0x07, 0x5e, 0xb1, 0xed];
+
+/// Block-independent data attached to every EVM built from the L2 chain spec.
+pub trait RuntimeSchedule {
+    fn runtime_v1_block(&self) -> Option<core::num::NonZeroU64>;
+}
+
 const GAS_BASE: u64 = 200;
 /// EIP-2929 `COLD_SLOAD_COST`.
 const GAS_SLOAD_COLD: u64 = 2100;
@@ -37,7 +46,10 @@ const GAS_SLOAD_WARM: u64 = 100;
 const GAS_SSTORE: u64 = 5000;
 
 /// Add rules version 1's precompiles to `precompiles`, keeping every existing entry.
-pub fn install<T: EvmTypes>(precompiles: &mut Precompiles<T>) {
+pub fn install<T: EvmTypes>(precompiles: &mut Precompiles<T>)
+where
+    T::EvmExt: RuntimeSchedule,
+{
     precompiles.as_map_mut().insert(Precompile::new(
         COUNTER_ADDRESS,
         PrecompileId::custom("hydration-counter"),
@@ -49,7 +61,10 @@ fn counter_precompile<T: EvmTypes>(
     evm: &mut Evm<'_, T>,
     message: &Message<T>,
     gas: &mut GasTracker,
-) -> PrecompileResult {
+) -> PrecompileResult
+where
+    T::EvmExt: RuntimeSchedule,
+{
     // Under DELEGATECALL or CALLCODE the storage would be the caller's, not the counter's.
     if !message.is_direct_call() {
         return revert(gas, "counter: DELEGATECALL/CALLCODE not supported");
@@ -62,6 +77,15 @@ fn counter_precompile<T: EvmTypes>(
         [input[0], input[1], input[2], input[3]]
     };
     match selector {
+        SELECTOR_RUNTIME_VERSION
+            if evm
+                .ext()
+                .runtime_v1_block()
+                .is_some_and(|at| evm.block().number >= U256::from(at.get())) =>
+        {
+            gas.spend(GAS_BASE)?;
+            Ok(PrecompileOutput::new(word(U256::ONE)))
+        }
         SELECTOR_GET => get(evm, gas),
         SELECTOR_INCREMENT => increment(evm, message, gas),
         _ => revert(gas, "counter: unknown selector"),
@@ -134,8 +158,15 @@ mod tests {
     use alloy_primitives::keccak256;
     use evm2::{BaseEvmTypes, SpecId, evm::precompile::PrecompileProvider};
 
+    impl RuntimeSchedule for () {
+        fn runtime_v1_block(&self) -> Option<core::num::NonZeroU64> {
+            None
+        }
+    }
+
     #[test]
     fn selectors_are_the_solidity_signatures() {
+        assert_eq!(SELECTOR_RUNTIME_VERSION, keccak256("runtimeVersion()")[..4]);
         assert_eq!(
             SELECTOR_INCREMENT,
             keccak256("increment()")[..4],

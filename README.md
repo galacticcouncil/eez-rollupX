@@ -39,6 +39,7 @@ sudo bash scripts/localnet.sh up
 sudo bash scripts/localnet.sh status-all
 sudo bash scripts/localnet.sh check-all
 sudo bash scripts/localnet.sh check-explorers
+sudo bash scripts/localnet.sh check-governance
 sudo bash scripts/localnet.sh down
 ```
 
@@ -52,13 +53,15 @@ Localnet runs the full stack on L1 **414141** and L2 **424242**:
 - L1/L2 Blockscout backends, frontends and gateways, source verifier and explorer PostgreSQL.
 
 There are **24 runtime services**, plus one-shot setup and validation jobs. Setup
-deploys the rollup contracts and Hydration genesis profile. `up`/`down` retain
-images, keys and data. Checks print a job name; require `Complete` with exit 0.
+deploys the rollup contracts, Hydration genesis profile and
+[L1 governance with a 2-of-3 committee](deploy/swarm/README.md#l1-governance). `up`/`down` retain
+images, keys and data. For job-based checks, require `Complete` with exit 0.
 Unsettled request queues are in memory and may need resubmission after restart.
 
 To erase and recreate the complete network:
 
 ```sh
+bash scripts/prepare-swarm-governance.sh
 sudo bash scripts/localnet.sh reset        # preview
 sudo bash scripts/localnet.sh reset --yes  # destroy localnet state and provision
 ```

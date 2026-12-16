@@ -112,7 +112,7 @@ def sign_transaction(transaction, chain_id, cast, wallet):
         raise ValueError('quorum owner wallet does not match the recorded sender')
     tx = deepcopy(transaction)
     arguments = ['mktx', '--legacy', '--chain', str(chain_id), '--nonce', str(int(tx['nonce'], 16)),
-                 '--gas-limit', str(tx['gas']), '--gas-price', str(tx['gas_price']), '--value', '0',
+                 '--gas-limit', str(tx['gas']), '--gas-price', str(tx['gas_price']), '--value', str(int(tx['value'], 16)),
                  '--rpc-url', 'http://127.0.0.1:1', '--rpc-timeout', '1', *wallet]
     if tx['recipient'] is None:
         arguments += ['--create', tx['data']]

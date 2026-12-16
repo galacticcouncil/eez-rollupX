@@ -29,12 +29,15 @@ class NativePlanTest(unittest.TestCase):
                 bytecode='0x6000', balance=hex(10**24), base_fee='0x1')
             planned = plan(context, ['0x'+'77'*20, '0x'+'88'*20], cast)
             self.assertEqual(planned['members'][1]['proof_system'], '0x5fc8d32690cc91d4c39d9d3abcbd16989f875707')
-            for index, transaction in enumerate(planned['transactions']):
+            funding = dict(sender=owner, recipient='0x'+'99'*20, data='0x', nonce='0xa',
+                           gas=21000, gas_price=10**9, value=hex(10**18))
+            for index, transaction in enumerate([*planned['transactions'], funding]):
                 signed = sign_transaction(transaction, 414141, cast, wallet)
                 decoded = json.loads(cast('decode-transaction', signed['raw'], '--json'))
                 if isinstance(decoded, str): decoded = json.loads(decoded)
                 self.assertEqual(int(decoded['nonce'], 0), 5 + index)
                 self.assertEqual(int(decoded['chainId'], 0), 414141)
+                self.assertEqual(int(decoded['value'], 0), int(transaction['value'], 0))
                 self.assertEqual(decoded['input'], transaction['data'])
                 self.assertEqual(decoded['to'].lower() if decoded['to'] else None, transaction['recipient'])
             for key, value in (('threshold', 2), ('pending_nonce', '0x6'), ('balance', '0x0')):

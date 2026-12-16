@@ -236,9 +236,12 @@ means passing the real core's address instead and getting signed messages from W
 | [`HydrationMessageReceiver`](src/HydrationMessageReceiver.sol) | L2 | Base for L2 apps: accepts calls only from the inbox's EEZ proxy, accepts each message once, returns `DELIVERED` |
 | [`HydrationMessage`](src/HydrationMessage.sol) | Hydration, Ethereum | The message format: `(TAG, L2 chain id, target, data)` |
 | [`DeliveryReceipt`](src/DeliveryReceipt.sol) | Ethereum, L2 | The `DELIVERED` receipt value and the one helper for cross-chain calls |
+| [`GovernanceAdapter`](src/GovernanceAdapter.sol) | Ethereum | The L1 governance executor's authority: checks a signed Hydration OpenGov message and passes its `schedule` and `cancel` calls to the executor ([GOVERNANCE.md](GOVERNANCE.md)) |
+| [`L2GovernanceExecutor`](src/L2GovernanceExecutor.sol) | L2 | Runs each operation the L1 governance executor sends it once, as the owner of the L2 contracts it governs |
 | [`interfaces/`](src/interfaces) | – | The inbox and receiver interfaces, and the parts of Wormhole and EEZ the contracts and L2 senders use |
 
-Only `L1Inbox` is deployed on its own. `HydrationMessageReceiver` is a base contract: each L2 app
+`L1Inbox`, `GovernanceAdapter` and `L2GovernanceExecutor` are deployed on their own.
+`HydrationMessageReceiver` is a base contract: each L2 app
 that receives Hydration messages inherits it. On test networks, `TestWormholeCore` in
 [`test/mocks/`](test/mocks) stands in for the Wormhole core, next to the demo L2 contracts the
 scripts deploy.
@@ -252,6 +255,7 @@ scripts deploy.
 | Relayer for Hydration messages | Next: picks up each signed message and calls `relayMessage` |
 | L2 → Ethereum messages | Nothing to build: a plain EEZ call |
 | L2 → Wormhole messages | Nothing to deploy where Wormhole exists. Tested against the real Wormhole core on a copy (fork) of Ethereum mainnet. Run on a test network with the stand-in core: one message published and signed as a test guardian ([run record](../docs/audits/2026-12-14-l2-to-wormhole-lark/README.md)). Nothing on Hydration receives them yet |
+| Governance (`GovernanceAdapter`, `L2GovernanceExecutor`) | Built, with no tests in this repository. The deploy scripts ([below](#governance)) and the adapter's installation have run on local chains only, where one governance message signed as a test guardian scheduled an operation that then ran. `L2GovernanceExecutor` has no caller until the L1 executor can relay to it ([GOVERNANCE.md](GOVERNANCE.md#not-built-yet)) |
 
 ## Build and test
 
@@ -295,6 +299,8 @@ contracts, the calls through the Composer's fronts, the relay and the checks are
 | 4, 5 | Relay the message through the L1 front, then check the app on the L2 | The same; relaying is a relayer's job |
 | 6–9 | Deploy the demo sender, publish through the L2 front and follow it until it is posted | The same on the real core, with your own L2 contract in place of the demo |
 | 10 | `SignPublishedMessage` signs the published message with the test key | Once Ethereum has finalized the post's block, the guardians sign it: fetch it by (2, `EMITTER`, `SEQUENCE`), as below. Its id is the one step 10 prints |
+| 11, 12 | Deploy the governance adapter and rotate the governance executor's authority to it | The same on Ethereum's core. For an executor not yet deployed, deploy the adapter first and pass it to the executor ([Deployment order](GOVERNANCE.md#deployment-order)) |
+| 13 | Deploy the L2 governance executor and the L1 executor's L2 proxy | The same |
 
 On mainnet, fetch a signed message from Wormholescan's public API as hex, for example for step 10:
 
@@ -412,3 +418,38 @@ forge script script/SignPublishedMessage.s.sol \
 The signed message is what a relayer would hand to the Hydration side. With the real core,
 skip step 10 and fetch the guardians' signed message by (2, `EMITTER`, `SEQUENCE`) instead, as
 [above](#try-it-on-a-test-network).
+
+### Governance
+
+[GOVERNANCE.md](GOVERNANCE.md) explains the two contracts. Where the L1 governance executor
+already exists, the adapter is installed by rotating the executor's authority to it: the current
+authority schedules the rotation, and it runs after the executor's delay unless the committee
+executes it earlier. With the variables above and the core from step 1:
+
+```bash
+# Once governance is installed, its executor owns the rollup manager.
+export MANAGER=$(cast rpc --rpc-url $L1_FRONT eez_composerInfo | jq -r .eezContracts.eezRollupManagerAddress)
+export EXECUTOR=$(cast call --rpc-url $L1_FRONT $MANAGER "owner()(address)")
+export DISPATCHER=0x00302167F9597b9d90Bd342311c5c4be39BF0Fa0   # Hydration's GovernanceDispatcher
+
+# 11. L1: the adapter for that executor. Prints GOVERNANCE_ADAPTER, ADAPTER_SOURCE_DOMAIN,
+#     AUTHORITY_REGISTRY and ROTATE_AUTHORITY_DATA.
+forge script script/DeployGovernanceAdapter.s.sol \
+  --sig "run(address,address,address)" $WORMHOLE $DISPATCHER $EXECUTOR \
+  --rpc-url $L1_FRONT --broadcast --slow --private-key $PK
+
+# 12. Install it with the rotation commands in GOVERNANCE.md, "Deployment order", using
+#     L1_RPC=$L1_FRONT and the executor's current authority's key as AUTHORITY_KEY.
+
+# 13. L2: the L2 executor, and the L1 executor's L2 proxy if it is missing. Prints
+#     L2_GOVERNANCE_EXECUTOR, L1_EXECUTOR_PROXY_ON_L2. The script cannot see the L1, so first
+#     check that EXECUTOR is the governance executor there: the call returns its registry.
+cast call --rpc-url $L1_FRONT $EXECUTOR "AUTHORITY_REGISTRY()(address)"
+forge script script/DeployL2GovernanceExecutor.s.sol \
+  --sig "run(address,address)" $EEZ_L2 $EXECUTOR \
+  --rpc-url $L2_FRONT --broadcast --slow --private-key $PK
+```
+
+No script here signs a governance message, so a test network cannot yet send one to the adapter.
+Nothing can deliver to the L2 executor yet either: the L1 executor has no way to relay to it
+([GOVERNANCE.md](GOVERNANCE.md#not-built-yet)).

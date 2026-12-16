@@ -264,9 +264,36 @@ walks through one.
 3. On the L2: `L2GovernanceExecutor(<EEZL2>, <L1 executor>)`, then the L1 executor's proxy on the
    L2 (see above).
 
+[`DeployGovernanceAdapter`](script/DeployGovernanceAdapter.s.sol) does step 1 and
+[`DeployL2GovernanceExecutor`](script/DeployL2GovernanceExecutor.s.sol) step 3, proxy included;
+[the README](README.md#governance) has the commands.
+
 On a network where the executor already exists with another authority, install the adapter with
 an operation calling `AuthorityRegistry.rotateAuthority(<adapter>, adapter.SOURCE_DOMAIN())`.
 Rotation starts a new epoch, so referendums written after it use the new one.
+`DeployGovernanceAdapter`, given an existing executor, prints its registry and that call as
+`AUTHORITY_REGISTRY` and `ROTATE_AUTHORITY_DATA`. The executor's current authority schedules the
+operation; anyone executes it after the executor's `MIN_DELAY`, or the committee executes it
+earlier:
+
+```bash
+EPOCH=$(cast call --rpc-url $L1_RPC $AUTHORITY_REGISTRY "epoch()(uint64)")
+DOMAIN=$(cast call --rpc-url $L1_RPC $AUTHORITY_REGISTRY "sourceDomain()(bytes32)")
+NONCE=1   # a Governance nonce not used in this epoch: the next call must print false
+cast call --rpc-url $L1_RPC $EXECUTOR "nonceUsed(uint8,uint64,uint64)(bool)" 0 $EPOCH $NONCE
+# 0 is the Governance origin.
+OP="(0,$EPOCH,$NONCE,$DOMAIN,$AUTHORITY_REGISTRY,$(cast keccak $ROTATE_AUTHORITY_DATA))"
+cast send --rpc-url $L1_RPC --private-key $AUTHORITY_KEY $EXECUTOR \
+  "schedule((uint8,uint64,uint64,bytes32,address,bytes32),bytes)" "$OP" $ROTATE_AUTHORITY_DATA
+# After MIN_DELAY, from any account:
+cast send --rpc-url $L1_RPC --private-key $PK $EXECUTOR \
+  "execute((uint8,uint64,uint64,bytes32,address,bytes32),bytes)" "$OP" $ROTATE_AUTHORITY_DATA
+# Prints the adapter:
+cast call --rpc-url $L1_RPC $AUTHORITY_REGISTRY "authority()(address)"
+```
+
+If the registry has retired the adapter's source domain, the script says so and prints no call
+data.
 
 **A domain the registry has rotated away from is never accepted again.** If the domain was
 changed in between, for example by a TC recovery that installed an interim authority with its own

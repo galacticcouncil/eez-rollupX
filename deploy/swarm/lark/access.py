@@ -74,8 +74,9 @@ def verify(hosts, timeout=180):
                 require(-2 <= time.time()-int(head['timestamp'],16) <= 60, 'public RPC head is stale')
                 require(isinstance(json.loads(fetch(host,method='eez_composerInfo')).get('result'),dict),
                         'public RPC must use the Composer front')
-                require(json.loads(fetch(host,method='debug_traceTransaction')).get('error',{}).get('code') == -32601,
-                        'public RPC must not expose debug methods')
+                for method in ('debug_traceTransaction', 'eez_executionWitnessByBlockHash'):
+                    require(json.loads(fetch(host,method=method)).get('error',{}).get('code') == -32601,
+                            'public RPC must not expose '+method)
                 result[host] = {'chain_id':chain,'https':True,'composer_front':True}
                 host = hosts[layer+'_EXPLORER_HOST']
                 require(b'<html' in fetch(host).lower(), 'explorer homepage is not ready')

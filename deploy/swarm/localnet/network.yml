@@ -57,11 +57,12 @@ components:
   l2:
     services: [composer, beacon]
     values: &rollup
+      NODE_HTTP_API: eth,net,web3,debug,trace
       BEACON_START_CONFIG: beacon_start_v3
       NODE_IMAGE: ${EEZ_LOCALNET_NODE_IMAGE:?Select the locally built node image}
       NODE_ENV_FILE: /l2-fixtures.env
       NODE_CONFIGS:
-      - source: start_v4
+      - source: start_v5
         target: /l2-start.sh
       - source: fixtures_v1
         target: /l2-fixtures.env
@@ -71,13 +72,13 @@ components:
       SIGNER_IMAGE: ${EEZ_LOCALNET_SIGNER_IMAGE:?Select the locally built signer image}
       SIGNER_ENV_FILE: /l2-fixtures.env
       SIGNER_CONFIGS:
-      - source: start_v4
+      - source: start_v5
         target: /l2-start.sh
       - source: fixtures_v1
         target: /l2-fixtures.env
       SIGNER_SECRETS: null
       L2_CONFIGS:
-        start_v4:
+        start_v5:
           file: ../rollup/start.sh
         fixtures_v1:
           file: ../../localnet/fixtures/l2-fixtures.env

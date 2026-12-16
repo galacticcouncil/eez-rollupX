@@ -38,9 +38,15 @@ case "$1" in
         ;;
     node)
         export EEZ_L1_TRUSTED_PEERS="$(cat /pbs/execution-peer.txt)"
+        # Enabling debug also registers witness generation on both Composer fronts.
+        api="${EEZ_L2_HTTP_API-eth,net,web3,trace}"
+        case "$api" in
+            eth,net,web3,trace|eth,net,web3,debug,trace) ;;
+            *) echo 'Invalid L2 RPC API profile.' >&2; exit 2 ;;
+        esac
         exec eez-composer node --chain=/out/l2-genesis.json --datadir=/data/l2 \
             --log.stdout.format=json --log.file.max-files=0 \
-            --http --http.addr=0.0.0.0 --http.port=18688 --http.api=eth,net,web3,debug,trace \
+            --http --http.addr=0.0.0.0 --http.port=18688 --http.api="$api" \
             --authrpc.addr=127.0.0.1 --authrpc.port=18684 \
             --port=30640 --discovery.port=30640 --discovery.v5.port=30641 \
             --ipcdisable --disable-discovery

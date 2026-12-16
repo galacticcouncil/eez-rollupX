@@ -22,6 +22,12 @@ from runtime_lifecycle import job_complete, change
 CAST_SHA256 = 'ccd95a4607ca3ebfcb88bb90e7235cdb7f0564f5f1afa17478d5fccabbb222cb'
 
 
+def config_name(job, key):
+    # Swarm limits config names to 64 characters. The job nonce is unique
+    # per invocation, so the descriptive service step need not be repeated.
+    return 'eez-localnet-hydrationx-quorum-' + job.rsplit('-', 1)[1] + '-' + key
+
+
 def enable(env, timeout):
     image = env['EEZ_LOCALNET_DEPLOY_IMAGE']
     tools = REPO/'artifacts/localnet/tools'
@@ -68,10 +74,10 @@ def enable(env, timeout):
             args = []
             files = {**LIBRARIES, 'job': (script, '/job.sh'), **DEPENDENCIES.get(script.name,{})}
             for key, (source, target) in files.items():
-                config = name + '-' + key
+                config = config_name(name, key)
                 docker('config', 'create', '--label', 'com.docker.stack.namespace=eez-localnet-hydrationx-quorum', config, str(source))
                 args += ['--config', 'source=' + config + ',target=' + target]
-            config = name + '-input'
+            config = config_name(name, 'input')
             docker('config', 'create', '--label', 'com.docker.stack.namespace=eez-localnet-hydrationx-quorum', config, '-', input=json.dumps(value))
             args += ['--config', 'source=' + config + ',target=/input.json']
             for key, value in environment(LOCAL/'network.yml').items(): args += ['--env', key + '=' + value]
@@ -159,7 +165,10 @@ def enable(env, timeout):
         proofs = [json.loads(line.split('LARK_ROLLUP_TRANSFER ', 1)[1]) for line in logs.splitlines() if line.startswith('LARK_ROLLUP_TRANSFER ')]
         if len(proofs) != 1: raise ValueError('missing unique L2 canary receipt')
         job(step + '-settlement', COMMON/'rollup/settlement.sh', {**tx, **proofs[0]})
-        job(step + '-posts', COMMON/'rollup/quorum-posts.sh', {'l1_start': tx['l1_start'], 'excluded': excluded})
+        # Retry only the read-only verification, keeping the original signed canary.
+        job(step + '-posts', COMMON/'rollup/quorum-posts.sh',
+            {'l1_start': tx['l1_start'], 'block_hash': proofs[0]['block_hash'], 'excluded': excluded},
+            retained=False)
         state[step] = True
         save()
     canary('settlement')

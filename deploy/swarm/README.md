@@ -132,8 +132,10 @@ The installer funds the authority with 1 L1 test ETH from the deployer,
 deploys a separate 2-of-3 committee Safe and the governance contracts, then
 exercises fast-track and veto with a read-only manager call. Localnet also
 waits for normal execution. To pause here, use `stage-governance` in place
-of `enable-governance`. **Enabling transfers the manager and ProxyAdmin to
-the executor in two transactions.** Reserve the deployer until both complete.
+of `enable-governance`. **Enabling transfers the rollup manager and its own ProxyAdmin to
+the L1 executor in two transactions.** Reserve the deployer until both complete.
+The registry and EEZL2 ProxyAdmins keep their configured owners. Both default
+to the deployer, who can still upgrade those implementations.
 
 | Network | Governance delay | Release notice | Cancellation notice |
 | --- | --- | --- | --- |
@@ -231,7 +233,10 @@ python3 scripts/lark-swarmpit.py enable-quorum \
 
 Retain existing keys, deployment checksums and signed journals. The controller
 checks all signer capabilities before activating the threshold and qualifies
-normal/degraded settlement. Never lower the threshold automatically for recovery.
+settlement both normally and with signer 3 stopped. Each check maps the canary's
+L2 receipt block to its exact L1 post and verifies the canonical receipt and signer
+assignments. Retrying this read-only check keeps the signed canary. Never lower
+the threshold automatically for recovery.
 See [the quorum runbook](../../docs/runbooks/attestation-quorum.md).
 
 ## Fees and counter canary
@@ -403,8 +408,16 @@ python3 scripts/lark-swarmpit.py expose --url "$LARK_SWARMPIT_URL"
 DNS must already point to Lark. The EEZ gateway joins the existing `gateway`
 overlay and uses Traefik's `websecure`/`myresolver` configuration. It rejects
 hostname collisions and leaves shared routes unchanged. RPC supports JSON-RPC POST
-over HTTPS; explorer API/WebSocket URLs follow the page origin. Debug, Engine and
-signer transports stay internal. Finish setup with [L1 governance](#l1-governance).
+over HTTPS. Explorer API and WebSocket URLs follow the page origin. The Lark
+profile keeps `trace` for Blockscout and omits HTTP `debug`, so neither Composer
+front registers `eez_executionWitnessByBlockHash`. Localnet retains that method
+for validation. Repeating `expose` checks both public RPCs again. Finish setup
+with [L1 governance](#l1-governance).
+
+Existing stacks retain their installed launcher. An image-only update or a
+restart will not apply the new RPC profile. Reconcile the Composer launcher
+and environment with the deployment before treating an older gateway as
+qualified. Keep Engine and signer transports internal.
 
 ## Lark operation
 

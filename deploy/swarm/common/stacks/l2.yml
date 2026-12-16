@@ -39,6 +39,7 @@ template:
         EEZ_WITNESS_DB_PATH: /data/witnesses
         EEZ_L2_DATADIR: /data/l2
         EEZ_L2_HTTP_PORT: '18688'
+        EEZ_L2_HTTP_API: __NODE_HTTP_API__
         EEZ_L2_RPC_URL: http://127.0.0.1:18688
         EEZ_L1_XCHAIN_PORT: '18999'
         EEZ_L2_XCHAIN_PORT: '18998'

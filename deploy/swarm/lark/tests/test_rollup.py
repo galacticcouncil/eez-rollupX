@@ -47,6 +47,7 @@ class RollupBundleTest(unittest.TestCase):
         runtime = result['stacks']['eez-lark-hydrationx']
         self.assertEqual(runtime['services']['composer']['environment']['EEZ_L1_CHAIN_ID'], '686868')
         self.assertEqual(runtime['services']['composer']['environment']['EEZ_L1_CHAIN'], 'devnet')
+        self.assertEqual(runtime['services']['composer']['environment']['EEZ_L2_HTTP_API'], 'eth,net,web3,trace')
         for spec in result['stacks'].values():
             for service in spec['services'].values():
                 self.assertNotIn('ports', service)

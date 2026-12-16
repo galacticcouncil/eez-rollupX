@@ -397,3 +397,94 @@ async fn oracle_and_keeper_lead_their_block_then_settle() {
     );
     w.node.assert_no_divergence_failure_logs();
 }
+
+/// Run through the fork on a single chain. Receipts commit the changed
+/// execution result so an old signer or independent follower cannot agree.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn runtime_v1_activates_and_settles_across_the_boundary() {
+    use eez_testkit::{
+        NodeBinary, NodeConfig, NodeHandle, wait_for_latest_height,
+        wait_for_safe_prefix_convergence,
+    };
+    use hydration_precompiles::SELECTOR_RUNTIME_VERSION;
+    const HEIGHT: u64 = 90;
+    let world = hydration_world(&[
+        ("EEZ_SETTLEMENT_PURE_L2_MODE", "always".into()),
+        ("EEZ_TEST_HYDRATION_V1_BLOCK", HEIGHT.to_string()),
+    ])
+    .await;
+    let rpc = world.l2_rpc();
+    let provider = ProviderBuilder::new().connect_http(rpc.parse().unwrap());
+    for active in [false, true] {
+        if active {
+            wait_for_latest_height(&world.node, HEIGHT, INCLUSION_TIMEOUT)
+                .await
+                .unwrap();
+        }
+        let hash = sign_and_send(
+            &rpc,
+            ORDINARY_KEY,
+            world.l2_chain_id,
+            pending_nonce(&provider, ORDINARY_KEY).await,
+            Some(COUNTER_ADDRESS),
+            U256::ZERO,
+            SELECTOR_RUNTIME_VERSION.to_vec(),
+            100_000,
+        )
+        .await
+        .unwrap();
+        let receipt = wait_for_receipt(&provider, hash).await;
+        let number = receipt.block_number.unwrap();
+        assert_eq!(number >= HEIGHT, active, "marker included at {number}");
+        assert_eq!(
+            receipt.status(),
+            active,
+            "unexpected marker status at {number}"
+        );
+        wait_for_safe_chain_contains(
+            &world.node,
+            number,
+            receipt.block_hash.unwrap(),
+            SETTLE_TIMEOUT,
+        )
+        .await
+        .unwrap_or_else(|err| {
+            panic!(
+                "unsettled block {number}: {err:#}{}",
+                world.settlement_diagnostics()
+            )
+        });
+        eprintln!("runtime marker settled at L2 {number}, success={active}");
+    }
+    let follower = NodeHandle::start(
+        "hydration-replay",
+        &NodeConfig {
+            binary: NodeBinary::Follower,
+            genesis_path: Some(&world.cfg.l2_genesis.0),
+        },
+        &world.partial_follower_env(),
+    )
+    .await
+    .unwrap();
+    let safe =
+        wait_for_safe_prefix_convergence(&[&world.node, &follower], HEIGHT + 1, SETTLE_TIMEOUT)
+            .await
+            .unwrap();
+    let replay = ProviderBuilder::new().connect_http(follower.l2_rpc_url().parse().unwrap());
+    for number in [HEIGHT - 1, HEIGHT, HEIGHT + 1] {
+        let call = serde_json::json!({"to":COUNTER_ADDRESS, "data":Bytes::from_static(&SELECTOR_RUNTIME_VERSION)});
+        let result = replay
+            .client()
+            .request::<_, Bytes>("eth_call", (call, format!("0x{number:x}")))
+            .await;
+        if number < HEIGHT {
+            let error = result.unwrap_err();
+            assert!(error.to_string().contains("revert"), "{error}");
+        } else {
+            assert_eq!(result.unwrap().as_ref(), &U256::ONE.to_be_bytes::<32>());
+        }
+    }
+    eprintln!("independent follower reached safe L2 {}", safe.number);
+    world.node.assert_no_divergence_failure_logs();
+    follower.assert_no_divergence_failure_logs();
+}

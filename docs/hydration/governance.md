@@ -276,6 +276,10 @@ authenticated evidence of the applicable rules. L1 must enforce the authorized
 proof policy for the heights covered by each batch, including batches spanning
 an upgrade. Recording `programVKey` alone does none of this.
 
+The [trusted V1 rollout](governance-port.md#trusted-v1-rollout) relies on
+operators distributing the same L2 chain document and activation height to
+every role. L1 continues to trust the authorized attesters.
+
 For incompatible changes today, follow the [coordinated upgrade procedure](../runbooks/chiado-deployment.md#rollup-manager-and-coordinated-upgrades).
 It covers pending proofs, replacing or revoking old keys, coordinating runtime
 roles and rollback limits. See the [port design](governance-port.md) for the

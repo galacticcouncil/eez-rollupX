@@ -71,11 +71,39 @@ incompatible upgrades still require the [coordinated key/runtime procedure](../r
 - No deployment, funding, service change, issue/PR creation or push is authorized
   by this port. Live/proof validation remains separate from local tests.
 
-## Follow-up design, not implemented activation
+## Trusted V1 rollout
 
-An operational upgrade path needs authenticated schedule evidence compatible
-with offline proving, the complete chain-document/validation identity and
-registered-key policy, historical replay, all evm2 execution boundaries and
-rollback rules. Those choices must be agreed before wiring this metadata into
-ordinary block production. The old live-reader gate must not become an implicit
-override of the accepted offline profile.
+**Phase 1 design, 2026-12-16.** Baseline `gov` at `0bb2275f`, Core
+`84a5b520`. Operators coordinate a scheduled release. The existing ECDSA
+quorum remains responsible for checking execution. L1 does not enforce the
+height or measure running software. Binding a ZisK guest and its verification
+key to the applicable L2 heights is future work.
+
+The operator supplies one reviewed L2 chain document with an optional
+`config.hydration.runtimeV1Block`. Omission leaves V0 active. A positive
+integer selects V1 from that L2 block onward. V1 adds a read-only
+`runtimeVersion()` call to the existing counter. All other counter calls and
+prefix rules remain unchanged. The shared EVM uses the block being executed,
+including historical calls and replay. No per-role overrides, L1 polling or
+new proof bytes are needed. L1 outages cannot change the local selection.
+
+The operator must check the final L1 decision, remove cancelled schedules
+before activation and keep identical documents and compatible binaries on
+every role. A missed cancellation can produce a divergent chain. A dishonest
+quorum can still attest to obsolete rules. Treat a disagreement as an
+operational incident and reconcile against canonical settlement before
+resuming. Do not silently downgrade after V1 inclusion.
+
+The first rehearsal uses a fresh network. The chain document digest changes
+even though the genesis header is identical. Validation identity version 10
+requires coordinated upgrades. Keep signing domain 7 and the pinned Core
+manager. On an existing network reconcile outstanding submissions and
+[replace incompatible keys](../runbooks/chiado-deployment.md#rollup-manager-and-coordinated-upgrades)
+before the switch. No live migration is implied by a fresh-network test.
+
+| Check | Expected result |
+| --- | --- |
+| Configuration | Reject zero, null, malformed or conflicting settings. Different heights produce different validation identities. |
+| Execution | Before the height the selector reverts. At and after it the call returns 1. Replay preserves both behaviors. |
+| Settlement | Include transactions on both sides, verify their receipts and confirm the canonical L1 commitment covers them. |
+| Release | Reproduce the release commitment and exact governance calldata from reviewed files. Reject altered artifacts or a changed schedule. |

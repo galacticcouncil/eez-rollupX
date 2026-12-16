@@ -9,9 +9,9 @@
 //!   transaction, then the PEPL keeper's transaction, directly after EEZ's optional
 //!   leading `0x46` history transaction.
 //!
-//! A chain without the section runs RollupX's stock rules unchanged. There is no
-//! activation height and no default: a different section is a different genesis
-//! document, and so a different validation-identity digest.
+//! A chain without the section runs RollupX's stock rules unchanged. The optional
+//! `runtimeV1Block` adds a height-based selector to the counter. The complete
+//! section participates in the validation identity.
 //!
 //! The section is not bound on chain. Its required alloc seed (see
 //! [`HydrationConfig::check_counter_seed`]) changes the genesis hash, but the same
@@ -24,7 +24,7 @@
 #![cfg_attr(not(test), no_std)]
 
 use alloy_primitives::{Address, U256, address};
-use core::fmt;
+use core::{fmt, num::NonZeroU64};
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// Key of the section inside the genesis `config` object, a sibling of `rollupX`.
@@ -36,7 +36,7 @@ pub const RULES_VERSION_1: u64 = 1;
 /// Hydration's counter precompile (rules version 1). Outside Ethereum's precompile range.
 pub const COUNTER_ADDRESS: Address = address!("0x0000000000000000000000000000000000000800");
 
-/// Exact wire form. Every field is required and unknown fields are rejected, so a
+/// Exact wire form. Unknown fields are rejected, so a
 /// misspelled or extra key cannot be silently dropped from the active rules.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -46,6 +46,13 @@ struct WireConfig {
     oracle_updater: Address,
     #[serde(deserialize_with = "deserialize_hex_address")]
     pepl_keeper: Address,
+    #[serde(default, deserialize_with = "activation_block")]
+    runtime_v1_block: Option<NonZeroU64>,
+}
+
+// Only an omitted field selects V0 forever. Explicit null and zero are errors.
+fn activation_block<'de, D: Deserializer<'de>>(d: D) -> Result<Option<NonZeroU64>, D::Error> {
+    NonZeroU64::deserialize(d).map(Some)
 }
 
 /// Accept only a `0x`-prefixed string of 40 hex digits (either case). Alloy's own
@@ -101,6 +108,8 @@ pub struct HydrationConfig {
     rules_version: u64,
     oracle_updater: Address,
     pepl_keeper: Address,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    runtime_v1_block: Option<NonZeroU64>,
 }
 
 impl HydrationConfig {
@@ -132,6 +141,7 @@ impl HydrationConfig {
             rules_version,
             oracle_updater,
             pepl_keeper,
+            runtime_v1_block: None,
         })
     }
 
@@ -144,8 +154,18 @@ impl HydrationConfig {
     /// a well-formed object that [`HydrationConfig::new`] rejects.
     pub fn decode<'de, D: Deserializer<'de>>(section: D) -> Result<Self, SectionError<D::Error>> {
         let wire = WireConfig::deserialize_object(section).map_err(SectionError::Malformed)?;
-        Self::new(wire.rules_version, wire.oracle_updater, wire.pepl_keeper)
-            .map_err(SectionError::Invalid)
+        Self::from_wire(wire).map_err(SectionError::Invalid)
+    }
+
+    fn from_wire(wire: WireConfig) -> Result<Self, HydrationConfigError> {
+        let mut config = Self::new(wire.rules_version, wire.oracle_updater, wire.pepl_keeper)?;
+        config.runtime_v1_block = wire.runtime_v1_block;
+        Ok(config)
+    }
+
+    /// The first L2 height running V1, inclusive. Absence keeps V0 at every height.
+    pub const fn runtime_v1_block(&self) -> Option<NonZeroU64> {
+        self.runtime_v1_block
     }
 
     /// Decode the optional section as found in a genesis `config` object, for example
@@ -209,8 +229,7 @@ impl HydrationConfig {
 impl<'de> Deserialize<'de> for HydrationConfig {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = WireConfig::deserialize_object(deserializer)?;
-        Self::new(wire.rules_version, wire.oracle_updater, wire.pepl_keeper)
-            .map_err(serde::de::Error::custom)
+        Self::from_wire(wire).map_err(serde::de::Error::custom)
     }
 }
 
@@ -309,6 +328,31 @@ mod tests {
 
     fn section() -> Value {
         json!({ "rulesVersion": 1, "oracleUpdater": ORACLE, "peplKeeper": KEEPER })
+    }
+
+    #[test]
+    fn activation_is_optional_but_must_be_a_positive_integer() {
+        let mut doc = section();
+        assert_eq!(
+            HydrationConfig::decode(&doc).unwrap().runtime_v1_block(),
+            None
+        );
+        for bad in [
+            Value::Null,
+            json!(0),
+            json!(-1),
+            json!(1.5),
+            json!("5"),
+            json!(true),
+        ] {
+            doc["runtimeV1Block"] = bad;
+            assert!(HydrationConfig::decode(&doc).is_err());
+            assert!(serde_json::from_value::<HydrationConfig>(doc.clone()).is_err());
+        }
+        doc["runtimeV1Block"] = json!(42);
+        let config = HydrationConfig::decode(&doc).unwrap();
+        assert_eq!(config.runtime_v1_block(), NonZeroU64::new(42));
+        assert_eq!(serde_json::to_value(config).unwrap(), doc);
     }
 
     fn seed() -> SeedAccount {

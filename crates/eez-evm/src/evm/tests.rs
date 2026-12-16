@@ -986,6 +986,33 @@ mod hydration {
     }
 
     #[test]
+    fn v1_marker_tracks_the_executed_height_including_historical_replay() {
+        let mut factory = hydration_factory();
+        let mut doc = serde_json::to_value(factory.hydration).unwrap();
+        doc["runtimeV1Block"] = serde_json::json!(1000);
+        factory.hydration = Some(HydrationConfig::decode(&doc).unwrap());
+        for (factory, height, active) in [
+            (factory, 999u64, false),
+            (factory, 1000, true),
+            (factory, 1001, true),
+            (factory, 999, false),
+            (hydration_factory(), 1001, false),
+        ] {
+            let mut env = environment();
+            env.block.number = U256::from(height);
+            let mut evm = create_evm(factory, database(Bytes::new(), COLLECTOR), env);
+            let call = call_counter(0, hydration_precompiles::SELECTOR_RUNTIME_VERSION, 100_000);
+            let result = execute(&mut evm, call, USER).unwrap().result;
+            assert_eq!(result.is_success(), active);
+            if active {
+                assert_eq!(result.output.as_ref(), &U256::ONE.to_be_bytes::<32>());
+            } else {
+                assert_eq!(result.output.as_ref(), b"counter: unknown selector");
+            }
+        }
+    }
+
+    #[test]
     fn hydration_counter_runs_and_reads_back_only_when_selected() {
         let mut evm = create_evm(
             hydration_factory(),

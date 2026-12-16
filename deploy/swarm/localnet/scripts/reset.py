@@ -28,36 +28,52 @@ from local_governance import run as governance
 from governance import artifacts as governance_artifacts
 from mesh import install as install_mesh
 STACKS = (
-    "eez-localnet", "eez-localnet-414141-prep", "eez-localnet-pbs",
+    "eez-localnet-l1", "eez-localnet-414141-prep", "eez-localnet-pbs",
     "eez-localnet-pbs-bootstrap", "eez-localnet-builder", "eez-localnet-boost",
-    "eez-localnet-l2", "eez-localnet-l2-deploy", "eez-localnet-explorers",
-    "eez-localnet-builder-fund", "eez-localnet-pbs-canary", "eez-localnet-l2-canary",
-    "eez-localnet-signers", "eez-localnet-quorum", "eez-localnet-peers",
+    "eez-localnet-hydrationx", "eez-localnet-hydrationx-deploy", "eez-localnet-explorers",
+    "eez-localnet-builder-fund", "eez-localnet-pbs-canary", "eez-localnet-hydrationx-canary",
+    "eez-localnet-hydrationx-signers", "eez-localnet-hydrationx-quorum", "eez-localnet-peers",
 )
 VOLUMES = tuple(f"eez-localnet-414141-{role}" for role in (
     "genesis", "execution", "beacon", "validators", "postgres", "redis", "pbs",
     "builder", "builder-beacon", "explorer-cache",
-)) + tuple(f"eez-localnet-424242-{role}" for role in (
+)) + tuple(f"eez-localnet-hydrationx-424242-{role}" for role in (
     "deployment", "broadcast", "node", "beacon", "explorer-cache",
 )) + ("eez-localnet-explorers-postgres",)
 SECRETS = (
     "eez-localnet-engine-jwt", "eez-localnet-relay-password", "eez-localnet-postgres-password",
     "eez-localnet-relay-signing-key", "eez-localnet-explorer-postgres-password",
-    "eez-localnet-explorer-l1-password", "eez-localnet-explorer-l2-password",
-    "eez-localnet-explorer-l1-web-secret", "eez-localnet-explorer-l2-web-secret",
+    "eez-localnet-explorer-l1-password", "eez-localnet-explorer-hydrationx-password",
+    "eez-localnet-explorer-l1-web-secret", "eez-localnet-explorer-hydrationx-web-secret",
 )
-QUORUM_SECRETS = ('eez-localnet-quorum-signer-2', 'eez-localnet-quorum-signer-3')
+QUORUM_SECRETS = ('eez-localnet-hydrationx-quorum-signer-2', 'eez-localnet-hydrationx-quorum-signer-3')
 IMAGE_INPUTS = {
+    "EEZ_LOCALNET_NODE_IMAGE": "eez-localnet-hydrationx_composer",
+    "EEZ_LOCALNET_SIGNER_IMAGE": "eez-localnet-hydrationx-signers_signer-1",
+    "EEZ_LOCALNET_DEPLOY_IMAGE": "eez-localnet-hydrationx-deploy_deploy",
+    "EEZ_LOCALNET_BLOCKSCOUT_IMAGE": "eez-localnet-explorers_hydrationx-blockscout",
+    "EEZ_LOCALNET_EXPLORER_FRONTEND_IMAGE": "eez-localnet-explorers_hydrationx-web",
+}
+# Only a full reset can retire the previous layout. Never provision its names.
+LEGACY_IMAGES = {
     "EEZ_LOCALNET_NODE_IMAGE": "eez-localnet-l2_eez-node",
     "EEZ_LOCALNET_SIGNER_IMAGE": "eez-localnet-l2_eez-proof-signer",
     "EEZ_LOCALNET_DEPLOY_IMAGE": "eez-localnet-l2-deploy_deploy",
     "EEZ_LOCALNET_BLOCKSCOUT_IMAGE": "eez-localnet-explorers_l2-blockscout",
     "EEZ_LOCALNET_EXPLORER_FRONTEND_IMAGE": "eez-localnet-explorers_l2-web",
 }
+LEGACY_STACKS = ("eez-localnet", "eez-localnet-l2", "eez-localnet-l2-deploy",
+                 "eez-localnet-l2-canary", "eez-localnet-signers", "eez-localnet-quorum")
+RESET_STACKS = STACKS + LEGACY_STACKS
+RESET_VOLUMES = VOLUMES + tuple(v.replace("-hydrationx-", "-") for v in VOLUMES if "-hydrationx-" in v)
+RESET_SECRETS = SECRETS + QUORUM_SECRETS + (
+    "eez-localnet-explorer-l2-password", "eez-localnet-explorer-l2-web-secret",
+    "eez-localnet-quorum-signer-2", "eez-localnet-quorum-signer-3",
+)
 FILES = (
     ("prepare.yml",), ("l1.yml",), ("relay.yml",), ("pbs-bootstrap.yml",),
     ("builder.yml",), ("boost.yml",), ("builder-fund.yml",), ("pbs-canary.yml",),
-    ("l2-deploy.yml",), ("l2.yml", "l2-fees.yml"), ("l2-canary.yml",),
+    ("l2-deploy.yml",), ("signers.yml",), ("l2.yml", "l2-fees.yml"), ("l2-canary.yml",),
     ("explorers.yml",),
 )
 
@@ -91,7 +107,7 @@ def fixture_job(spec):
 def references(spec, network_ids, secret_ids, config_ids=()):
     task = spec["TaskTemplate"]
     container = task["ContainerSpec"]
-    return (any(m.get("Type") == "volume" and m.get("Source") in VOLUMES
+    return (any(m.get("Type") == "volume" and m.get("Source") in RESET_VOLUMES
                 for m in container.get("Mounts", []))
             or any(s["SecretID"] in secret_ids for s in container.get("Secrets", []))
             or any(c["ConfigID"] in config_ids for c in container.get("Configs", []))
@@ -108,16 +124,20 @@ def preflight():
     services = objects("service")
     by_name = {s["Spec"]["Name"]: s for s in services}
     env = os.environ.copy()
-    for key, service in IMAGE_INPUTS.items():
+    legacy = any(namespace(s) in LEGACY_STACKS for s in services)
+    if legacy and any(namespace(s) == "eez-localnet-l1" or namespace(s).startswith("eez-localnet-hydrationx")
+                      for s in services if namespace(s)):
+        raise RuntimeError("Mixed localnet layouts; reconcile before reset.")
+    for key, service in (LEGACY_IMAGES if legacy else IMAGE_INPUTS).items():
         if key in env:
             if not env[key]:
                 raise RuntimeError(f"{key} cannot be empty.")
-        elif service in by_name:
+        elif service in by_name and namespace(by_name[service]) == service.split("_", 1)[0]:
             env[key] = by_name[service]["Spec"]["TaskTemplate"]["ContainerSpec"]["Image"]
         else:
             raise RuntimeError(f"Set {key}; no installed service supplies it.")
     # Full reset installs the fee-enabled fixture profile and both explorers.
-    gateways = [by_name.get(f"eez-localnet-explorers_{chain}-gateway") for chain in ("l1", "l2")]
+    gateways = [by_name.get(f"eez-localnet-explorers_{chain}-gateway") for chain in ("l1", "l2" if legacy else "hydrationx")]
     private = any(s and s.get("Endpoint", {}).get("Spec", {}).get("Ports") for s in gateways)
     env["EEZ_LOCALNET_EXPLORER_ACCESS"] = env.get(
         "EEZ_LOCALNET_EXPLORER_ACCESS", "private-host" if private else "overlay")
@@ -139,8 +159,8 @@ def preflight():
         # has no peers yet; never return preview values as deployment inputs.
         preview = {**env,
             'EEZ_BUILDER_EXECUTION_PEER':'enode://'+'0'*128+'@127.0.0.1:30303',
-            'EEZ_BUILDER_BEACON_PEER':'/dns4/beacon/tcp/9000/p2p/16Uiu2fixture',
-            'EEZ_BUILDER_BEACON_BOOTSTRAP':'/dns4/beacon/tcp/9000/p2p/16Uiu2fixture',
+            'EEZ_BUILDER_BEACON_PEER':'/dns4/l1-beacon/tcp/9000/p2p/16Uiu2fixture',
+            'EEZ_BUILDER_BEACON_BOOTSTRAP':'/dns4/l1-beacon/tcp/9000/p2p/16Uiu2fixture',
             'EEZ_BUILDER_FEE_RECIPIENT':'0x'+'1'*40,
             'EEZ_BUILDER_CONFIG_PATH':'/pbs/builder.toml'}
         rendered = yaml.safe_load(docker("stack", "config", *args, env=preview,input=document))
@@ -148,15 +168,15 @@ def preflight():
     for image in sorted(images):
         docker("image", "inspect", image)  # Fail before deletion; never build/pull during reset.
     networks = [n for n in objects("network")
-                if n.get("Labels", {}).get("com.docker.stack.namespace") in STACKS]
-    secret_ids = {s["ID"] for s in objects("secret") if s["Spec"]["Name"] in (*SECRETS, *QUORUM_SECRETS)}
-    configs = [c["ID"] for c in objects("config") if namespace(c) in STACKS]
+                if n.get("Labels", {}).get("com.docker.stack.namespace") in RESET_STACKS]
+    secret_ids = {s["ID"] for s in objects("secret") if s["Spec"]["Name"] in RESET_SECRETS}
+    configs = [c["ID"] for c in objects("config") if namespace(c) in RESET_STACKS]
     network_ids = {n["Id"] for n in networks}
     owned = []
     for service in services:
         spec = service["Spec"]
         attached = references(spec, network_ids, secret_ids, configs)
-        if namespace(service) in STACKS or (attached and fixture_job(spec)):
+        if namespace(service) in RESET_STACKS or (attached and fixture_job(spec)):
             owned.append(service)
         elif attached:
             raise RuntimeError(f"Foreign service uses localnet resources: {spec['Name']}")
@@ -165,7 +185,7 @@ def preflight():
     containers = json.loads(docker("container", "inspect", *container_ids)) if container_ids else []
     attached_containers = []
     for container in containers:
-        if not any(m.get("Name") in VOLUMES for m in container.get("Mounts", [])):
+        if not any(m.get("Name") in RESET_VOLUMES for m in container.get("Mounts", [])):
             continue
         labels = container["Config"].get("Labels") or {}
         if labels.get("com.docker.swarm.service.id") not in owned_ids:
@@ -245,11 +265,11 @@ def reset(env, owned, networks, configs, containers, seconds):
         wait_for(f"Removing network {network['Name']}",
                  lambda n=network: remove_network(n["Id"]), seconds)
     existing_volumes = set(docker("volume", "ls", "-q").split())
-    for volume in VOLUMES:
+    for volume in RESET_VOLUMES:
         if volume in existing_volumes:
             docker("volume", "rm", volume)
     existing_secrets = {s["Spec"]["Name"] for s in objects("secret")}
-    for name in (*SECRETS, *QUORUM_SECRETS):
+    for name in RESET_SECRETS:
         if name in existing_secrets:
             docker("secret", "rm", name)
     for name in SECRETS:
@@ -298,13 +318,18 @@ def finish_setup(env, seconds, *, existing=None):
     install("eez-localnet-pbs-canary", "pbs-canary.yml", env=env)
     wait_job("eez-localnet-pbs-canary_canary", seconds)
     check("check-pbs", env, seconds)
-    if not installed("eez-localnet-l2-deploy", ("deploy",)):
+    if not installed("eez-localnet-hydrationx-deploy", ("deploy",)):
         helper("l2-deploy", env)
-    wait_job("eez-localnet-l2-deploy_deploy", seconds)
-    install("eez-localnet-l2", "l2.yml", "l2-fees.yml", env=env)
+    wait_job("eez-localnet-hydrationx-deploy_deploy", seconds)
+    signers = "eez-localnet-hydrationx-signers"
+    if any(name in existing for name in (signers+"_signer-2", signers+"_signer-3")):
+        installed(signers, ("signer-1", "signer-2", "signer-3"))
+    else:
+        install(signers, "signers.yml", env=env)
+    install("eez-localnet-hydrationx", "l2.yml", "l2-fees.yml", env=env)
     # Empty-block policy may retain a genesis safe head until there is actual work.
-    install("eez-localnet-l2-canary", "l2-canary.yml", env=env)
-    wait_job("eez-localnet-l2-canary_canary", seconds)
+    install("eez-localnet-hydrationx-canary", "l2-canary.yml", env=env)
+    wait_job("eez-localnet-hydrationx-canary_canary", seconds)
     enable_quorum(env, seconds)
     governance("enable-governance")
     install_mesh(seconds, wait_job)
@@ -330,7 +355,7 @@ def resume(env, services, seconds):
         stack=name.split("_",1)[0]
         if stack in STACKS and namespace(service)!=stack:
             raise RuntimeError("Unexpected stack ownership: "+name)
-    required={"eez-localnet_"+role for role in ("execution","beacon","validator")}
+    required={"eez-localnet-l1_"+role for role in ("execution","beacon","validator")}
     if not required.issubset(existing):raise RuntimeError("Resume requires the installed L1; use reset for a fresh network.")
     if not set(SECRETS).issubset({secret["Spec"]["Name"] for secret in objects("secret")}):
         raise RuntimeError("Missing localnet secrets; recover existing credentials before resuming.")
@@ -355,6 +380,8 @@ def main():
     with operation_lock():
         plan = preflight()
         env, owned, _, _, _ = plan
+        if (args.resume or args.repair_peers) and any(namespace(s) in LEGACY_STACKS for s in owned):
+            raise RuntimeError("Legacy localnet requires its original checkout or a full reset.")
         if args.repair_peers:
             install_mesh(int(seconds), wait_job)
             return
@@ -364,8 +391,8 @@ def main():
             return
         print("Reset deletes current L1/L2 chains, validators, relay databases, explorer indexes and localnet secrets.")
         print("Services: " + " ".join(s["Spec"]["Name"] for s in owned))
-        print("Volumes: " + " ".join(VOLUMES))
-        print("Secrets: " + " ".join((*SECRETS, *QUORUM_SECRETS)))
+        print("Volumes: " + " ".join(RESET_VOLUMES))
+        print("Secrets: " + " ".join(RESET_SECRETS))
         print("Images retained; unrelated services, old-network archives, evidence and compiler caches retained.")
         for key in (*IMAGE_INPUTS, "EEZ_LOCALNET_EXPLORER_ACCESS"):
             print(f"{key}={shlex.quote(env[key])}")

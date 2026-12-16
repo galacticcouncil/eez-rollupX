@@ -64,7 +64,7 @@ else:raise AssertionError(args)
         self.assertEqual(result.returncode,0,result.stderr)
         proof=json.loads(result.stdout.split('EEZ_BUILDER_BINDINGS ')[1])
         self.assertEqual(proof['execution_peer'],'enode://'+'11'*64+'@10.0.0.2:30303')
-        self.assertEqual(proof['beacon_peer'],'/dns4/beacon/tcp/9000/p2p/16Uiu2fixture')
+        self.assertEqual(proof['beacon_peer'],'/dns4/l1-beacon/tcp/9000/p2p/16Uiu2fixture')
         self.assertEqual(set(calls),{'eth_getBlockByNumber','eth_chainId','admin_nodeInfo'})
         for case in ('wrong-genesis','wrong-consensus','wrong-chain','bad-peer','bad-enr','missing-enr'):
             with self.subTest(case=case):

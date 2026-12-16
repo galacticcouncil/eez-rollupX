@@ -25,15 +25,15 @@ from beacon_config import configure as configure_beacon
 from check_jobs import ACTIONS
 FUNDING = json.loads((Path(__file__).resolve().parents[1]/'common/funding.json').read_text())
 
-from lifecycle import ROOT, PREFIX, Lifecycle, DeploymentError, digest, fingerprint, job_spec, private_write, require
+from lifecycle import ROOT, PREFIX, L1, Lifecycle, DeploymentError, digest, fingerprint, job_spec, private_write, require
 
 RELAY = PREFIX + '-pbs'
 BUILDER = PREFIX + '-builder'
 CAST_SHA256 = 'ccd95a4607ca3ebfcb88bb90e7235cdb7f0564f5f1afa17478d5fccabbb222cb'
 PBS_VOLUMES = tuple(f'{PREFIX}-686868-{role}' for role in ('postgres', 'redis', 'pbs', 'builder', 'builder-beacon'))
 RUNTIME_ROLES = {
-    'execution':(PREFIX,'execution'), 'beacon':(PREFIX,'beacon'),
-    'validator':(PREFIX,'validator'), 'postgres':(RELAY,'postgres'),
+    'execution':(L1,'execution'), 'beacon':(L1,'beacon'),
+    'validator':(L1,'validator'), 'postgres':(RELAY,'postgres'),
     'redis':(RELAY,'redis'), 'relay-housekeeper':(RELAY,'relay-housekeeper'),
     'relay-api':(RELAY,'relay-api'), 'builder':(BUILDER,'builder'),
     'builder-beacon':(BUILDER,'builder-beacon'), 'mev-boost':(BUILDER,'mev-boost'),
@@ -120,15 +120,15 @@ class PbsLifecycle(Lifecycle):
                 'PBS credential files must remain private and owned by this user')
         return path.read_text().strip()
 
-    def secret(self, name):
+    def secret(self, name, prefix=PREFIX):
         value = self.private_file(name)
-        self.resource('secrets', PREFIX+'-'+name, {
-            'secretName':PREFIX+'-'+name, 'data':base64.b64encode(value.encode()).decode()})
+        self.resource('secrets', prefix+'-'+name, {
+            'secretName':prefix+'-'+name, 'data':base64.b64encode(value.encode()).decode()})
 
     def claim_pbs(self):
         require(self.data.get('phase') == 'ready', 'qualify L1 with l1-check before adding PBS')
-        self.verify_stack(PREFIX)
-        base = self.data['stacks'][PREFIX]['compose']['services']
+        self.verify_stack(L1)
+        base = self.data['stacks'][L1]['compose']['services']
         require(not any(arg.startswith('--builder=') for arg in base['beacon']['command'])
                 and '--builder-proposals' not in base['validator']['command'],
                 'L1 already has unrecorded builder settings; reconcile before installing PBS')
@@ -145,7 +145,7 @@ class PbsLifecycle(Lifecycle):
                 owned = name == PREFIX or name.startswith((PREFIX+'-', PREFIX+'_'))
                 # The base L1 overlay is already owned by the original stack.
                 known_network = kind == 'networks' and item.get('stack') in self.data['stacks']
-                require(not owned or name in recorded or name == PREFIX+'_l1' or known_network,
+                require(not owned or name in recorded or name == L1+'_l1' or known_network,
                         'unknown EEZ resources exist; refusing PBS resource adoption')
         backup = self.state.directory/'state-before-pbs.json'
         if backup.exists():
@@ -179,9 +179,9 @@ class PbsLifecycle(Lifecycle):
         self.pbs['phase'] = 'provisioning'
         self.state.save()
 
-    def public_config(self, label, value):
+    def public_config(self, label, value, prefix=PREFIX):
         content = json.dumps(value, sort_keys=True).encode()
-        name = PREFIX+'-'+label+'-'+hashlib.sha256(content).hexdigest()[:12]
+        name = prefix+'-'+label+'-'+hashlib.sha256(content).hexdigest()[:12]
         self.resource('configs', name, {'configName':name, 'data':base64.b64encode(content).decode()})
         return name
 
@@ -290,7 +290,7 @@ class PbsLifecycle(Lifecycle):
         require({s['serviceName']:fingerprint(s) for s in self.services(stack)} == operation['fingerprints'],
                 'live runtime differs from the authorized PBS configuration transition')
         self.data['stacks'][stack]['fingerprints'] = operation['fingerprints']
-        if stack == PREFIX:
+        if stack == L1:
             self.data['fingerprints'] = operation['fingerprints']
         operation['status'] = 'confirmed'
         self.state.save()
@@ -299,7 +299,7 @@ class PbsLifecycle(Lifecycle):
         def change(spec):
             spec['services']['beacon']['command'].append('--builder=http://mev-boost:18550')
             spec['services']['validator']['command'].append('--builder-proposals')
-        self.transition(PREFIX,'enable',change)
+        self.transition(L1,'enable',change)
 
     def project_beacon_launcher(self, item, role, spec):
         if role not in ('beacon','builder-beacon'):return
@@ -313,7 +313,7 @@ class PbsLifecycle(Lifecycle):
 
     def enable_peer_discovery(self):
         launcher=self.config('../common/rollup/lighthouse-start.sh')
-        self.transition(PREFIX,'peer_discovery',
+        self.transition(L1,'peer_discovery',
                         lambda spec:configure_beacon(spec,'beacon',launcher),self.project_beacon_launcher)
 
     def configure_builder_peer(self, enr):
@@ -359,7 +359,7 @@ class PbsLifecycle(Lifecycle):
         match = re.fullmatch(r'enode://[0-9a-f]{128}@([0-9.]+):30303',bindings.get('execution_peer',''))
         require(match is not None, 'invalid execution peer binding')
         ipaddress.IPv4Address(match[1])
-        require(bool(re.fullmatch(r'/dns4/beacon/tcp/9000/p2p/[a-zA-Z0-9]+',bindings.get('beacon_peer','')))
+        require(bool(re.fullmatch(r'/dns4/l1-beacon/tcp/9000/p2p/[a-zA-Z0-9]+',bindings.get('beacon_peer','')))
                 and bool(re.fullmatch(r'0x[0-9a-fA-F]{8}',bindings.get('genesis_fork','')))
                 and bindings.get('genesis_time') == self.data['receipt']['genesis_time'], 'invalid beacon/genesis bindings')
         require(bindings['beacon_peer'].endswith('/'+peer.get('peer_id','')), 'canonical beacon identity changed')
@@ -414,7 +414,7 @@ class PbsLifecycle(Lifecycle):
             return self.status()
         require(self.pbs.get('builder_peer_discovery',{}).get('status') == 'confirmed',
                 'finish PBS peer configuration before canary recovery')
-        for stack in (PREFIX,RELAY,BUILDER):
+        for stack in (L1,RELAY,BUILDER):
             self.verify_stack(stack)
         if 'canary-recovery' not in self.pbs['jobs']:
             original = self.pbs['jobs'].get('canary')
@@ -450,7 +450,7 @@ class PbsLifecycle(Lifecycle):
     def probe(self, tool):
         require(self.data.get('pbs',{}).get('qualified'), 'qualify PBS before a post-start probe')
         require(hashlib.sha256(tool.read_bytes()).hexdigest() == CAST_SHA256, 'use the pinned Foundry tool')
-        for stack in (PREFIX,RELAY,BUILDER):
+        for stack in (L1,RELAY,BUILDER):
             entry = self.verify_stack(stack)
             require(all(s['deploy']['replicas'] == 1 for s in entry['compose']['services'].values()),
                     'start the whole EEZ stack before probing PBS')

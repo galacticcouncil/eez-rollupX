@@ -13,7 +13,7 @@ class BeaconLauncherTest(unittest.TestCase):
     def test_fee_recipient_and_saved_peer_reach_lighthouse_and_invalid_inputs_cannot_start(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            peer='/dns4/beacon/tcp/9000/p2p/16Uiu2PublicFixture'
+            peer='/dns4/l1-beacon/tcp/9000/p2p/16Uiu2PublicFixture'
             (root/'peer').write_text(peer+'\n')
             binary = root/'lighthouse'
             binary.write_text('#!/usr/bin/env python3\nimport json,sys\nprint(json.dumps(sys.argv[1:]))\n')

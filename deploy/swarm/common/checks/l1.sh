@@ -12,7 +12,7 @@ while (( SECONDS < deadline )); do
     sleep 24
     second="$(rpc eth_blockNumber '[]' | jq -er .result)" || { sleep 12; continue; }
     (( second > first )) || { sleep 12; continue; }
-    curl -fsS --max-time 10 http://beacon:5052/eth/v1/node/syncing |
+    curl -fsS --max-time 10 http://l1-beacon:5052/eth/v1/node/syncing |
         jq -e '.data.is_optimistic == false' >/dev/null || { sleep 12; continue; }
     finalized="$(rpc eth_getBlockByNumber '["finalized",false]' | jq -er '.result.number // "0x0"')" || { sleep 12; continue; }
     if (( finalized > 0 )); then

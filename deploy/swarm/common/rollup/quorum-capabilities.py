@@ -128,7 +128,7 @@ def main():
         bytes.fromhex(profile[2:]),raw('EEZ_REGISTRY_ADDRESS'),raw('EEZ_ROLLUP_MANAGER_ADDRESS')))
     minimum = genesis['config']['rollupX']['syncIntervalBlocks']
     ceilings = {}
-    for host in ('eez-proof-signer','eez-proof-signer-2','eez-proof-signer-3'):
+    for host in ('signer-1','signer-2','signer-3'):
         fields = capabilities(host); validate(fields, expected, minimum); ceilings[host] = fields[4]
     print('EEZ_QUORUM_CAPABILITIES '+json.dumps({'schema':1,'validation_identity':'0x'+expected.hex(),'members':3,'window_ceilings':ceilings}))
 

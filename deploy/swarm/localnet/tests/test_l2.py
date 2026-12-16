@@ -18,22 +18,23 @@ ROOT = Path(__file__).resolve().parents[1]
 class L2Test(unittest.TestCase):
     def test_runtime_storage_is_separate_and_public_inputs_are_read_only(self):
         stack = load_compose(ROOT/'network.yml','l2')
-        for name, service in stack["services"].items():
+        signers = load_compose(ROOT/"network.yml", "signers")
+        for name, service in (stack["services"] | signers["services"]).items():
             self.assertNotIn("ports", service)
             self.assertEqual(service["deploy"]["replicas"], 1)
             self.assertEqual(service["deploy"]["update_config"]["order"], "stop-first")
             self.assertIn("node.labels.platform.data == true", service["deploy"]["placement"]["constraints"])
-            if name == "eez-beacon":
+            if name == "beacon":
                 self.assertIn("genesis:/genesis:ro", service["volumes"])
             else:
                 self.assertIn("deployment:/out:ro", service["volumes"])
                 self.assertNotIn("genesis:/genesis:ro", service["volumes"])
         # Shipping binaries select the private-Ethereum engine with this enum value.
         # A network/resource rename must not change the accepted runtime selector.
-        self.assertEqual(stack["services"]["eez-node"]["environment"]["EEZ_L1_CHAIN"], "devnet")
-        self.assertNotIn("secrets", stack["services"]["eez-proof-signer"])
-        self.assertEqual(stack["volumes"]["node"]["name"], "eez-localnet-424242-node")
-        self.assertEqual(stack["volumes"]["beacon"]["name"], "eez-localnet-424242-beacon")
+        self.assertEqual(stack["services"]["composer"]["environment"]["EEZ_L1_CHAIN"], "devnet")
+        self.assertNotIn("secrets", signers["services"]["signer-1"])
+        self.assertEqual(stack["volumes"]["node"]["name"], "eez-localnet-hydrationx-424242-node")
+        self.assertEqual(stack["volumes"]["beacon"]["name"], "eez-localnet-hydrationx-424242-beacon")
 
     def run_deployer(self, output):
         # Run the real wrapper until deploy.sh, mocking only tools and container paths.

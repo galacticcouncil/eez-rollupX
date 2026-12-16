@@ -9,6 +9,31 @@ Swarmpit API. Image builds are separate from deployment.
 | Localnet | 414141 / 424242 | 24, including both explorers |
 | Lark | 686868 / 696969 | 25, including explorers and HTTPS gateway |
 
+## Resource names
+
+Use `eez-<environment>-<component>` for shared stacks and
+`eez-<environment>-hydrationx[-<component>]` for the hydrationX rollup.
+Swarm appends `_<service>`. Substitute `lark` for `localnet` on Lark.
+
+| Localnet stack | Services |
+| --- | --- |
+| `eez-localnet-l1` | `execution`, `beacon`, `validator` |
+| `eez-localnet-pbs`, `eez-localnet-builder`, `eez-localnet-boost` | Relay and databases, builder and its beacon, MEV-Boost |
+| `eez-localnet-hydrationx` | `composer`, `beacon` |
+| `eez-localnet-hydrationx-signers` | `signer-1` at bootstrap, then `signer-2` and `signer-3` for quorum |
+| `eez-localnet-explorers` | `l1-blockscout`, `hydrationx-blockscout`, frontends, gateways, verifier and database |
+
+Lark groups MEV-Boost with the builder. Both networks use `l1-beacon` and
+`hydrationx-beacon` as distinct DNS aliases on the shared L1 overlay.
+Chain data volumes include the chain ID, such as `eez-localnet-hydrationx-424242-node`.
+Use lowercase `hydrationx` in resource names. Binary names, chain IDs, public
+hostnames and environment variables stay unchanged.
+
+**Existing installations** use the [previous operator scripts](https://github.com/galacticcouncil/hydrationX/tree/ee500b31/deploy/swarm)
+until replaced. Localnet reset recognizes the old names and creates fresh state.
+There is no in-place rename. Keep the existing Lark state in `~/.config/eez-lark-1/`
+with its original checkout. Never copy it into the new operator directory.
+
 ## Run, check and stop
 
 For an installed localnet:
@@ -130,7 +155,7 @@ python3 scripts/lark-swarmpit.py check-governance --url "$LARK_SWARMPIT_URL" --c
 
 Localnet uses public fixture indices 11 (authority) and 12–14 (committee).
 Its records are under `artifacts/localnet/governance/<genesis-file-sha256>/`.
-Lark generates four separate wallets under `~/.config/eez-lark-1/` and keeps
+Lark generates four separate wallets under `~/.config/eez-lark/` and keeps
 records in its `governance/` subdirectory. One operator initially controls
 all four wallets. Back up the entire directory privately, including the saved
 genesis, signed `deployment.json` journal and reader `pins.json`. After an
@@ -290,7 +315,7 @@ Store run evidence outside Git.
 ## Lark bootstrap
 
 Store the Swarmpit token in `~/.config/lark-swarmpit-token` with mode `600`.
-Operator state defaults to `~/.config/eez-lark-1/` outside Git. Set
+Operator state defaults to `~/.config/eez-lark/` outside Git. Set
 `LARK_SWARMPIT_URL` to the HTTPS origin and select `LARK_DATA_NODE` from inventory.
 Initial provisioning requires one active amd64 manager for persistent local volumes.
 
@@ -306,7 +331,7 @@ python3 scripts/lark-swarmpit.py bootstrap-pbs \
 ```
 
 The tool script extracts verified binaries from existing pinned images. Bootstrap
-creates only `eez-lark-1-*`, generates private credentials and genesis, waits for
+creates only `eez-lark-*`, generates private credentials and genesis, waits for
 L1 finality, then funds/qualifies PBS. First finality can take 30 minutes;
 `--timeout` defaults to 3600 seconds. Interrupted CLI calls leave submitted jobs
 running. Preserve state and inspect ambiguous results before resuming.
@@ -340,12 +365,12 @@ Put the manifest and five image references in the private operator directory:
 
 ```sh
 python3 scripts/lark-swarmpit.py verify-rollup-images \
-  --images ~/.config/eez-lark-1/rollup-images.json \
-  --runtime-manifest ~/.config/eez-lark-1/runtime-manifest.json
+  --images ~/.config/eez-lark/rollup-images.json \
+  --runtime-manifest ~/.config/eez-lark/runtime-manifest.json
 python3 scripts/lark-swarmpit.py bootstrap-rollup \
   --url "$LARK_SWARMPIT_URL" --cast /tmp/eez-lark-tools/cast \
-  --images ~/.config/eez-lark-1/rollup-images.json \
-  --runtime-manifest ~/.config/eez-lark-1/runtime-manifest.json
+  --images ~/.config/eez-lark/rollup-images.json \
+  --runtime-manifest ~/.config/eez-lark/runtime-manifest.json
 ```
 
 Bootstrap generates independent role wallets and database/session credentials,

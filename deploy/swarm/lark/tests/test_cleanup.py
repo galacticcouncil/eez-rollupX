@@ -10,12 +10,12 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 
 from cleanup import cleanup
-from lifecycle import PREFIX, DeploymentError, Lifecycle, fingerprint
+from lifecycle import PREFIX, L2, DeploymentError, Lifecycle, fingerprint
 
 
 class Api:
     def __init__(self):
-        self.runtime = PREFIX + '-l2'
+        self.runtime = L2
         self.done = PREFIX + '-check-old'
         self.failed = PREFIX + '-check-failed'
         self.configs = [{'configName': PREFIX + '-' + name, 'id': str(i)*25}

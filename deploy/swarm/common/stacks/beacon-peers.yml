@@ -37,4 +37,4 @@ template:
   volumes:
     genesis: {external: true, name: __NAMESPACE__-__L1_CHAIN_ID__-genesis}
   networks:
-    l1: {external: true, name: __NAMESPACE___l1}
+    l1: {external: true, name: __NAMESPACE__-l1_l1}

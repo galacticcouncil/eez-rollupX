@@ -49,7 +49,7 @@ def verify(images, manifest, *, runtime_roles=('node','signer','deploy')):
     spec = importlib.util.spec_from_file_location('eez_network_plan', REPO/'scripts/network-plan.py')
     planner = importlib.util.module_from_spec(spec); spec.loader.exec_module(planner)
     try:
-        planner.plan({'schema':1,'name':'eez-lark-1','environment':'lark',
+        planner.plan({'schema':1,'name':'eez-lark','environment':'lark',
                       'l1_chain_id':686868,'l2_chain_id':696969}, manifest, REPO)
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
         raise DeploymentError('runtime manifest does not match this checkout, pin or release contract') from None

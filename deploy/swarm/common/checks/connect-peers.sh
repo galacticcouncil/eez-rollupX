@@ -5,13 +5,15 @@ source /rpc.sh
 check_l1
 expected="$(expected_genesis)"
 declare -A enrs=() addresses=() ports=() current=()
-nodes=(beacon builder-beacon eez-beacon)
+nodes=(beacon builder-beacon hydrationx-beacon)
 mkdir -p /tmp/beacon-peers
 # Validate every endpoint before adding trust on any endpoint.
 for node in "${nodes[@]}"; do
     ports[$node]=5052
-    [[ "$node" != eez-beacon ]] || ports[$node]=5252
-    base="http://$node:${ports[$node]}"
+    [[ "$node" != hydrationx-beacon ]] || ports[$node]=5252
+    host=$node
+    [[ $host != beacon ]] || host=l1-beacon
+    base="http://$host:${ports[$node]}"
     genesis="$(curl -fsS --max-time 5 "$base/eth/v1/beacon/genesis")"
     jq -e --argjson expected "$expected" '.data.genesis_validators_root==$expected.genesis_validators_root and
       (.data.genesis_time|tonumber)==$expected.genesis_time' <<< "$genesis" >/dev/null
@@ -23,7 +25,9 @@ for node in "${nodes[@]}"; do
     current[$node]="$(curl -fsS --max-time 5 "$base/lighthouse/peers")"
 done
 for source_node in "${nodes[@]}"; do
-    base="http://$source_node:${ports[$source_node]}"
+    host=$source_node
+    [[ $host != beacon ]] || host=l1-beacon
+    base="http://$host:${ports[$source_node]}"
     for target in "${nodes[@]}"; do
         [[ "$target" != "$source_node" ]] || continue
         peer="$(jq -er --arg node "$target" '.peer_ids[$node]' /input.json)"

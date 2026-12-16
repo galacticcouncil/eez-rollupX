@@ -6,7 +6,7 @@ check_l1
 target="$(jq -er .target /input.json)"
 case "$target" in
     l1) host=execution; port=8545; chain=$EEZ_L1_CHAIN_ID ;;
-    l2) host=eez-node; port=18688; chain=${EEZ_L2_CHAIN_ID:?} ;;
+    l2) host=composer; port=18688; chain=${EEZ_L2_CHAIN_ID:?} ;;
     *) exit 1 ;;
 esac
 [[ "$(rpc eth_chainId '[]' "$host" "$port" | jq -er .result)" == "$(printf '0x%x' "$chain")" ]]

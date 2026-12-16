@@ -53,7 +53,7 @@ template:
   networks:
     l1:
       external: true
-      name: __NAMESPACE___l1
+      name: __NAMESPACE__-l1_l1
   volumes:
     genesis:
       external: true

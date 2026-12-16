@@ -18,6 +18,9 @@ class LifecycleTest(unittest.TestCase):
             docker.write_text('''#!/usr/bin/env bash
 set -eu
 printf '%s\\n' "$*" >> "$COMMAND_LOG"
+if [[ "$*" == 'service inspect eez-localnet_execution' ]]; then
+    [[ "${LEGACY:-0}" == 1 ]] || exit 1
+fi
 if [[ "$1 $2" == 'service inspect' ]]; then exit 0; fi
 if [[ "$1 $2" == 'service ps' ]]; then printf '%s\\n' "$PREP_STATE"; exit 0; fi
 ''')
@@ -44,16 +47,22 @@ if [[ "$1 $2" == 'service ps' ]]; then printf '%s\\n' "$PREP_STATE"; exit 0; fi
     def test_completed_preparation_selects_intended_stack(self):
         result, commands = self.run_command("start", "Complete 2 minutes ago")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("stack deploy --detach=true -c - eez-localnet", commands)
+        self.assertIn("stack deploy --detach=true -c - eez-localnet-l1", commands)
+
+    def test_legacy_execution_prevents_a_second_writer(self):
+        result, commands = self.run_command("start", "Complete 1 minute ago", LEGACY="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Legacy localnet installed", result.stderr)
+        self.assertNotIn("stack deploy", commands)
 
     def test_stop_targets_only_localnet_writers_and_keeps_storage(self):
         result, commands = WholeNetworkTest().run_action("stop")
         self.assertEqual(result.returncode, 0, result.stderr)
         scales=[line for line in commands.splitlines() if line.startswith('service scale')]
         self.assertEqual(len(scales),3)
-        self.assertIn('eez-localnet_validator=0',scales[0])
-        self.assertIn('eez-localnet_beacon=0',scales[1])
-        self.assertIn('eez-localnet_execution=0',scales[2])
+        self.assertIn('eez-localnet-l1_validator=0',scales[0])
+        self.assertIn('eez-localnet-l1_beacon=0',scales[1])
+        self.assertIn('eez-localnet-l1_execution=0',scales[2])
 
     def test_existing_l2_deployment_cannot_be_submitted_again(self):
         result, commands = self.run_command("l2-deploy", EEZ_LOCALNET_DEPLOY_IMAGE="fixture:deploy")
@@ -68,7 +77,7 @@ if [[ "$1 $2" == 'service ps' ]]; then printf '%s\\n' "$PREP_STATE"; exit 0; fi
                 EEZ_LOCALNET_NODE_IMAGE="fixture:node", EEZ_LOCALNET_SIGNER_IMAGE="fixture:signer")
             if state.startswith("Complete"):
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("stack deploy --detach=true --resolve-image never -c - eez-localnet-l2", commands)
+                self.assertIn("stack deploy --detach=true --resolve-image never -c - eez-localnet-hydrationx", commands)
             else:
                 self.assertNotEqual(result.returncode, 0)
                 self.assertNotIn("stack deploy", commands)
@@ -78,9 +87,9 @@ if [[ "$1 $2" == 'service ps' ]]; then printf '%s\\n' "$PREP_STATE"; exit 0; fi
         self.assertEqual(result.returncode, 0, result.stderr)
         scales=[line for line in commands.splitlines() if line.startswith('service scale')]
         self.assertEqual(len(scales),3)
-        self.assertIn('eez-localnet-l2_eez-node=0',scales[0])
-        self.assertIn('eez-localnet-l2_eez-beacon=0',scales[1])
-        self.assertIn('eez-localnet-l2_eez-proof-signer=0',scales[2])
+        self.assertIn('eez-localnet-hydrationx_composer=0',scales[0])
+        self.assertIn('eez-localnet-hydrationx_beacon=0',scales[1])
+        self.assertIn('eez-localnet-hydrationx-signers_signer-1=0',scales[2])
 
 
 class WholeNetworkTest(unittest.TestCase):
@@ -102,9 +111,9 @@ if args[:2]==['service','inspect']:
   'com.docker.stack.namespace':name.split('_',1)[0]},'Mode':{'Replicated':{'Replicas':wanted(name)}}}} for name in args[2:]]))
 elif args[:2]==['service','ls']:
  if os.environ.get('EXPLORERS_INSTALLED')=='1' and 'label=com.docker.stack.namespace=eez-localnet-explorers' in args:
-  print('\\n'.join('eez-localnet-explorers_'+r for r in ('postgres','l1-blockscout','l2-blockscout','l1-web','l2-web','l1-gateway','l2-gateway','verifier')))
- if os.environ.get('SIGNERS_INSTALLED')=='1' and 'label=com.docker.stack.namespace=eez-localnet-signers' in args:
-  print('eez-localnet-signers_eez-proof-signer-2\\neez-localnet-signers_eez-proof-signer-3')
+  print('\\n'.join('eez-localnet-explorers_'+r for r in ('postgres','l1-blockscout','hydrationx-blockscout','l1-web','hydrationx-web','l1-gateway','hydrationx-gateway','verifier')))
+ if os.environ.get('SIGNERS_INSTALLED')=='1' and 'label=com.docker.stack.namespace=eez-localnet-hydrationx-signers' in args:
+  print('eez-localnet-hydrationx-signers_signer-1\\neez-localnet-hydrationx-signers_signer-2\\neez-localnet-hydrationx-signers_signer-3')
  if os.environ.get('PEERS_INSTALLED')=='1' and 'label=com.docker.stack.namespace=eez-localnet-peers' in args:
   print('eez-localnet-peers_beacon-peers')
 elif args[:2]==['service','scale']:
@@ -140,9 +149,9 @@ exec "$REAL_PYTHON" "$@"
         result, log = self.run_action("down")
         self.assertEqual(result.returncode, 0, result.stderr)
         scales = [line for line in log.splitlines() if line.startswith('service scale')]
-        self.assertIn('eez-localnet-l2_eez-node=0', scales[0])
-        self.assertLess(next(i for i,s in enumerate(scales) if 'eez-localnet_validator=0' in s),next(i for i,s in enumerate(scales) if 'eez-localnet_beacon=0' in s))
-        self.assertIn('eez-localnet_execution=0', scales[-1])
+        self.assertIn('eez-localnet-hydrationx_composer=0', scales[0])
+        self.assertLess(next(i for i,s in enumerate(scales) if 'eez-localnet-l1_validator=0' in s),next(i for i,s in enumerate(scales) if 'eez-localnet-l1_beacon=0' in s))
+        self.assertIn('eez-localnet-l1_execution=0', scales[-1])
         assignments = [word for line in scales for word in line.split() if word.endswith('=0')]
         self.assertEqual(len(set(assignments)), 13)
         self.assertNotIn('stack deploy', log)
@@ -154,8 +163,8 @@ exec "$REAL_PYTHON" "$@"
         self.assertEqual(result.returncode, 0, result.stderr)
         scales = [line for line in log.splitlines() if line.startswith('service scale')]
         self.assertIn('eez-localnet-pbs_postgres=1', scales[0])
-        self.assertLess(next(i for i,s in enumerate(scales) if 'eez-localnet-l2_eez-proof-signer=1' in s),next(i for i,s in enumerate(scales) if 'eez-localnet-l2_eez-node=1' in s))
-        self.assertIn('eez-localnet-l2_eez-node=1', scales[-1])
+        self.assertLess(next(i for i,s in enumerate(scales) if 'eez-localnet-hydrationx-signers_signer-1=1' in s),next(i for i,s in enumerate(scales) if 'eez-localnet-hydrationx_composer=1' in s))
+        self.assertIn('eez-localnet-hydrationx_composer=1', scales[-1])
         assignments = [word for line in scales for word in line.split() if word.endswith('=1')]
         self.assertEqual(len(set(assignments)), 13)
         self.assertNotIn('stack deploy', log)
@@ -166,7 +175,7 @@ exec "$REAL_PYTHON" "$@"
         result, log = self.run_action("down", EXPLORERS_INSTALLED="1")
         self.assertEqual(result.returncode, 0, result.stderr)
         scales = [line for line in log.splitlines() if line.startswith('service scale')]
-        self.assertIn('eez-localnet-explorers_l2-blockscout=0', scales[0])
+        self.assertIn('eez-localnet-explorers_hydrationx-blockscout=0', scales[0])
         self.assertIn('eez-localnet-explorers_postgres=0', scales[-1])
         assignments = [word for line in scales for word in line.split() if word.endswith('=0')]
         self.assertEqual(len(set(assignments)), 21)
@@ -178,7 +187,7 @@ exec "$REAL_PYTHON" "$@"
             assignments = [word for line in log.splitlines() if line.startswith('service scale') for word in line.split() if word.endswith('=0')]
             self.assertEqual(len(set(assignments)), count)
             for index in (2, 3):
-                self.assertIn('eez-localnet-signers_eez-proof-signer-'+str(index)+'=0', assignments)
+                self.assertIn('eez-localnet-hydrationx-signers_signer-'+str(index)+'=0', assignments)
 
     def test_peer_service_follows_the_beacons_during_full_start_and_stop(self):
         for action in ('up','down'):
@@ -186,8 +195,8 @@ exec "$REAL_PYTHON" "$@"
             self.assertEqual(result.returncode, 0, result.stderr)
             scales=[line for line in log.splitlines() if line.startswith('service scale')]
             peer=next(i for i,line in enumerate(scales) if 'eez-localnet-peers_beacon-peers=' in line)
-            beacon=next(i for i,line in enumerate(scales) if 'eez-localnet-l2_eez-beacon=' in line)
-            node=next(i for i,line in enumerate(scales) if 'eez-localnet-l2_eez-node=' in line)
+            beacon=next(i for i,line in enumerate(scales) if 'eez-localnet-hydrationx_beacon=' in line)
+            node=next(i for i,line in enumerate(scales) if 'eez-localnet-hydrationx_composer=' in line)
             self.assertTrue(beacon < peer < node if action=='up' else node < peer < beacon)
             assignments=[word for line in scales for word in line.split() if word.endswith('=1' if action=='up' else '=0')]
             self.assertEqual(len(set(assignments)),24)
@@ -199,10 +208,10 @@ exec "$REAL_PYTHON" "$@"
 
     def test_shutdown_timeout_does_not_stop_downstream_dependencies(self):
         result, log = self.run_action("down", EEZ_LOCALNET_WAIT_SECONDS="1",
-                                     FAULT_SERVICE="eez-localnet-l2_eez-node")
+                                     FAULT_SERVICE="eez-localnet-hydrationx_composer")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Timed out waiting', result.stderr)
-        self.assertNotIn('eez-localnet_validator=0', log)
+        self.assertNotIn('eez-localnet-l1_validator=0', log)
 
     def test_invalid_wait_limits_never_mutate_resources(self):
         for value in ("0", "-1", "10000", "invalid"):

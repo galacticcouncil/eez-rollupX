@@ -12,9 +12,9 @@ template:
         L1_RPC_HOST: __L1_RPC_HOST__
         L2_EXPLORER_HOST: __L2_EXPLORER_HOST__
         L1_EXPLORER_HOST: __L1_EXPLORER_HOST__
-        L2_RPC_UPSTREAM: __NAMESPACE__-l2_eez-node:18998
-        L1_RPC_UPSTREAM: __NAMESPACE__-l2_eez-node:18999
-        L2_EXPLORER_UPSTREAM: __NAMESPACE__-explorers_l2-gateway:8080
+        L2_RPC_UPSTREAM: __NAMESPACE__-hydrationx_composer:18998
+        L1_RPC_UPSTREAM: __NAMESPACE__-hydrationx_composer:18999
+        L2_EXPLORER_UPSTREAM: __NAMESPACE__-explorers_hydrationx-gateway:8080
         L1_EXPLORER_UPSTREAM: __NAMESPACE__-explorers_l1-gateway:8080
       networks:
       - gateway
@@ -50,7 +50,7 @@ template:
       name: gateway
     l1:
       external: true
-      name: __NAMESPACE___l1
+      name: __NAMESPACE__-l1_l1
     explorers:
       external: true
       name: __NAMESPACE__-explorers_explorers

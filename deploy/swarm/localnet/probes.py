@@ -21,11 +21,11 @@ def start(action):
     files={**LIBRARIES,**{script:(CHECKS/script,'/'+script) for script in scripts}}
     env=environment(LOCAL/'network.yml')
     mounts=['type=volume,source=eez-localnet-414141-genesis,target=/public,readonly']
-    network='eez-localnet_l1'
+    network='eez-localnet-l1_l1'
     image=load(LOCAL/'network.yml','prepare')['services']['prepare']['image']
     if needs['pbs']:
         mounts.append('type=volume,source=eez-localnet-414141-pbs,target=/pbs'+('' if action=='probe-pbs' else ',readonly'))
-    if needs['deployment']:mounts.append('type=volume,source=eez-localnet-424242-deployment,target=/out,readonly')
+    if needs['deployment']:mounts.append('type=volume,source=eez-localnet-hydrationx-424242-deployment,target=/out,readonly')
     if needs['explorers']:network='eez-localnet-explorers_explorers'
     if action=='probe-pbs':
         image=os.environ.get('EEZ_LOCALNET_DEPLOY_IMAGE','')
@@ -35,7 +35,7 @@ def start(action):
         env['EEZ_CANARY_ID']=name
     for role,(path,target) in files.items():
         config=name+'-'+role.replace('.','-')
-        docker('config','create','--label','com.docker.stack.namespace=eez-localnet',config,str(path))
+        docker('config','create','--label','com.docker.stack.namespace=eez-localnet-l1',config,str(path))
         args+=['--config','source='+config+',target='+target]
     for key,value in env.items():args+=['--env',key+'='+value]
     for mount in mounts:args+=['--mount',mount]

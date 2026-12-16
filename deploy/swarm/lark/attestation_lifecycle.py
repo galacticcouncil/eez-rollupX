@@ -1,24 +1,16 @@
 """Live quorum upgrade: private signing stays on the operator machine."""
-from copy import deepcopy
 import hashlib
 import json
 import re
 
-from attestation import rollout, roster, signer_stack
-from lifecycle import PREFIX, private_write, require
+from attestation import rollout, roster
+from lifecycle import L2, SIGNERS, private_write, require
 from pbs import CAST_SHA256, public_record
 from public_rpc import bind as bind_public, rpc as public_rpc, receipt as public_receipt, send_recorded, snapshot as public_snapshot
 
-SIGNERS = PREFIX + '-signers'
-L2 = PREFIX + '-l2'
-
 
 class AttestationLifecycle:
-    def enable_quorum(self, tool):
-        require(self.rollup.get('phase') in ('ready', 'started'), 'qualify and start the rollup before its quorum upgrade')
-        require(hashlib.sha256(tool.read_bytes()).hexdigest() == CAST_SHA256, 'use the pinned Foundry tool')
-        self.guard_runtime()
-        self.ensure_beacon_peers(self.rollup['l1_sync_repair']['peer_ids'])
+    def quorum_credentials(self, tool):
         if 'quorum' not in self.rollup:
             private_write(self.state.directory/'state-before-quorum.json', json.dumps(self.data, indent=2) + '\n')
             self.rollup['quorum'] = {'members': {}, 'phase': 'provisioning'}
@@ -47,7 +39,15 @@ class AttestationLifecycle:
             if not path.exists(): private_write(path, content + '\n')
             require(self.private_file(path.name) == content, 'quorum role secret changed')
             self.state.save()
-            self.secret(path.name)
+            self.secret(path.name, L2)
+        return quorum
+
+    def enable_quorum(self, tool):
+        require(self.rollup.get('phase') in ('ready', 'started'), 'qualify and start the rollup before its quorum upgrade')
+        require(hashlib.sha256(tool.read_bytes()).hexdigest() == CAST_SHA256, 'use the pinned Foundry tool')
+        self.guard_runtime()
+        self.ensure_beacon_peers(self.rollup['l1_sync_repair']['peer_ids'])
+        quorum = self.quorum_credentials(tool)
         cast = lambda *args: self.cast(tool, *args)
         wallet = ['--mnemonic', str(self.state.directory/'rollup-deployer-mnemonic'),
                   '--mnemonic-derivation-path', "m/44'/60'/0'/0/0"]
@@ -89,36 +89,6 @@ class AttestationLifecycle:
             quorum['publish_count']=quorum.get('publish_count',0)+1;self.state.save()
             self.quorum_bindings_job('publish-'+str(quorum['publish_count']), bindings, writable=True)
 
-        def start():
-            launcher = self.config('../common/rollup/start.sh')
-            base = deepcopy(self.data['stacks'][L2]['compose'])
-            for mount in base['services']['eez-proof-signer']['configs']:
-                if mount['target'] == '/l2-start.sh':
-                    base['configs'][mount['source']] = {'external': True, 'name': launcher}
-            spec = signer_stack(base, {i: PREFIX + '-quorum-signer-' + str(i) + '-env' for i in (2, 3)})
-            self.initial_stack(SIGNERS, spec)
-            self.wait_stack(SIGNERS, {role: 1 for role in spec['services']})
-            def wire(spec, role):
-                for mount in spec['services'][role]['configs']:
-                    if mount['target'] == '/l2-start.sh':
-                        spec['configs'][mount['source']] = {'external': True, 'name': launcher}
-            def project(item, role, spec):
-                if role not in ('eez-node', 'eez-proof-signer'): return
-                mounts = [mount for mount in item.get('configs', []) if mount.get('configTarget') == '/l2-start.sh']
-                require(len(mounts) == 1, 'unexpected rollup launcher mounts')
-                mounts[0].update(id=self.data['resources']['configs'][launcher], configName=launcher)
-                if role == 'eez-node':
-                    item['variables'] = [{'name': key, 'value': value} for key, value in sorted(spec['services'][role]['environment'].items())]
-            # The primary's launcher update can restart it. Complete that update
-            # and wait for all endpoints before starting the explicit Composer.
-            self.transition(L2, 'quorum_signer_launcher_v2', lambda spec:wire(spec,'eez-proof-signer'), project)
-            quorum['ready_count']=quorum.get('ready_count',0)+1;self.state.save()
-            self.job_rollup('q-ready-'+str(quorum['ready_count']), '../common/rollup/quorum-ready.sh',read_logs=False)
-            def node(spec):
-                wire(spec,'eez-node')
-                spec['services']['eez-node']['environment']['EEZ_PROVERS'] = roster(quorum['plan']['members'])
-            self.transition(L2, 'quorum_node_launcher_v2', node, project)
-
         def agree():
             quorum['capability_count']=quorum.get('capability_count',0)+1;self.state.save()
             self.job_rollup('q-caps-'+str(quorum['capability_count']),
@@ -133,13 +103,28 @@ class AttestationLifecycle:
             self.quorum_bindings_job('verify-' + str(quorum['verify_count']), bindings)
 
         rollout(quorum, self.state.save, [quorum['members'][str(i)] for i in (2, 3)], cast, wallet,
-                686868, context, submit, publish, start, agree,
+                686868, context, submit, publish, self.start_quorum_signers, agree,
                 verify)
         quorum['phase'] = 'active'
         self.state.save()
         self.qualify_quorum(tool)
         return {'threshold': 2, 'members': quorum['plan']['members'], 'phase': 'active',
                 'settlement_qualified': True}
+
+    def start_quorum_signers(self):
+        quorum = self.rollup['quorum']
+        for i in (2, 3):
+            self.scale_role(SIGNERS, f'signer-{i}', 1)
+        quorum['signers_started'] = True
+        self.state.save()
+        def project(item, role, spec):
+            if role == 'composer':
+                item['variables'] = [{'name': key, 'value': value} for key, value in sorted(spec['services'][role]['environment'].items())]
+        quorum['ready_count']=quorum.get('ready_count',0)+1;self.state.save()
+        self.job_rollup('q-ready-'+str(quorum['ready_count']), '../common/rollup/quorum-ready.sh',read_logs=False)
+        def node(spec):
+            spec['services']['composer']['environment']['EEZ_PROVERS'] = roster(quorum['plan']['members'])
+        self.transition(L2, 'quorum_node_launcher_v2', node, project)
 
     def qualify_quorum(self, tool):
         quorum = self.rollup['quorum']
@@ -165,21 +150,21 @@ class AttestationLifecycle:
         canary('settlement')
         if not quorum.get('degraded'):
             try:
-                self.scale_role(SIGNERS, 'eez-proof-signer-3', 0)
+                self.scale_role(SIGNERS, 'signer-3', 0)
                 canary('degraded', quorum['plan']['members'][2]['proof_system'])
             finally:
-                self.scale_role(SIGNERS, 'eez-proof-signer-3', 1)
+                self.scale_role(SIGNERS, 'signer-3', 1)
 
     def quorum_bindings_job(self, step, bindings, writable=False):
         def build():
             spec = self.runtime_job(self.config('../common/rollup/quorum-bindings.sh'))
             job = spec['services']['job']
             job['image'] = self.rollup['images']['deploy']
-            data = self.public_config('quorum-' + step, bindings)
+            data = self.public_config('quorum-' + step, bindings, L2)
             job['configs'].append({'source': 'input', 'target': '/input.json'})
             spec['configs']['input'] = {'external': True, 'name': data}
             job['volumes'].append('deployment:/out' + ('' if writable else ':ro'))
-            spec['volumes']['deployment'] = {'external': True, 'name': PREFIX + '-696969-deployment'}
+            spec['volumes']['deployment'] = {'external': True, 'name': L2 + '-696969-deployment'}
             if not writable: job['environment']['EEZ_QUORUM_CHECK_ONLY'] = '1'
             return spec
-        return self.retained_job(self.rollup['jobs'], 'quorum-' + step, PREFIX + '-quorum-' + step, build,read_logs=False)
+        return self.retained_job(self.rollup['jobs'], 'quorum-' + step, L2 + '-quorum-' + step, build,read_logs=False)

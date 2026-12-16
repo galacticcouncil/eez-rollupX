@@ -5,7 +5,7 @@ import re
 import stat
 
 from governance import Deployment, sha, write
-from lifecycle import PREFIX, ROOT, private_write, require
+from lifecycle import L2, ROOT, private_write, require
 from public_rpc import bind, rpc
 from stack_config import load
 
@@ -23,7 +23,7 @@ def runtime_hash(operator, role, binary):
         job['deploy']['placement']['constraints'] = ['node.id == '+operator.data['node_id']]
         job['deploy']['resources']['limits'] = {'cpus':'1.0','memory':'256M'}
         return spec
-    logs = operator.retained_job(operator.rollup['jobs'],step,PREFIX+'-rollup-'+step,build)
+    logs = operator.retained_job(operator.rollup['jobs'],step,L2+'-'+step,build)
     lines = [item.get('line','').strip() for item in logs]
     matches = [line.split()[0] for line in lines if re.fullmatch(r'[0-9a-f]{64}  /usr/local/bin/'+binary,line)]
     require(len(matches)==1,'missing runtime hash from '+step)

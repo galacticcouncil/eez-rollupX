@@ -42,7 +42,7 @@ def start(env=None, timeout=180):
     image = load(LOCAL/'network.yml','pbs-bootstrap')['services']['bootstrap']['image']
     print('Public bindings job: '+name,flush=True)
     docker('service','create','--detach=true','--name',name,'--restart-condition','none',
-           '--constraint','node.labels.platform.data==true','--network','eez-localnet_l1',
+           '--constraint','node.labels.platform.data==true','--network','eez-localnet-l1_l1',
            '--limit-cpu','1','--limit-memory','256M','--log-driver','json-file',
            '--log-opt','max-size=20m','--log-opt','max-file=3',
            '--mount','type=volume,source=eez-localnet-414141-genesis,target=/public,readonly',
@@ -68,7 +68,7 @@ def start(env=None, timeout=180):
     if bindings.get('schema')!=1 or match is None:
         raise ValueError('invalid execution binding')
     ipaddress.IPv4Address(match[1])
-    if not re.fullmatch(r'/dns4/beacon/tcp/9000/p2p/[a-zA-Z0-9]+',bindings.get('beacon_peer','')):
+    if not re.fullmatch(r'/dns4/l1-beacon/tcp/9000/p2p/[a-zA-Z0-9]+',bindings.get('beacon_peer','')):
         raise ValueError('invalid beacon binding')
     enr=bindings.get('beacon_enr','')
     if not re.fullmatch(r'enr:[a-zA-Z0-9_-]{64,2048}',enr):

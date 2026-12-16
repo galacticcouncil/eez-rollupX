@@ -1,14 +1,15 @@
 """Remove completed one-shot jobs without forgetting their submission history."""
 from datetime import datetime, timezone
 import json
+import re
 import time
 import yaml
 
-from lifecycle import PREFIX, digest, fingerprint, private_write, require
+from lifecycle import CONFIG_NAME, L1, digest, fingerprint, private_write, require
 
 
 def owned(name):
-    return name.startswith(PREFIX + '-')
+    return bool(re.fullmatch(CONFIG_NAME, name))
 
 
 def one_shot(service):
@@ -39,7 +40,7 @@ def cleanup(operator, *, apply=False):
     for name in runtime:
         entry = data['stacks'][name]
         saved = api.get('stacks/' + name + '/file')
-        expected = data.get('fingerprints') if name == PREFIX else entry.get('fingerprints')
+        expected = data.get('fingerprints') if name == L1 else entry.get('fingerprints')
         require(entry['status'] == 'submitted' and digest(yaml.safe_load(saved['spec']['compose'])) == digest(entry['compose'])
                 and expected == {s['serviceName']: fingerprint(s) for s in by_stack.get(name, [])},
                 'runtime changed; reconcile before cleanup')

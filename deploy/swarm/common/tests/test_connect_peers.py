@@ -15,14 +15,14 @@ class ConnectPeersTest(unittest.TestCase):
     def run_case(self, case='good'):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            ids = {node: 'peer'+str(index)*8 for index, node in enumerate(('beacon','builder-beacon','eez-beacon'),1)}
+            ids = {node: 'peer'+str(index)*8 for index, node in enumerate(('beacon','builder-beacon','hydrationx-beacon'),1)}
             (root/'input.json').write_text(json.dumps({'peer_ids':ids}))
             (root/'rpc.sh').write_text('check_l1() { return 0; }\nexpected_genesis() { echo \'{"genesis_validators_root":"root","genesis_time":1}\'; }\n')
             (root/'curl').write_text('''#!/usr/bin/env python3
 import json,os,sys
 from pathlib import Path
 from urllib.parse import urlsplit
-r=Path(os.environ['CASE_ROOT']); args=sys.argv[1:]; url=urlsplit(args[-1]); node=url.hostname
+r=Path(os.environ['CASE_ROOT']); args=sys.argv[1:]; url=urlsplit(args[-1]); node='beacon' if url.hostname == 'l1-beacon' else url.hostname
 ids=json.loads((r/'input.json').read_text())['peer_ids']
 old_enrs={n:'enr:'+chr(97+i)*64 for i,n in enumerate(ids)}
 enrs={n:'enr:'+chr((100 if os.environ.get('ROTATED') else 97)+i)*64 for i,n in enumerate(ids)}
@@ -34,9 +34,9 @@ if '--data' in args:
  else:state.setdefault(node,{})[target]=True
  (r/'state.json').write_text(json.dumps(state)); print('null');sys.exit(0)
 if url.path.endswith('/genesis'):
- result={'genesis_validators_root':'wrong' if os.environ['CASE']=='genesis' and node=='eez-beacon' else 'root','genesis_time':'1'}
+ result={'genesis_validators_root':'wrong' if os.environ['CASE']=='genesis' and node=='hydrationx-beacon' else 'root','genesis_time':'1'}
 elif url.path.endswith('/identity'):
- result={'peer_id':'wrong' if os.environ['CASE']=='identity' and node=='eez-beacon' else ids[node],'enr':enrs[node],
+ result={'peer_id':'wrong' if os.environ['CASE']=='identity' and node=='hydrationx-beacon' else ids[node],'enr':enrs[node],
  'p2p_addresses':['/ip4/'+('127.0.0.2' if os.environ.get('ROTATED') and os.environ['CASE']=='address' else '127.0.0.1')+'/tcp/9000/p2p/'+ids[node]]}
 elif url.path.endswith('/peers'):
  result=[{'peer_id':ids[n],'peer_info':{'is_trusted':True,'connection_status':{'status':'connected'}}} for n in state.get(node,{})]

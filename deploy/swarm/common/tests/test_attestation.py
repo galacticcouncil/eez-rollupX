@@ -75,15 +75,16 @@ class QuorumTest(unittest.TestCase):
 
     def test_extra_services_reuse_capacity_and_receive_only_their_own_secret(self):
         for network in ('localnet', 'lark'):
-            base = load(Path(__file__).resolve().parents[2]/network/'network.yml', 'l2')
+            base = load(Path(__file__).resolve().parents[2]/network/'network.yml', 'signers')
             original = deepcopy(base)
             spec = quorum.signer_stack(base, {2: 'key-two', 3: 'key-three'})
             self.assertEqual(base, original)
-            self.assertEqual(set(spec['services']), {'eez-proof-signer-2', 'eez-proof-signer-3'})
+            self.assertEqual(set(spec['services']), {'signer-1', 'signer-2', 'signer-3'})
+            self.assertEqual(spec['services']['signer-1'], base['services']['signer-1'])
             self.assertEqual(set(spec['volumes']), {'deployment'})
             for index in (2, 3):
-                service = spec['services']['eez-proof-signer-' + str(index)]
-                self.assertEqual(service['image'], base['services']['eez-proof-signer']['image'])
-                self.assertEqual(service['deploy'], base['services']['eez-proof-signer']['deploy'])
+                service = spec['services']['signer-' + str(index)]
+                self.assertEqual(service['image'], base['services']['signer-1']['image'])
+                self.assertEqual(service['deploy'], base['services']['signer-1']['deploy'])
                 self.assertEqual(service['secrets'], [{'source': 'signer_' + str(index), 'target': 'signer-env'}])
                 self.assertEqual(len(service['configs']), 1)

@@ -16,7 +16,7 @@ spec.loader.exec_module(builder)
 import runtime
 
 PEERS = dict(schema=1,execution_peer='enode://'+'11'*64+'@10.0.0.2:30303',
-             beacon_peer='/dns4/beacon/tcp/9000/p2p/16Uiu2fixture',beacon_enr='enr:'+'a'*100)
+             beacon_peer='/dns4/l1-beacon/tcp/9000/p2p/16Uiu2fixture',beacon_enr='enr:'+'a'*100)
 
 
 class BuilderTest(unittest.TestCase):
@@ -64,7 +64,7 @@ class BuilderTest(unittest.TestCase):
         for role,service in services.items():
             command=[re.sub(r'\$\{([^:}]+):\?[^}]+\}',lambda m:kwargs['env'][m[1]],arg)
                      for arg in service['command']]
-            expected=list(oracle[role])
+            expected=[arg.replace('/dns4/beacon/', '/dns4/l1-beacon/').replace('http://beacon:', 'http://l1-beacon:') for arg in oracle[role]]
             expected.append('--logfile-max-number=0' if role=='builder-beacon' else '--log.file.max-files=0')
             if role=='builder-beacon':
                 expected=['--boot-nodes='+PEERS['beacon_enr'] if arg.startswith('--boot-nodes=') else arg for arg in expected]

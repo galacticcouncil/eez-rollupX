@@ -64,7 +64,7 @@ class ApiTest(unittest.TestCase):
                 with self.subTest(resource=resource), self.assertRaises(lark.PreflightError):
                     client.post(resource, body)
             client.request.assert_not_called()
-            client.post('secrets', {'secretName': 'eez-lark-1-engine-jwt', 'data': 'example'})
+            client.post('secrets', {'secretName': 'eez-lark-engine-jwt', 'data': 'example'})
             client.request.assert_called_once()
 
     def test_retained_logs_use_an_explicit_timestamp_not_zero_minutes(self):
@@ -81,14 +81,14 @@ class ApiTest(unittest.TestCase):
             client = self.client(directory)
             client.request = Mock(return_value=None)
             client.get = Mock(return_value=[{'id': NODE, 'configName': 'platform-config'}])
-            for resource in ('stacks/platform', 'stacks/eez-lark-10-check', 'services/'+NODE,
-                             'volumes/eez-lark-1-data', 'secrets/'+NODE, 'configs/'+NODE):
+            for resource in ('stacks/platform', 'stacks/eez-lark-10-check', 'stacks/eez-lark-1-check', 'services/'+NODE,
+                             'volumes/eez-lark-data', 'secrets/'+NODE, 'configs/'+NODE):
                 with self.subTest(resource=resource), self.assertRaises(lark.PreflightError):
                     client.delete(resource)
             client.request.assert_not_called()
-            client.get.return_value = [{'id': NODE, 'configName': 'eez-lark-1-check'}]
+            client.get.return_value = [{'id': NODE, 'configName': 'eez-lark-check'}]
             client.delete('configs/'+NODE)
-            client.delete('stacks/eez-lark-1-check/file')
+            client.delete('stacks/eez-lark-check/file')
             self.assertEqual(client.request.call_count, 2)
 
     def test_prepared_rollup_config_names_pass_the_actual_api_boundary(self):
@@ -101,12 +101,19 @@ class ApiTest(unittest.TestCase):
                 client.post('configs', {'configName': name, 'data': config['data']})
             self.assertEqual(client.request.call_count, len(bundle['configs']))
             self.assertTrue(any('nginx.conf-' in name for name in bundle['configs']))
+            for name in bundle['required_volumes']:
+                client.post('volumes', {'volumeName': name})
+            for name in bundle['required_secrets']:
+                client.post('secrets', {'secretName': name})
+            for name in bundle['stacks']:
+                client.post('stacks/'+name, {'name': name})
             client.request.reset_mock()
             for kind, field, name in [('configs', 'configName', 'eez-lark-10-config'),
-                                      ('configs', 'configName', 'eez-lark-1-../config'),
-                                      ('configs', 'configName', 'eez-lark-1-a..b'),
-                                      ('secrets', 'secretName', 'eez-lark-1-a.b'),
-                                      ('volumes', 'volumeName', 'eez-lark-1-a.b')]:
+                                      ('configs', 'configName', 'eez-lark-1-config'),
+                                      ('configs', 'configName', 'eez-lark-../config'),
+                                      ('configs', 'configName', 'eez-lark-a..b'),
+                                      ('secrets', 'secretName', 'eez-lark-a.b'),
+                                      ('volumes', 'volumeName', 'eez-lark-a.b')]:
                 with self.subTest(kind=kind, name=name), self.assertRaises(lark.PreflightError):
                     client.post(kind, {field: name})
             client.request.assert_not_called()
@@ -160,11 +167,11 @@ class L1ProfileTest(unittest.TestCase):
         self.assertIn('--suggested-fee-recipient=' + ADDRESS, stack['services']['validator']['command'])
         for volume in stack['volumes'].values():
             self.assertTrue(volume['external'])
-            self.assertTrue(volume['name'].startswith('eez-lark-1-686868-'))
+            self.assertTrue(volume['name'].startswith('eez-lark-686868-'))
         text = json.dumps(stack)
         for local in ('414141', '424242', 'eez-localnet', 'fixtures', '${'):
             self.assertNotIn(local, text)
-        self.assertEqual(stack['secrets']['engine_jwt']['name'], 'eez-lark-1-engine-jwt')
+        self.assertEqual(stack['secrets']['engine_jwt']['name'], 'eez-lark-engine-jwt')
 
     def test_missing_bad_and_local_fixture_inputs_fail(self):
         for node, recipient in [('', ADDRESS), ('host name', ADDRESS), (NODE, ''),

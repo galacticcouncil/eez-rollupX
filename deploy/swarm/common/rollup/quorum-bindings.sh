@@ -12,7 +12,7 @@ source /out/deployments.env
 jq -e '.members|length==3' /input.json >/dev/null
 registered() {
 local url index member system
-for url in http://execution:8545 http://eez-node:18999; do
+for url in http://execution:8545 http://composer:18999; do
     [[ "$(cast chain-id --rpc-url "$url")" == "$EEZ_L1_CHAIN_ID" ]] || return 1
     for index in 0 1 2; do
         member="$(jq -c --argjson i "$index" '.members[$i]' /input.json)" || return 1

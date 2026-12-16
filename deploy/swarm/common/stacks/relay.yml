@@ -85,7 +85,7 @@ template:
         target: relay-password
       environment:
         SLOTS_PER_EPOCH: '32'
-        BEACON_URIS: http://beacon:5052
+        BEACON_URIS: http://l1-beacon:5052
         SEC_PER_SLOT: '12'
         ENABLE_BUILDER_CANCELLATIONS: '1'
         REDIS_URI: redis:6379
@@ -126,7 +126,7 @@ template:
       - --network
       - custom
       - --beacon-uris
-      - http://beacon:5052
+      - http://l1-beacon:5052
       - --listen-addr
       - 0.0.0.0:9064
       configs:
@@ -140,7 +140,7 @@ template:
         target: relay-signing-key
       environment:
         SLOTS_PER_EPOCH: '32'
-        BEACON_URIS: http://beacon:5052
+        BEACON_URIS: http://l1-beacon:5052
         SEC_PER_SLOT: '12'
         ENABLE_BUILDER_CANCELLATIONS: '1'
         REDIS_URI: redis:6379
@@ -181,7 +181,7 @@ template:
       - --network
       - custom
       - --beacon-uris
-      - http://beacon:5052
+      - http://l1-beacon:5052
       - --listen-addr
       - 0.0.0.0:9062
       - --blocksim
@@ -202,7 +202,7 @@ template:
   networks:
     l1:
       external: true
-      name: __NAMESPACE___l1
+      name: __NAMESPACE__-l1_l1
     relay:
       driver: overlay
   secrets:

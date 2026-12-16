@@ -15,18 +15,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'common'))
 from runtime_lifecycle import change, settled
 
 ROLES = {
-    'execution':'eez-localnet_execution', 'beacon':'eez-localnet_beacon',
-    'validator':'eez-localnet_validator', 'postgres':'eez-localnet-pbs_postgres',
+    'execution':'eez-localnet-l1_execution', 'beacon':'eez-localnet-l1_beacon',
+    'validator':'eez-localnet-l1_validator', 'postgres':'eez-localnet-pbs_postgres',
     'redis':'eez-localnet-pbs_redis', 'relay-housekeeper':'eez-localnet-pbs_relay-housekeeper',
     'relay-api':'eez-localnet-pbs_relay-api', 'builder':'eez-localnet-builder_builder',
     'builder-beacon':'eez-localnet-builder_builder-beacon', 'mev-boost':'eez-localnet-boost_mev-boost',
-    'proof-signer':'eez-localnet-l2_eez-proof-signer', 'l2-beacon':'eez-localnet-l2_eez-beacon',
-    'l2-node':'eez-localnet-l2_eez-node',
+    'proof-signer':'eez-localnet-hydrationx-signers_signer-1', 'l2-beacon':'eez-localnet-hydrationx_beacon',
+    'l2-node':'eez-localnet-hydrationx_composer',
 }
 EXPLORERS = {role:'eez-localnet-explorers_'+role for role in (
-    'l1-blockscout','l2-blockscout','l1-web','l2-web','l1-gateway','l2-gateway','verifier')}
+    'l1-blockscout','hydrationx-blockscout','l1-web','hydrationx-web','l1-gateway','hydrationx-gateway','verifier')}
 EXPLORERS['explorer-db'] = 'eez-localnet-explorers_postgres'
-SIGNERS = {'proof-signer-'+str(i):'eez-localnet-signers_eez-proof-signer-'+str(i) for i in (2,3)}
+SIGNERS = {'proof-signer-'+str(i):'eez-localnet-hydrationx-signers_signer-'+str(i) for i in (2,3)}
 PEERS = {'beacon-peers':'eez-localnet-peers_beacon-peers'}
 LOCK_DIR = Path('/tmp/eez-localnet-reset')
 
@@ -92,9 +92,11 @@ class DockerRuntime:
     def preflight(self):
         self.owned = self.inspect(tuple(self.roles))
         if 'l2-node' in self.roles:
-            for stack, roles in (('signers', SIGNERS), ('peers', PEERS)):
+            for stack, roles in (('hydrationx-signers', SIGNERS), ('peers', PEERS)):
                 names = set(docker('service','ls','--filter',
                     'label=com.docker.stack.namespace=eez-localnet-'+stack,'--format','{{.Name}}').split())
+                if roles is SIGNERS:
+                    names.discard(ROLES['proof-signer'])
                 if names:
                     if names != set(roles.values()):raise ValueError('partial/unrecognized '+stack+' installation')
                     self.roles.update(roles)

@@ -10,7 +10,7 @@ check_l1() {
     [[ "$chain" == "$(printf '0x%x' "$EEZ_L1_CHAIN_ID")" ]] || return 2
     genesis="$(rpc eth_getBlockByNumber '["0x0",false]' | jq -er .result.hash)" || return 1
     [[ "$genesis" == "$(jq -er .genesis_hash <<< "$expected")" ]] || return 2
-    consensus="$(curl -fsS --max-time 10 http://beacon:5052/eth/v1/beacon/genesis)" || return 1
+    consensus="$(curl -fsS --max-time 10 http://l1-beacon:5052/eth/v1/beacon/genesis)" || return 1
     jq -e --argjson expected "$expected" '.data.genesis_validators_root == $expected.genesis_validators_root and
       (.data.genesis_time|tonumber) == $expected.genesis_time' <<< "$consensus" >/dev/null || return 2
 }

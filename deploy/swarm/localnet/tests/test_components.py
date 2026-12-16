@@ -26,8 +26,8 @@ class ComponentsTest(unittest.TestCase):
         for service in ('postgres','relay-api','relay-housekeeper'):
             self.assertEqual(relay['services'][service]['environment']['EEZ_RELAY_DATABASE'],
                              'eez_localnet_relay')
-        rollup = load_compose(LOCAL/'network.yml','l2')
-        for service in ('eez-node','eez-proof-signer'):
+        for component, service in (('l2', 'composer'), ('signers', 'signer-1')):
+            rollup = load_compose(LOCAL/'network.yml',component)
             self.assertEqual(rollup['services'][service]['entrypoint'][-1],'/l2-fixtures.env')
 
     def test_local_builder_fixture_matches_shared_policy(self):

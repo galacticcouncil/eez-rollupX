@@ -1,7 +1,7 @@
 template:
   version: '3.8'
   services:
-    eez-node:
+    composer:
       environment:
         EEZ_FEES_L1_TO_L2_ENABLED: 'true'
         EEZ_FEES_L2_TO_L1_ENABLED: 'true'

@@ -20,14 +20,14 @@ class CrossChainTest(unittest.TestCase):
         base = load_compose(ROOT/'network.yml','l2')
         overlay = load_compose(ROOT/'network.yml','l2-fees')
         profile = yaml.safe_load((REPO / "testing/kurtosis/devnet-args.yaml").read_text())
-        self.assertEqual(set(overlay['services']), {'eez-node'})
-        env = overlay['services']['eez-node']['environment']
+        self.assertEqual(set(overlay['services']), {'composer'})
+        env = overlay['services']['composer']['environment']
         expected = profile['eez']['settlement_env']
         for name, value in env.items():
             self.assertEqual(value, expected[name], name)
         for direction in ('L1_TO_L2', 'L2_TO_L1'):
             name = f'EEZ_FEES_{direction}_ENABLED'
-            self.assertEqual(base['services']['eez-node']['environment'][name], 'false')
+            self.assertEqual(base['services']['composer']['environment'][name], 'false')
             self.assertEqual(env[name], 'true')
 
     def test_check_is_finite_and_cannot_write_deployment_or_git_metadata(self):
@@ -57,7 +57,7 @@ class CrossChainTest(unittest.TestCase):
 echo "$*" >> '{log}'
 case "$*" in
   'chain-id --rpc-url http://execution:8545') echo {l1} ;;
-  'chain-id --rpc-url http://eez-node:18688') echo {l2} ;;
+  'chain-id --rpc-url http://composer:18688') echo {l2} ;;
   *) exit 77 ;;
 esac
 ''')
@@ -74,7 +74,7 @@ esac
                 calls = log.read_text()
                 self.assertIn('chain-id --rpc-url http://execution:8545', calls)
                 if l1 == 414141:
-                    self.assertIn('chain-id --rpc-url http://eez-node:18688', calls)
+                    self.assertIn('chain-id --rpc-url http://composer:18688', calls)
                 self.assertNotIn('send', calls)
                 self.assertFalse((root / 'evidence').exists())
 

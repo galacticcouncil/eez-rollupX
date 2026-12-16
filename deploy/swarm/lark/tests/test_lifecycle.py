@@ -59,7 +59,7 @@ class FakeApi:
             if path in self.items:
                 self.items[path].append({field: body[field], 'id': identity})
             return {'id': identity}
-        assert path == 'stacks' or path.startswith('stacks/' + life.PREFIX)
+        assert path == 'stacks' or path.startswith('stacks/' + life.PREFIX + '-')
         name, spec = body['name'], json.loads(body['spec']['compose'])
         self.stackfiles[name] = spec
         if not any(s['stackName'] == name for s in self.items['stacks']):
@@ -102,7 +102,7 @@ class LifecycleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
             api=FakeApi()
             self.bootstrap(state,api,cli.render_l1)
-            saved=api.stackfiles[life.PREFIX]
+            saved=api.stackfiles[life.L1]
             config=saved['configs']['discovery_start_v1']
             self.assertTrue(config['external'])
             self.assertNotIn('file',config)
@@ -172,7 +172,7 @@ class LifecycleTest(unittest.TestCase):
     def test_existing_namespace_network_blocks_creation_before_credentials(self):
         with tempfile.TemporaryDirectory() as directory, life.State(Path(directory), 'target') as state:
             api = FakeApi()
-            api.items['networks'].append({'networkName':life.PREFIX+'_l1'})
+            api.items['networks'].append({'networkName':life.L1+'_l1'})
             with self.assertRaisesRegex(life.DeploymentError, 'refusing adoption'):
                 life.Lifecycle(api, state, runtime).bootstrap(NODE, Path('/missing'))
             self.assertEqual(api.writes, [])
@@ -195,12 +195,12 @@ class LifecycleTest(unittest.TestCase):
             api = FakeApi()
             self.bootstrap(state, api)
             before = len(api.writes)
-            spec = api.stackfiles[life.PREFIX]
+            spec = api.stackfiles[life.L1]
             spec['services']['execution']['command'] = ['operator-setting']
             with self.assertRaisesRegex(life.DeploymentError, 'operator edits'):
                 life.Lifecycle(api, state, runtime).scale(0)
-            api.stackfiles[life.PREFIX] = copy.deepcopy(state.data['stacks'][life.PREFIX]['compose'])
-            service = next(s for s in api.items['services'] if s.get('stack') == life.PREFIX)
+            api.stackfiles[life.L1] = copy.deepcopy(state.data['stacks'][life.L1]['compose'])
+            service = next(s for s in api.items['services'] if s.get('stack') == life.L1)
             service['variables'] = [{'name': 'OPERATOR', 'value': 'setting'}]
             with self.assertRaisesRegex(life.DeploymentError, 'operator edits'):
                 life.Lifecycle(api, state, runtime).scale(0)
@@ -212,7 +212,7 @@ class LifecycleTest(unittest.TestCase):
             api.failed_job = True
             with self.assertRaisesRegex(life.DeploymentError, 'one-shot job failed'):
                 self.bootstrap(state, api)
-            self.assertNotIn(life.PREFIX, state.data['stacks'])
+            self.assertNotIn(life.L1, state.data['stacks'])
             writes = len(api.writes)
             with self.assertRaisesRegex(life.DeploymentError, 'one-shot job failed'):
                 life.Lifecycle(api, state, runtime).bootstrap(NODE, Path('/missing'))
@@ -222,9 +222,9 @@ class LifecycleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, life.State(Path(directory), 'target') as state:
             api = FakeApi()
             self.bootstrap(state, api)
-            state.data['stacks'][life.PREFIX]['compose']['services']['validator']['deploy']['replicas'] = 0
-            api.stackfiles[life.PREFIX]['services']['validator']['deploy']['replicas'] = 0
-            validator = next(s for s in api.items['services'] if s['serviceName'] == life.PREFIX+'_validator')
+            state.data['stacks'][life.L1]['compose']['services']['validator']['deploy']['replicas'] = 0
+            api.stackfiles[life.L1]['services']['validator']['deploy']['replicas'] = 0
+            validator = next(s for s in api.items['services'] if s['serviceName'] == life.L1+'_validator')
             validator['replicas'] = 0
             before = len(api.writes)
             def exit_validator(_):
@@ -238,7 +238,7 @@ class LifecycleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, life.State(Path(directory), 'target') as state:
             api = FakeApi()
             self.bootstrap(state, api)
-            service = next(s for s in api.items['services'] if s.get('stack') == life.PREFIX)
+            service = next(s for s in api.items['services'] if s.get('stack') == life.L1)
             service['replicas'] = 0
             before = len(api.writes)
             with self.assertRaisesRegex(life.DeploymentError, 'replica targets changed'):

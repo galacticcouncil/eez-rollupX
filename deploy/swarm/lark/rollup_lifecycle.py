@@ -7,7 +7,7 @@ import re
 import secrets
 from pathlib import Path
 
-from lifecycle import PREFIX, ROOT, digest, private_write, require
+from lifecycle import PREFIX, L1, L2, SIGNERS, ROOT, digest, private_write, require
 from beacon_config import configure as configure_beacon, mesh_addresses, peer_stack
 from check_jobs import requirements,readonly_command,DEPENDENCIES
 from pbs import PbsLifecycle, RUNTIME_ROLES, RELAY, BUILDER, CAST_SHA256, public_record, quantity, FUNDING
@@ -15,16 +15,16 @@ from rollup import ACCOUNTS, prepare
 from images import verify as verify_images, verify_node
 from public_rpc import bind as bind_public, rpc as public_rpc, send_recorded, snapshot as public_snapshot
 from access import ACCESS, prepare as prepare_access, preflight as access_preflight, verify as verify_access
-from attestation_lifecycle import AttestationLifecycle, SIGNERS
+from attestation_lifecycle import AttestationLifecycle
+from attestation import signer_stack
 
-L2 = PREFIX+'-l2'
 EXPLORERS = PREFIX+'-explorers'
 PEERS = PREFIX+'-peers'
-ROLLUP_ROLES = {**RUNTIME_ROLES, 'proof-signer':(L2,'eez-proof-signer'),
-                'l2-beacon':(L2,'eez-beacon'), 'l2-node':(L2,'eez-node'),
+ROLLUP_ROLES = {**RUNTIME_ROLES, 'proof-signer':(SIGNERS,'signer-1'),
+                'l2-beacon':(L2,'beacon'), 'l2-node':(L2,'composer'),
                 'explorer-db':(EXPLORERS,'postgres'),
                 **{name:(EXPLORERS,name) for name in (
-                    'l1-blockscout','l2-blockscout','l1-web','l2-web','l1-gateway','l2-gateway','verifier')}}
+                    'l1-blockscout','hydrationx-blockscout','l1-web','hydrationx-web','l1-gateway','hydrationx-gateway','verifier')}}
 
 
 class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
@@ -63,12 +63,12 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
         evidence=verify_node(image,manifest,self.rollup['images'])
         name='node_upgrade_'+digest({'image':image,'fee_cap':FUNDING['fee_cap_wei']})[:12]
         def update(spec):
-            node=spec['services']['eez-node'];node['image']=image
+            node=spec['services']['composer'];node['image']=image
             node['environment'].update(EEZ_L1_POSTBATCH_MAX_FEE_PER_GAS=FUNDING['fee_cap_wei'],
                 EEZ_L1_POSTBATCH_MAX_FEE_PER_BLOB_GAS=FUNDING['fee_cap_wei'],
                 EEZ_L1_POSTBATCH_MAX_PRIORITY_FEE='1000000000')
         def project(item,role,spec):
-            if role=='eez-node':
+            if role=='composer':
                 repository,image_digest=image.split('@',1)
                 item['repository'].update(name=repository,image=repository,tag='',imageDigest=image_digest)
                 item['variables']=[{'name':key,'value':value} for key,value in sorted(spec['services'][role]['environment'].items())]
@@ -123,8 +123,8 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
     def runtime_roles(self):
         roles = dict(ROLLUP_ROLES) if self.data.get('rollup') else super().runtime_roles()
         if self.data.get('access'):roles = {**roles,'access':(ACCESS,'gateway')}
-        if SIGNERS in self.data['stacks']:
-            roles.update({'proof-signer-'+str(i):(SIGNERS,'eez-proof-signer-'+str(i)) for i in (2,3)})
+        if self.data.get('rollup', {}).get('quorum', {}).get('signers_started'):
+            roles.update({'proof-signer-'+str(i):(SIGNERS,'signer-'+str(i)) for i in (2,3)})
         if PEERS in self.data['stacks']:roles['beacon-peers']=(PEERS,'beacon-peers')
         return roles
 
@@ -189,7 +189,7 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
             if isinstance(operation,dict) and operation.get('status')=='pending':
                 if name.startswith('beacon_peers_'):
                     self.transition(PEERS,name,lambda spec:None)
-                elif name in ('quorum_launcher_v1','quorum_signer_launcher_v2','quorum_node_launcher_v2') or name.startswith('node_upgrade_'):
+                elif name in ('quorum_node_launcher_v2',) or name.startswith('node_upgrade_'):
                     self.transition(L2,name,lambda spec:None)
         self.runtime_preflight()
 
@@ -203,8 +203,8 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
 
     def repair_l1_sync(self):
         require(self.data.get('rollup'), 'install the rollup before repairing its L1 sync')
-        operations=((PREFIX,'beacon_udp_repair'),(BUILDER,'builder_beacon_udp_repair'),(L2,'rollup_beacon_udp_repair'),
-                    (PREFIX,'beacon_mesh_repair_v2'),(BUILDER,'builder_beacon_mesh_repair_v2'),(L2,'rollup_beacon_mesh_repair_v2'))
+        operations=((L1,'beacon_udp_repair'),(BUILDER,'builder_beacon_udp_repair'),(L2,'rollup_beacon_udp_repair'),
+                    (L1,'beacon_mesh_repair_v2'),(BUILDER,'builder_beacon_mesh_repair_v2'),(L2,'rollup_beacon_mesh_repair_v2'))
         for stack,name in operations:
             if self.pbs.get(name,{}).get('status')=='pending':self.transition(stack,name,lambda spec:None)
         self.guard_runtime()
@@ -218,7 +218,7 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
         if 'peer_ids' not in repair:
             before=self.diagnose()
             ids={role:node['identity']['peer_id'] for role,node in before['nodes'].items()}
-            require(set(ids)=={'beacon','builder-beacon','eez-beacon'} and
+            require(set(ids)=={'beacon','builder-beacon','hydrationx-beacon'} and
                     all(re.fullmatch(r'[a-zA-Z0-9]{6,128}',peer) for peer in ids.values()), 'invalid private beacon identities')
             require(self.pbs['bindings']['beacon_peer'].endswith('/'+ids['beacon']), 'canonical peer identity changed')
             repair['peer_ids']=ids;self.state.save()
@@ -230,7 +230,7 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
             configure_beacon(spec,role,launcher,ids)
             command=spec['services'][role]['command']
             command[:]=[arg for arg in command if arg!='--debug-level=debug']
-        self.transition(PREFIX,'beacon_mesh_repair_v2',lambda spec:discovery(spec,'beacon'),self.project_beacon_launcher)
+        self.transition(L1,'beacon_mesh_repair_v2',lambda spec:discovery(spec,'beacon'),self.project_beacon_launcher)
         if 'bootstrap_enr' not in repair:
             repair['peer_info_attempt']=repair.get('peer_info_attempt',0)+1;self.state.save()
             peer=public_record(self.run_job('repair-mesh-peer-info-'+str(repair['peer_info_attempt']),'peer-info.sh'),'LARK_BEACON_PEER')
@@ -247,11 +247,11 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
         self.transition(BUILDER,'builder_beacon_mesh_repair_v2',builder,self.project_beacon_launcher)
         config=self.config('../common/rollup/beacon-start.sh')
         def rollup(spec):
-            require(spec['services']['eez-beacon']['entrypoint']==['bash','/l2-beacon-start.sh'], 'unexpected dedicated beacon launcher')
+            require(spec['services']['beacon']['entrypoint']==['bash','/l2-beacon-start.sh'], 'unexpected dedicated beacon launcher')
             spec['configs']['beacon_start_v1']={'external':True,'name':config}
-            spec['services']['eez-beacon'].setdefault('environment',{})['EEZ_BEACON_BOOTSTRAP_ENR']=enr
+            spec['services']['beacon'].setdefault('environment',{})['EEZ_BEACON_BOOTSTRAP_ENR']=enr
         def project(item,role,spec):
-            if role!='eez-beacon':return
+            if role!='beacon':return
             matches=[value for value in item.get('configs',[]) if value.get('configTarget')=='/l2-beacon-start.sh']
             require(len(matches)==1,'unexpected beacon config mounts')
             matches[0].update(id=self.data['resources']['configs'][config],configName=config)
@@ -292,13 +292,13 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
     def claim_rollup(self, images, manifest, evidence):
         require(self.data.get('pbs',{}).get('qualified'), 'qualify the existing PBS before adding the rollup')
         self.guard_runtime()
-        require(all(service['deploy']['replicas']==1 for stack in (PREFIX,RELAY,BUILDER)
+        require(all(service['deploy']['replicas']==1 for stack in (L1,RELAY,BUILDER)
                     for service in self.data['stacks'][stack]['compose']['services'].values()),
                 'start the existing L1/PBS before rollup bootstrap')
         self.collision_check()
         credential_names={'deployer-env','node-env','signer-env',
-            'explorer-postgres-password','explorer-l1-password','explorer-l2-password',
-            'explorer-l1-web-secret','explorer-l2-web-secret'}
+            'explorer-postgres-password','explorer-l1-password','explorer-hydrationx-password',
+            'explorer-l1-web-secret','explorer-hydrationx-web-secret'}
         for role in ACCOUNTS:
             stem='rollup-'+role.replace('_','-')
             credential_names.update((stem+'.json',stem+'-mnemonic'))
@@ -351,8 +351,8 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
             path=self.state.directory/name
             if not path.exists():private_write(path,content)
             require(self.private_file(name)==content.strip(), 'private role file changed; reconcile before deployment')
-        for name in ('explorer-postgres-password','explorer-l1-password','explorer-l2-password',
-                     'explorer-l1-web-secret','explorer-l2-web-secret'):
+        for name in ('explorer-postgres-password','explorer-l1-password','explorer-hydrationx-password',
+                     'explorer-l1-web-secret','explorer-hydrationx-web-secret'):
             path=self.state.directory/name
             if not path.exists():private_write(path,secrets.token_hex(64 if name.endswith('web-secret') else 32))
             require(bool(re.fullmatch(r'[0-9a-f]{128}' if name.endswith('web-secret') else r'[0-9a-f]{64}',self.private_file(name))),
@@ -364,7 +364,7 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
         commands=self.data['stacks'][BUILDER]['compose']['services']['builder-beacon']['command']
         bootstrap=[command.split('=',1)[1] for command in commands if command.startswith('--boot-nodes=enr:')]
         require(len(bootstrap)==1,'qualified PBS must supply the canonical beacon ENR')
-        bundle['stacks'][L2]['services']['eez-beacon']['environment']['EEZ_BEACON_BOOTSTRAP_ENR']=bootstrap[0]
+        bundle['stacks'][L2]['services']['beacon']['environment']['EEZ_BEACON_BOOTSTRAP_ENR']=bootstrap[0]
         if 'bundle' in self.rollup:
             require(digest(self.rollup['bundle']) == digest(bundle), 'rollup source/configuration changed; use the matching checkout')
         else:
@@ -378,7 +378,7 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
             spec=self.runtime_job(config)
             job=spec['services']['job']
             job['image']=self.rollup['images']['deploy']
-            data=self.public_config('rollup-'+step,value or {})
+            data=self.public_config(step,value or {}, L2)
             job['configs'].append({'source':'input','target':'/input.json'})
             spec['configs']['input']={'external':True,'name':data}
             for role,(path,target) in DEPENDENCIES.get(Path(filename).name,{}).items():
@@ -392,12 +392,12 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
                 job['entrypoint']=['timeout','1800','bash','-c','until bash /job.sh; do sleep 12; done']
             if deployment or needs['deployment']:
                 job['volumes'].append('deployment:/out:ro')
-                spec['volumes']['deployment']={'external':True,'name':PREFIX+'-696969-deployment'}
+                spec['volumes']['deployment']={'external':True,'name':L2+'-696969-deployment'}
             if explorers or needs['explorers']:
                 job['networks'].append('explorers')
                 spec['networks']['explorers']={'external':True,'name':EXPLORERS+'_explorers'}
             return spec
-        return self.retained_job(self.rollup['jobs'],step,PREFIX+'-rollup-'+step,build,read_logs=read_logs)
+        return self.retained_job(self.rollup['jobs'],step,L2+'-'+step,build,read_logs=read_logs)
 
     def signed_rollup_transaction(self, step, tool, target, recipient, amount, data='0x', *, snapshot=None):
         if step in self.rollup['transactions']:
@@ -495,24 +495,28 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
             self.resource('volumes',name,{'volumeName':name,'driver':'local','options':[]})
         for name in bundle['required_secrets']:
             if name==PREFIX+'-engine-jwt':continue
-            require(name.startswith(PREFIX+'-'),'foreign rollup secret')
-            self.secret(name[len(PREFIX)+1:])
+            prefix = L2 if name.startswith(L2+'-') else PREFIX
+            require(name.startswith(prefix+'-'),'foreign rollup secret')
+            self.secret(name[len(prefix)+1:], prefix)
         for role in ('deployer','poster'):
             amount=int(FUNDING[role+'_target_wei'])
             step='fund-'+role
             transaction=self.signed_rollup_transaction(step,tool,'l1',self.rollup['accounts'][role],amount)
             self.transfer_rollup(step,transaction)
         self.rollup['phase']='deploying';self.state.save()
-        deployment=PREFIX+'-l2-deploy'
+        deployment=L2+'-deploy'
         self.submit(deployment,bundle['stacks'][deployment])
         identity=self.wait_job(deployment)
         logs=self.api.get('services/'+identity+'/logs?since=1970-01-01T00:00:00Z')
         require(any(item.get('line','').strip()=='LARK_ROLLUP_DEPLOYED l1=686868 l2=696969' for item in logs),
                 'deployment has no expected completion marker')
         self.rollup['phase']='runtime';self.state.save()
-        for stack in (L2,EXPLORERS):
+        self.quorum_credentials(tool)
+        for stack in (SIGNERS,L2,EXPLORERS):
             if stack not in self.data['stacks']:
                 spec=deepcopy(bundle['stacks'][stack])
+                if stack == SIGNERS:
+                    spec = signer_stack(spec, {i: L2 + f'-quorum-signer-{i}-env' for i in (2, 3)})
                 for service in spec['services'].values():service['deploy']['replicas']=0
                 self.initial_stack(stack,spec)
             else:self.verify_stack(stack)

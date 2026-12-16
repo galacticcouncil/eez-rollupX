@@ -58,7 +58,8 @@ template:
       - genesis:/genesis:ro
       - beacon:/beacon
       networks:
-      - l1
+        l1:
+          aliases: [l1-beacon]
       deploy:
         rollback_config:
           order: stop-first
@@ -131,7 +132,7 @@ template:
       - vc
       - --testnet-dir=/genesis/metadata
       - --datadir=/validators
-      - --beacon-nodes=http://beacon:5052
+      - --beacon-nodes=http://l1-beacon:5052
       - --init-slashing-protection
       - __L1_VALIDATOR_FLAGS__
       - --suggested-fee-recipient=__L1_FEE_RECIPIENT__

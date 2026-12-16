@@ -55,7 +55,8 @@ components:
         EEZ_EXPECTED_BUILDER_KEY: '0xa55c1285d84ba83a5ad26420cd5ad3091e49c55a813eee651cd467db38a8c8e63192f47955e9376f6b42f6d190571cb5'
         EEZ_CANARY_ID: reset
   l2:
-    values:
+    services: [composer, beacon]
+    values: &rollup
       BEACON_START_CONFIG: beacon_start_v3
       NODE_IMAGE: ${EEZ_LOCALNET_NODE_IMAGE:?Select the locally built node image}
       NODE_ENV_FILE: /l2-fixtures.env
@@ -88,6 +89,10 @@ components:
           name: eez-localnet-engine-jwt
       BEACON_ENV:
         EEZ_BEACON_FEE_RECIPIENT: "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+  signers:
+    template: l2
+    services: [signer-1]
+    values: *rollup
   l2-fees: {}
   pbs-bootstrap: {}
   l2-deploy:

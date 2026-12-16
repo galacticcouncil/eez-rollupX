@@ -23,7 +23,7 @@ class FundingTest(unittest.TestCase):
         total=sum(int(POLICY[role+'_target_wei']) for role in ('builder','poster','deployer'))
         self.assertLess(total+30000*10**18,1000000*10**18)
         for network in ('localnet','lark'):
-            env=load(COMMON.parent/network/'network.yml','l2')['services']['eez-node']['environment']
+            env=load(COMMON.parent/network/'network.yml','l2')['services']['composer']['environment']
             self.assertEqual(int(env['EEZ_L1_POSTBATCH_MAX_FEE_PER_GAS']),fee)
             self.assertEqual(int(env['EEZ_L1_POSTBATCH_MAX_FEE_PER_BLOB_GAS']),fee)
             self.assertLessEqual(int(env['EEZ_L1_POSTBATCH_MIN_PRIORITY_FEE']),int(env['EEZ_L1_POSTBATCH_MAX_PRIORITY_FEE']))

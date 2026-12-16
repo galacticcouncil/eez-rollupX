@@ -152,7 +152,7 @@ template:
       volumes:
       - deployment:/out:ro
       - l1_cache:/app/dets
-    l2-blockscout:
+    hydrationx-blockscout:
       image: __BLOCKSCOUT_IMAGE__
       entrypoint:
       - sh
@@ -212,8 +212,8 @@ template:
         MICROSERVICE_SC_VERIFIER_TYPE: sc_verifier
         EXPLORER_CHAIN: l2
         CHAIN_ID: __L2_CHAIN_ID__
-        ETHEREUM_JSONRPC_HTTP_URL: http://eez-node:18688
-        ETHEREUM_JSONRPC_TRACE_URL: http://eez-node:18688
+        ETHEREUM_JSONRPC_HTTP_URL: http://composer:18688
+        ETHEREUM_JSONRPC_TRACE_URL: http://composer:18688
         CHAIN_SPEC_PATH: /out/l2-genesis.json
       secrets:
       - source: l2_password
@@ -274,7 +274,7 @@ template:
         NEXT_PUBLIC_NETWORK_ID: __L1_CHAIN_ID__
         NEXT_PUBLIC_NETWORK_NAME: Hydration __DISPLAY_NAME__ L1
         NEXT_PUBLIC_NETWORK_SHORT_NAME: __DISPLAY_NAME__ L1
-    l2-web:
+    hydrationx-web:
       image: __EXPLORER_FRONTEND_IMAGE__
       command:
       - bash
@@ -321,7 +321,7 @@ template:
         NEXT_PUBLIC_IS_TESTNET: 'true'
         NEXT_PUBLIC_HAS_BEACON_CHAIN: 'false'
         NEXT_PUBLIC_WEB3_WALLETS: none
-        NEXT_PUBLIC_API_HOST: l2-blockscout:4000
+        NEXT_PUBLIC_API_HOST: hydrationx-blockscout:4000
         NEXT_PUBLIC_NETWORK_ID: __L2_CHAIN_ID__
         NEXT_PUBLIC_NETWORK_NAME: Hydration __DISPLAY_NAME__ L2
         NEXT_PUBLIC_NETWORK_SHORT_NAME: __DISPLAY_NAME__ L2
@@ -361,7 +361,7 @@ template:
         EXPLORER_API_HOST: l1-blockscout
         EXPLORER_WEB_HOST: l1-web
         NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
-    l2-gateway:
+    hydrationx-gateway:
       image: nginx@sha256:4a73073bd557c65b759505da037898b61f1be6cbcc3c2c3aeac22d2a470c1752
       configs:
       - source: gateway_v2
@@ -392,8 +392,8 @@ template:
             cpus: '0.01'
             memory: 8M
       environment:
-        EXPLORER_API_HOST: l2-blockscout
-        EXPLORER_WEB_HOST: l2-web
+        EXPLORER_API_HOST: hydrationx-blockscout
+        EXPLORER_WEB_HOST: hydrationx-web
         NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
   configs:
     backend_start_v1:
@@ -413,14 +413,14 @@ template:
       name: __NAMESPACE__-__L1_CHAIN_ID__-explorer-cache
     l2_cache:
       external: true
-      name: __NAMESPACE__-__L2_CHAIN_ID__-explorer-cache
+      name: __NAMESPACE__-hydrationx-__L2_CHAIN_ID__-explorer-cache
     deployment:
       external: true
-      name: __NAMESPACE__-__L2_CHAIN_ID__-deployment
+      name: __NAMESPACE__-hydrationx-__L2_CHAIN_ID__-deployment
   networks:
     l1:
       external: true
-      name: __NAMESPACE___l1
+      name: __NAMESPACE__-l1_l1
     explorers:
       driver: overlay
   secrets:
@@ -432,10 +432,10 @@ template:
       name: __NAMESPACE__-explorer-l1-password
     l2_password:
       external: true
-      name: __NAMESPACE__-explorer-l2-password
+      name: __NAMESPACE__-explorer-hydrationx-password
     l1_web_secret:
       external: true
       name: __NAMESPACE__-explorer-l1-web-secret
     l2_web_secret:
       external: true
-      name: __NAMESPACE__-explorer-l2-web-secret
+      name: __NAMESPACE__-explorer-hydrationx-web-secret

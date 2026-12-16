@@ -38,7 +38,7 @@ class ResetTest(unittest.TestCase):
         self.addCleanup(mesh.stop)
         self.calls = []
         self.services = [service(n, n.split("_")[0]) for n in reset.IMAGE_INPUTS.values()]
-        self.services.append(service("eez-localnet_execution", "eez-localnet",
+        self.services.append(service("eez-localnet-l1_execution", "eez-localnet-l1",
                                      mounts=[reset.VOLUMES[0]], networks=["l1-id"]))
         self.container_list = []
         self.configs = []
@@ -52,8 +52,8 @@ class ResetTest(unittest.TestCase):
         kind = args[0]
         objects = {"service": self.services, "node": self.node_list,
                    "secret": [{"ID": "jwt-id", "Spec": {"Name": reset.SECRETS[0]}}],
-                   "network": [{"Id": "l1-id", "Name": "eez-localnet_l1",
-                                "Labels": {"com.docker.stack.namespace": "eez-localnet"}}],
+                   "network": [{"Id": "l1-id", "Name": "eez-localnet-l1_l1",
+                                "Labels": {"com.docker.stack.namespace": "eez-localnet-l1"}}],
                    "config": self.configs}
         if len(args) > 1 and args[1] == "ls" and kind in objects:
             return "object" if objects[kind] else ""
@@ -82,9 +82,9 @@ class ResetTest(unittest.TestCase):
     def test_plan_infers_images_and_excludes_other_stacks(self):
         self.services.append(service("platform_postgres", "platform", mounts=["platform_postgres_data"]))
         self.services.append(service("eez-localnet-validation-123_check", "eez-localnet-validation-123",
-                                     mounts=["eez-localnet-424242-deployment"]))
+                                     mounts=["eez-localnet-hydrationx-424242-deployment"]))
         env, owned, _, _, _ = self.plan()
-        self.assertEqual(env["EEZ_LOCALNET_NODE_IMAGE"], "fixture:eez-localnet-l2_eez-node")
+        self.assertEqual(env["EEZ_LOCALNET_NODE_IMAGE"], "fixture:eez-localnet-hydrationx_composer")
         self.assertEqual(env["EEZ_LOCALNET_EXPLORER_ACCESS"], "overlay")
         self.assertNotIn('EEZ_BUILDER_EXECUTION_PEER',env)
         self.assertNotIn('EEZ_BUILDER_CONFIG_PATH',env)
@@ -93,6 +93,18 @@ class ResetTest(unittest.TestCase):
         self.assertIn("eez-localnet-validation-123_check", names)
         self.assertNotIn("eez-localnet-validation-123", reset.VOLUMES)
         self.assertTrue(all(call[1] in ("ls", "inspect", "config", "--format") for call in self.calls))
+
+    def test_legacy_reset_preview_uses_only_owned_images_and_never_recreates_old_names(self):
+        self.services = [service(n, n.split("_")[0]) for n in reset.LEGACY_IMAGES.values()]
+        self.services.append(service("eez-localnet_execution", "eez-localnet"))
+        env, owned, *_ = self.plan()
+        self.assertEqual(len(owned), len(self.services))
+        self.assertEqual(env["EEZ_LOCALNET_SIGNER_IMAGE"], "fixture:eez-localnet-l2_eez-proof-signer")
+        self.assertIn("eez-localnet-424242-node", reset.RESET_VOLUMES)
+        self.assertNotIn("eez-localnet-424242-node", reset.VOLUMES)
+        self.services.append(service("eez-localnet-l1_execution", "eez-localnet-l1"))
+        with self.assertRaisesRegex(RuntimeError, "Mixed localnet layouts"):
+            self.plan()
 
     def test_foreign_volume_network_or_secret_user_blocks_reset(self):
         for inputs in ({"mounts": [reset.VOLUMES[0]]}, {"networks": ["l1-id"]},
@@ -104,8 +116,8 @@ class ResetTest(unittest.TestCase):
                 self.services.pop()
 
     def test_foreign_config_user_is_detected(self):
-        self.configs = [{"ID": "shared-config", "Spec": {"Name": "eez-localnet_script",
-                         "Labels": {"com.docker.stack.namespace": "eez-localnet"}}}]
+        self.configs = [{"ID": "shared-config", "Spec": {"Name": "eez-localnet-l1_script",
+                         "Labels": {"com.docker.stack.namespace": "eez-localnet-l1"}}}]
         foreign = service("other_app")
         foreign["Spec"]["TaskTemplate"]["ContainerSpec"]["Configs"] = [{"ConfigID": "shared-config"}]
         self.services.append(foreign)
@@ -204,7 +216,7 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(removed, set(reset.VOLUMES))
         self.assertTrue(all("prune" not in args for args, _ in calls))
         deployments = [args for args, _ in calls if args[:2] == ("stack", "deploy")]
-        self.assertTrue(any(json.loads(kwargs["input"]).get("services",{}).get("eez-node",{}).get("environment",{}).get("EEZ_FEES_L1_TO_L2_ENABLED")=="true" for args,kwargs in calls if args[:2]==("stack","deploy")))
+        self.assertTrue(any(json.loads(kwargs["input"]).get("services",{}).get("composer",{}).get("environment",{}).get("EEZ_FEES_L1_TO_L2_ENABLED")=="true" for args,kwargs in calls if args[:2]==("stack","deploy")))
         created = [(args, kw) for args, kw in calls if args[:2] == ("secret", "create")]
         self.assertEqual({args[2] for args, _ in created}, set(reset.SECRETS))
         self.assertTrue(all(args[-1] == "-" and "input" in kw for args, kw in created))
@@ -222,14 +234,14 @@ class ResetTest(unittest.TestCase):
         deploy.assert_not_called()
 
     def test_resume_requires_existing_credentials_and_volumes_before_work(self):
-        services=[service('eez-localnet_'+role,'eez-localnet') for role in ('execution','beacon','validator')]
+        services=[service('eez-localnet-l1_'+role,'eez-localnet-l1') for role in ('execution','beacon','validator')]
         with patch.object(reset,'objects',return_value=[]),patch.object(reset,'finish_setup') as finish,patch.object(reset,'wait_job') as wait:
             with self.assertRaisesRegex(RuntimeError,'Missing localnet secrets'):
                 reset.resume({},services,1)
         finish.assert_not_called();wait.assert_not_called()
 
     def test_resume_rejects_foreign_service_name_before_checks_or_deployments(self):
-        services=[service('eez-localnet_'+role,'eez-localnet') for role in ('execution','beacon','validator')]
+        services=[service('eez-localnet-l1_'+role,'eez-localnet-l1') for role in ('execution','beacon','validator')]
         services.append(service('eez-localnet-pbs_postgres','foreign'))
         with patch.object(reset,'finish_setup') as finish,patch.object(reset,'check') as check:
             with self.assertRaisesRegex(RuntimeError,'Unexpected stack ownership'):
@@ -240,9 +252,10 @@ class ResetTest(unittest.TestCase):
         groups={'eez-localnet-pbs':('postgres','redis','relay-housekeeper','relay-api'),
                 'eez-localnet-pbs-bootstrap':('bootstrap',),'eez-localnet-builder-fund':('fund',),
                 'eez-localnet-builder':('builder','builder-beacon'),'eez-localnet-boost':('mev-boost',),
-                'eez-localnet-pbs-canary':('canary',),'eez-localnet-l2-deploy':('deploy',),
-                'eez-localnet-l2':('eez-node','eez-proof-signer','eez-beacon'),
-                'eez-localnet-l2-canary':('canary',),
+                'eez-localnet-pbs-canary':('canary',),'eez-localnet-hydrationx-deploy':('deploy',),
+                'eez-localnet-hydrationx':('composer','beacon'),
+                'eez-localnet-hydrationx-signers':('signer-1',),
+                'eez-localnet-hydrationx-canary':('canary',),
                 'eez-localnet-explorers':tuple(reset.render_compose(reset.LOCAL/'network.yml','explorers')['services'])}
         existing={stack+'_'+role:service(stack+'_'+role,stack) for stack,roles in groups.items() for role in roles}
         for fail in (False,True):

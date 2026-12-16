@@ -5,10 +5,12 @@ source /rpc.sh
 check_l1
 expected="$(expected_genesis)"
 results='{}'
-for node in beacon builder-beacon eez-beacon; do
+for node in beacon builder-beacon hydrationx-beacon; do
     port=5052
-    [[ "$node" != eez-beacon ]] || port=5252
-    base="http://$node:$port"
+    [[ "$node" != hydrationx-beacon ]] || port=5252
+    host=$node
+    [[ $host != beacon ]] || host=l1-beacon
+    base="http://$host:$port"
     genesis="$(curl -fsS --max-time 10 "$base/eth/v1/beacon/genesis")"
     jq -e --argjson expected "$expected" '.data.genesis_validators_root==$expected.genesis_validators_root and
         (.data.genesis_time|tonumber)==$expected.genesis_time' <<< "$genesis" >/dev/null
@@ -21,9 +23,9 @@ for node in beacon builder-beacon eez-beacon; do
         '.+{($node):{identity:$identity,sync:$sync,peers:$peers}}' <<< "$results")"
 done
 canonical="$(rpc eth_getBlockByNumber '["latest",false]' execution 8545 | jq -c '.result|{number,hash,timestamp}')"
-embedded="$(rpc eth_getBlockByNumber '["latest",false]' eez-node 18999 | jq -c '.result|{number,hash,timestamp}')"
-latest="$(rpc eth_getBlockByNumber '["latest",false]' eez-node 18688 | jq -ce '.result|select(.!=null)|{number,hash,timestamp}')" || latest=null
-safe="$(rpc eth_getBlockByNumber '["safe",false]' eez-node 18688 | jq -ce '.result|select(.!=null)|{number,hash,timestamp}')" || safe=null
+embedded="$(rpc eth_getBlockByNumber '["latest",false]' composer 18999 | jq -c '.result|{number,hash,timestamp}')"
+latest="$(rpc eth_getBlockByNumber '["latest",false]' composer 18688 | jq -ce '.result|select(.!=null)|{number,hash,timestamp}')" || latest=null
+safe="$(rpc eth_getBlockByNumber '["safe",false]' composer 18688 | jq -ce '.result|select(.!=null)|{number,hash,timestamp}')" || safe=null
 echo "LARK_ROLLUP_PEERS $(jq -nc --argjson nodes "$results" --argjson canonical "$canonical" --argjson embedded "$embedded" \
     --argjson latest "$latest" --argjson safe "$safe" \
     '{schema:1,nodes:$nodes,canonical_l1:$canonical,embedded_l1:$embedded,l2:{latest:$latest,safe:$safe}}')"

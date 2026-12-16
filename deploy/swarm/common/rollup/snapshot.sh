@@ -7,7 +7,7 @@ target="$(jq -er .target /input.json)"
 [[ "$sender" =~ ^0x[0-9a-f]{40}$ ]]
 case "$target" in
     l1) host=execution; port=8545; chain=$EEZ_L1_CHAIN_ID ;;
-    l2) host=eez-node; port=18688; chain=${EEZ_L2_CHAIN_ID:?} ;;
+    l2) host=composer; port=18688; chain=${EEZ_L2_CHAIN_ID:?} ;;
     *) exit 1 ;;
 esac
 deadline=$((SECONDS+1800))

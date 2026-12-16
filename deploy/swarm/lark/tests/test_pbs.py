@@ -17,7 +17,7 @@ from pbs import PbsLifecycle, RELAY, BUILDER, load_stack, quantity
 WALLET = {'address':'0x'+'34'*20, 'private_key':'0x'+'77'*32}
 ENR = 'enr:'+'a'*100+'__________'  # URL-safe base64 can contain repeated underscores.
 BINDINGS = dict(schema=1, execution_peer='enode://'+'11'*64+'@10.0.0.2:30303',
-                beacon_peer='/dns4/beacon/tcp/9000/p2p/16Uiu2', genesis_time=1, genesis_fork='0x10000000')
+                beacon_peer='/dns4/l1-beacon/tcp/9000/p2p/16Uiu2', genesis_time=1, genesis_fork='0x10000000')
 
 
 class PbsApi(FakeApi):
@@ -115,10 +115,10 @@ class PbsTest(unittest.TestCase):
             self.assertEqual(api.items['services'][0],before)
             self.assertEqual(state.data['pbs']['transactions']['funding']['nonce'],'0x0')
             self.assertEqual(state.data['pbs']['transactions']['canary']['nonce'],'0x1')
-            beacon = state.data['stacks'][life.PREFIX]['compose']['services']['beacon']['command']
+            beacon = state.data['stacks'][life.L1]['compose']['services']['beacon']['command']
             self.assertNotIn('--disable-discovery',beacon)
             self.assertFalse(any(arg.startswith('--enr-address=') for arg in beacon))
-            self.assertEqual(state.data['stacks'][life.PREFIX]['compose']['services']['beacon']['entrypoint'],
+            self.assertEqual(state.data['stacks'][life.L1]['compose']['services']['beacon']['entrypoint'],
                              ['bash','/lighthouse-start.sh'])
             self.assertIn('--disable-enr-auto-update',beacon)
             self.assertIn('--boot-nodes='+ENR,
@@ -151,7 +151,7 @@ class PbsTest(unittest.TestCase):
             secrets_before = dict(state.data['resources']['secrets'])
             operator.all_scale(0)
             self.assertTrue(all(s['replicas']==0 for s in api.items['services'] if
-                               s.get('stack') in (life.PREFIX,RELAY,BUILDER)))
+                               s.get('stack') in (life.L1,RELAY,BUILDER)))
             operator.all_scale(1)
             self.assertEqual(state.data['fingerprints'],fingerprints)
             self.assertEqual(state.data['resources']['secrets'],secrets_before)
@@ -184,11 +184,11 @@ class PbsTest(unittest.TestCase):
                 result = get(path)
                 if path.endswith('/services'):
                     for service in result:
-                        if service['serviceName']==life.PREFIX+'_beacon' and service['replicas']==1:
+                        if service['serviceName']==life.L1+'_beacon' and service['replicas']==1:
                             service['status']['tasks']['running']=0
                 if path.endswith('/tasks'):
                     service=next(s for s in api.items['services'] if s['id']==path.split('/')[1])
-                    if service['serviceName']==life.PREFIX+'_beacon' and service['replicas']==1:
+                    if service['serviceName']==life.L1+'_beacon' and service['replicas']==1:
                         return [{'state':'failed','desiredState':'running'}]
                 return result
             tick=iter(range(1000))

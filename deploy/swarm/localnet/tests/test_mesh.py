@@ -17,15 +17,15 @@ spec.loader.exec_module(mesh)
 
 class MeshTest(unittest.TestCase):
     def exercise(self, duplicate=False):
-        peers = {'beacon':'canonical', 'builder-beacon':'builder', 'eez-beacon':'rollup'}
-        if duplicate: peers['eez-beacon'] = peers['beacon']
+        peers = {'beacon':'canonical', 'builder-beacon':'builder', 'hydrationx-beacon':'rollup'}
+        if duplicate: peers['hydrationx-beacon'] = peers['beacon']
         services = {role: {'Spec': {'TaskTemplate': {'ContainerSpec': {'Args':
             ['lighthouse', 'bn', '--execution-endpoint=http://'+role+':8551', '--libp2p-addresses=stale']}}}}
             for role in ('beacon', 'builder-beacon')}
         calls = []
         configs = set()
         class Owner:
-            roles = {role:'eez-localnet_'+role for role in services}
+            roles = {role:'eez-localnet-l1_'+role for role in services}
             def __init__(self, timeout): pass
             def preflight(self): pass
             def inspect(self, roles): return {role:deepcopy(services[role]) for role in roles}
@@ -43,7 +43,7 @@ class MeshTest(unittest.TestCase):
                 return 'LARK_ROLLUP_PEERS ' + json.dumps({'schema':1,'nodes':{
                     role:{'identity':{'peer_id':peer}} for role, peer in peers.items()}})
             self.assertEqual(args[:2], ('service', 'update'))
-            role = args[-1].removeprefix('eez-localnet_')
+            role = args[-1].removeprefix('eez-localnet-l1_')
             command = shlex.split(args[args.index('--args')+1])
             services[role]['Spec']['TaskTemplate']['ContainerSpec']['Args'] = command
             calls.append(('update', role, command))
@@ -64,7 +64,7 @@ class MeshTest(unittest.TestCase):
             self.assertIn('--execution-endpoint=http://'+role+':8551', args)
             self.assertNotIn('--libp2p-addresses=stale', args)
             self.assertEqual(sum(arg.startswith('--libp2p-addresses=') for arg in args), 1)
-            self.assertTrue(any('/dns4/eez-beacon/tcp/9000/p2p/rollup' in arg for arg in args))
+            self.assertTrue(any('/dns4/hydrationx-beacon/tcp/9000/p2p/rollup' in arg for arg in args))
 
     def test_duplicate_peer_identity_cannot_update_a_service(self):
         self.assertEqual(self.exercise(duplicate=True), [])

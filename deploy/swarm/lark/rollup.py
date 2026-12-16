@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
 from stack_config import load
-from lifecycle import ROOT, PREFIX, DeploymentError, receipt_from_logs, require
+from lifecycle import ROOT, PREFIX, L2, SIGNERS, DeploymentError, receipt_from_logs, require
 
 REPO = ROOT.parents[2]
 ACCOUNTS = {'deployer', 'poster', 'attester', 'oracle_updater', 'pepl_keeper',
@@ -96,7 +96,7 @@ def prepare(value):
 
     def config(label, content):
         digest = hashlib.sha256(content).hexdigest()
-        name = PREFIX + '-' + label + '-' + digest[:12]
+        name = L2 + '-' + label + '-' + digest[:12]
         configs[name] = {'sha256': digest, 'data': base64.b64encode(content).decode()}
         return name
 
@@ -130,8 +130,8 @@ def prepare(value):
             spec['configs'][key] = {'external': True, 'name': name}
         return spec
 
-    stacks = {PREFIX + suffix: render(component) for suffix, component in (
-        ('-l2-deploy', 'l2-deploy'), ('-l2', 'l2'), ('-explorers', 'explorers'))}
+    stacks = {L2 + '-deploy': render('l2-deploy'), L2: render('l2'),
+              SIGNERS: render('signers'), PREFIX + '-explorers': render('explorers')}
     volumes = sorted({definition['name'] for spec in stacks.values()
                       for definition in spec.get('volumes', {}).values() if definition.get('external')})
     secrets = sorted({definition['name'] for spec in stacks.values()

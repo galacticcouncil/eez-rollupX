@@ -80,16 +80,15 @@ def roster(members):
     entries = []
     for index, member in enumerate(members, 1):
         address(member['attester']); address(member['proof_system']); word(member['vkey'])
-        service = 'eez-proof-signer' if index == 1 else 'eez-proof-signer-' + str(index)
+        service = f'signer-{index}'
         entries.append(f"http://{service}:50061={member['attester']}={member['proof_system']}")
     return ','.join(entries)
 
 
-def signer_stack(l2, secrets):
+def signer_stack(base, secrets):
     """Reuse the primary signer's image, limits, launcher and placement exactly."""
-    spec = deepcopy(l2)
-    primary = spec['services']['eez-proof-signer']
-    services = {}
+    spec = deepcopy(base)
+    primary = spec['services']['signer-1']
     for index in (2, 3):
         service = deepcopy(primary)
         service['entrypoint'] = ['sh', '/l2-start.sh', 'signer', '/run/secrets/signer-env']
@@ -97,12 +96,8 @@ def signer_stack(l2, secrets):
         service['configs'] = [mount for mount in service['configs'] if mount['target'] == '/l2-start.sh']
         service['environment'] = {**service.get('environment', {}), 'EEZ_SIGNER_INDEX': str(index)}
         service['secrets'] = [{'source': 'signer_' + str(index), 'target': 'signer-env'}]
-        services['eez-proof-signer-' + str(index)] = service
-    spec['services'] = services
-    spec['volumes'] = {'deployment': spec['volumes']['deployment']}
-    used = {mount['source'] for service in services.values() for mount in service['configs']}
-    spec['configs'] = {key: value for key, value in spec['configs'].items() if key in used}
-    spec['secrets'] = {'signer_' + str(index): {'external': True, 'name': secrets[index]} for index in (2, 3)}
+        spec['services'][f'signer-{index}'] = service
+        spec.setdefault('secrets', {})[f'signer_{index}'] = {'external': True, 'name': secrets[index]}
     return spec
 
 

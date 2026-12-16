@@ -8,7 +8,7 @@ test -f /out/deployment-complete
 sha256sum -c /out/deployment.sha256 >/dev/null
 source /out/deployments.env
 L1=http://execution:8545
-L2=http://eez-node:18688
+L2=http://composer:18688
 [[ "$(cast chain-id --rpc-url "$L2")" == "$EEZ_L2_CHAIN_ID" ]]
 hash="$(jq -er .hash /input.json)"
 height="$(jq -er .block_number /input.json)"

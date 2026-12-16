@@ -106,7 +106,7 @@ template:
       - --disable-enr-auto-update
       - --boot-nodes=${EEZ_BUILDER_BEACON_BOOTSTRAP:?Supply beacon bootstrap}
       - --libp2p-addresses=${EEZ_BUILDER_BEACON_PEER:?Supply beacon peer}
-      - --checkpoint-sync-url=http://beacon:5052
+      - --checkpoint-sync-url=http://l1-beacon:5052
       - --supernode
       - --always-prepare-payload
       - --suggested-fee-recipient=${EEZ_BUILDER_FEE_RECIPIENT:?Supply fee recipient}
@@ -164,7 +164,7 @@ template:
   networks:
     l1:
       external: true
-      name: __NAMESPACE___l1
+      name: __NAMESPACE__-l1_l1
   secrets:
     engine_jwt:
       external: true

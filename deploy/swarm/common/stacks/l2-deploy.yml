@@ -31,12 +31,12 @@ template:
       name: __NAMESPACE__-__L1_CHAIN_ID__-genesis
     deployment:
       external: true
-      name: __NAMESPACE__-__L2_CHAIN_ID__-deployment
+      name: __NAMESPACE__-hydrationx-__L2_CHAIN_ID__-deployment
     broadcast:
       external: true
-      name: __NAMESPACE__-__L2_CHAIN_ID__-broadcast
+      name: __NAMESPACE__-hydrationx-__L2_CHAIN_ID__-broadcast
   networks:
     l1:
       external: true
-      name: __NAMESPACE___l1
+      name: __NAMESPACE__-l1_l1
   secrets: __DEPLOY_SECRET_DEFINITIONS__

@@ -60,7 +60,7 @@ def enable(env, timeout):
         if retained and step in jobs:
             name = jobs[step]
         else:
-            name = 'eez-localnet-quorum-' + step + '-' + secrets.token_hex(4)
+            name = 'eez-localnet-hydrationx-quorum-' + step + '-' + secrets.token_hex(4)
             if retained:
                 jobs[step] = name
                 save()
@@ -69,20 +69,20 @@ def enable(env, timeout):
             files = {**LIBRARIES, 'job': (script, '/job.sh'), **DEPENDENCIES.get(script.name,{})}
             for key, (source, target) in files.items():
                 config = name + '-' + key
-                docker('config', 'create', '--label', 'com.docker.stack.namespace=eez-localnet-quorum', config, str(source))
+                docker('config', 'create', '--label', 'com.docker.stack.namespace=eez-localnet-hydrationx-quorum', config, str(source))
                 args += ['--config', 'source=' + config + ',target=' + target]
             config = name + '-input'
-            docker('config', 'create', '--label', 'com.docker.stack.namespace=eez-localnet-quorum', config, '-', input=json.dumps(value))
+            docker('config', 'create', '--label', 'com.docker.stack.namespace=eez-localnet-hydrationx-quorum', config, '-', input=json.dumps(value))
             args += ['--config', 'source=' + config + ',target=/input.json']
             for key, value in environment(LOCAL/'network.yml').items(): args += ['--env', key + '=' + value]
             if check: args += ['--env', 'EEZ_QUORUM_CHECK_ONLY=1']
             docker('service', 'create', '--detach=true', '--name', name,
-                   '--label', 'com.docker.stack.namespace=eez-localnet-quorum',
+                   '--label', 'com.docker.stack.namespace=eez-localnet-hydrationx-quorum',
                    '--restart-condition', 'none', '--constraint', 'node.labels.platform.data==true',
                    '--limit-cpu', '1', '--limit-memory', '512M', '--log-driver', 'json-file',
-                   '--log-opt', 'max-size=20m', '--log-opt', 'max-file=3', '--network', 'eez-localnet_l1',
+                   '--log-opt', 'max-size=20m', '--log-opt', 'max-file=3', '--network', 'eez-localnet-l1_l1',
                    '--mount', 'type=volume,source=eez-localnet-414141-genesis,target=/public,readonly',
-                   '--mount', 'type=volume,source=eez-localnet-424242-deployment,target=/out' + ('' if writable else ',readonly'),
+                   '--mount', 'type=volume,source=eez-localnet-hydrationx-424242-deployment,target=/out' + ('' if writable else ',readonly'),
                    *args, '--entrypoint', 'bash', image, '/job.sh')
         deadline = time.monotonic() + timeout
         while True:
@@ -115,20 +115,20 @@ def enable(env, timeout):
     def start():
         l2 = load(LOCAL/'network.yml', 'l2')
         for index, derivation in ((2, 8), (3, 9)):
-            name = 'eez-localnet-quorum-signer-' + str(index)
+            name = 'eez-localnet-hydrationx-quorum-signer-' + str(index)
             existing = docker('secret', 'ls', '--filter', 'name=' + name, '--format', '{{.Name}}').split()
             if name not in existing:
                 key = cast('wallet', 'private-key', *wallet(derivation))
-                docker('secret', 'create', '--label', 'com.docker.stack.namespace=eez-localnet-quorum', name, '-',
+                docker('secret', 'create', '--label', 'com.docker.stack.namespace=eez-localnet-hydrationx-quorum', name, '-',
                        input='EEZ_PROOF_SIGNER_KEY=' + key + '\n')
-        spec = shared.signer_stack(l2, {i: 'eez-localnet-quorum-signer-' + str(i) for i in (2, 3)})
-        docker('stack', 'deploy', '--detach=true', '--resolve-image', 'never', '-c', '-', 'eez-localnet-signers',
+        spec = shared.signer_stack(load(LOCAL/'network.yml', 'signers'), {i: 'eez-localnet-hydrationx-quorum-signer-' + str(i) for i in (2, 3)})
+        docker('stack', 'deploy', '--detach=true', '--resolve-image', 'never', '-c', '-', 'eez-localnet-hydrationx-signers',
                input=json.dumps(spec), env=env)
         job('ready', COMMON/'rollup/quorum-ready.sh', {}, retained=False)
         # Include the installed fee settings when refreshing the launchers.
         spec = merge(l2, load(LOCAL/'network.yml', 'l2-fees'))
-        spec['services']['eez-node']['environment']['EEZ_PROVERS'] = shared.roster(state['plan']['members'])
-        docker('stack', 'deploy', '--detach=true', '--resolve-image', 'never', '-c', '-', 'eez-localnet-l2',
+        spec['services']['composer']['environment']['EEZ_PROVERS'] = shared.roster(state['plan']['members'])
+        docker('stack', 'deploy', '--detach=true', '--resolve-image', 'never', '-c', '-', 'eez-localnet-hydrationx',
                input=json.dumps(spec), env=env)
 
     def agree():
@@ -164,7 +164,7 @@ def enable(env, timeout):
         save()
     canary('settlement')
     if not state.get('degraded'):
-        roles = {'proof-signer-3': 'eez-localnet-signers_eez-proof-signer-3'}
+        roles = {'proof-signer-3': 'eez-localnet-hydrationx-signers_signer-3'}
         try:
             change(DockerRuntime(timeout, roles), 0)
             canary('degraded', state['plan']['members'][2]['proof_system'])

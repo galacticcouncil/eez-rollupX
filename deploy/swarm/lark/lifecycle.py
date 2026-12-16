@@ -23,7 +23,13 @@ from check_jobs import LIBRARIES,environment,ACTIONS
 
 
 ROOT = Path(__file__).resolve().parent
-PREFIX = "eez-lark-1"
+PREFIX = "eez-lark"
+L1 = PREFIX + "-l1"
+L2 = PREFIX + "-hydrationx"
+SIGNERS = L2 + "-signers"
+# Reserve numeric suffixes for chain data. Legacy eez-lark-1 stacks stay out of scope.
+RESOURCE_NAME = re.escape(PREFIX) + r"-[a-z][a-z0-9-]*"
+CONFIG_NAME = RESOURCE_NAME + r"(?:\.[a-z0-9-]+)*"
 VOLUMES = tuple(f"{PREFIX}-686868-{role}" for role in ("genesis", "execution", "beacon", "validators"))
 TOOL_SHA256 = "7593a0e7e2d14aed8ebb47f919c77dc73efdc2a15948be2a5ddfe934c9b6c37d"
 
@@ -78,6 +84,8 @@ class State(AbstractContextManager):
                 fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             self.data = json.loads(self.path.read_text()) if self.path.exists() else {
                 'schema': 1, 'target': self.target, 'resources': {}, 'stacks': {}, 'services': {}}
+            require(not any(name == 'eez-lark-1' or name.startswith('eez-lark-1-')
+                            for name in self.data.get('stacks', {})), 'use the original checkout for legacy Lark state')
             require(type(self.data.get('schema')) is int and self.data['schema'] in (1, 2, 3, 4)
                     and self.data.get('target') == self.target,
                     "saved Lark state belongs to another target or schema")
@@ -119,7 +127,7 @@ def job_spec(node, config, prepare):
         spec['secrets'] = {'mnemonic': {'external': True, 'name': PREFIX + '-validator-mnemonic'}}
     else:
         job['networks'] = ['l1']
-        spec['networks'] = {'l1': {'external': True, 'name': PREFIX + '_l1'}}
+        spec['networks'] = {'l1': {'external': True, 'name': L1 + '_l1'}}
         job['deploy']['resources']['limits'] = {'cpus': '1.0', 'memory': '256M'}
     return spec
 
@@ -239,7 +247,7 @@ class Lifecycle:
         return self.api.get('services/'+identity+'/logs?since='+since)
 
     def submit(self, name, spec):
-        require(name == PREFIX or name.startswith(PREFIX + '-'), "unowned stack name")
+        require(bool(re.fullmatch(RESOURCE_NAME, name)), "unowned stack name")
         entry = self.data['stacks'].get(name)
         if entry:
             require(not entry.get('cleanup'), "job was archived by cleanup; use a fresh check/probe, never resubmit an archived job")
@@ -299,7 +307,7 @@ class Lifecycle:
         raise DeploymentError("EEZ runtime did not converge; inspect retained tasks without resetting state")
 
     def wait_runtime(self, expected):
-        self.wait_stack(PREFIX, expected)
+        self.wait_stack(L1, expected)
 
     def remember_stack(self, stack):
         expected = {role: service['deploy']['replicas'] for role, service in
@@ -307,7 +315,7 @@ class Lifecycle:
         self.wait_stack(stack, expected)
         values = {item['serviceName']: fingerprint(item) for item in self.services(stack)}
         self.data['stacks'][stack]['fingerprints'] = values
-        if stack == PREFIX:
+        if stack == L1:
             self.data['fingerprints'] = values
         self.state.save()
 
@@ -318,7 +326,7 @@ class Lifecycle:
         require(digest(yaml.safe_load(saved['spec']['compose'])) == digest(entry['compose']),
                 "Swarmpit EEZ stack differs from saved state; reconcile operator edits before applying")
         live = self.services(stack)
-        expected = self.data.get('fingerprints') if stack == PREFIX else entry.get('fingerprints')
+        expected = self.data.get('fingerprints') if stack == L1 else entry.get('fingerprints')
         require(expected == {item['serviceName']: fingerprint(item) for item in live},
                 "live EEZ runtime settings changed; reconcile operator edits before applying")
         require(all(item['replicas'] == entry['compose']['services'][item['serviceName'].split('_', 1)[1]]
@@ -364,10 +372,10 @@ class Lifecycle:
         self.data['receipt'] = receipt
         self.data['phase'] = 'prepared'
         self.state.save()
-        self.submit(PREFIX, self.materialize_configs(self.render(node, receipt['treasury'])))
+        self.submit(L1, self.materialize_configs(self.render(node, receipt['treasury'])))
         print('Waiting for the three dedicated EEZ Lark L1 services.', flush=True)
         self.wait_runtime({'execution': 1, 'beacon': 1, 'validator': 1})
-        current = {item['serviceName']: fingerprint(item) for item in self.services(PREFIX)}
+        current = {item['serviceName']: fingerprint(item) for item in self.services(L1)}
         require('fingerprints' not in self.data or self.data['fingerprints'] == current,
                 "EEZ runtime settings changed; reconcile operator edits before continuing")
         self.data['fingerprints'] = current
@@ -398,7 +406,7 @@ class Lifecycle:
                 "completed readiness job has no success marker")
 
     def check(self):
-        require(PREFIX in self.data['stacks'], "bootstrap EEZ Lark before checking it")
+        require(L1 in self.data['stacks'], "bootstrap EEZ Lark before checking it")
         name = self.new_check()
         self.finish_check(name)
         self.data['phase'] = 'ready'
@@ -407,15 +415,15 @@ class Lifecycle:
 
     def scale(self, replicas):
         require(not self.data.get('pbs'), "PBS is installed or being prepared; use up/down for the complete EEZ stack")
-        require(PREFIX in self.data['stacks'], "bootstrap EEZ Lark before changing its runtime replicas")
+        require(L1 in self.data['stacks'], "bootstrap EEZ Lark before changing its runtime replicas")
         self.validate_node(self.data['node_id'])
-        entry = self.data['stacks'][PREFIX]
-        saved = self.api.get('stacks/' + PREFIX + '/file')
+        entry = self.data['stacks'][L1]
+        saved = self.api.get('stacks/' + L1 + '/file')
         require(digest(yaml.safe_load(saved['spec']['compose'])) == digest(entry['compose']),
                 "Swarmpit EEZ stack differs from saved state; reconcile operator edits before applying")
         require(set(entry['compose']['services']) == {'execution', 'beacon', 'validator'},
                 "unexpected runtime roles; refusing a partial lifecycle operation")
-        live = self.services(PREFIX)
+        live = self.services(L1)
         current = {item['serviceName']: fingerprint(item) for item in live}
         require(self.data.get('fingerprints') == current,
                 "live EEZ runtime settings changed; reconcile operator edits before applying")
@@ -428,7 +436,7 @@ class Lifecycle:
                 # Save the exact desired source before POST; it is also saved by Swarmpit.
                 entry['compose']['services'][role]['deploy']['replicas'] = replicas
                 self.state.save()
-                self.api.post('stacks/' + PREFIX, {'name': PREFIX, 'spec': {'compose': json.dumps(entry['compose'])}})
+                self.api.post('stacks/' + L1, {'name': L1, 'spec': {'compose': json.dumps(entry['compose'])}})
             # A resumed phase may already have its desired count but still be stopping.
             expected = {name: spec['deploy']['replicas'] for name, spec in entry['compose']['services'].items()}
             self.wait_runtime(expected)
@@ -442,5 +450,5 @@ class Lifecycle:
                 'receipt': self.data.get('receipt'),
                 'services': [{'name': item.get('serviceName'), 'state': item.get('state'),
                               'replicas': item.get('replicas'), 'status': item.get('status', {}).get('tasks')}
-                             for item in (self.api.get('stacks/' + PREFIX + '/services')
-                                          if PREFIX in self.data['stacks'] else [])]}
+                             for item in (self.api.get('stacks/' + L1 + '/services')
+                                          if L1 in self.data['stacks'] else [])]}

@@ -32,7 +32,7 @@ def run(mode):
     require((directory/'genesis.json').read_text()==genesis,'governance genesis changed')
     tool = ROOT/'artifacts/localnet/tools/cast'
     pid = int(docker('inspect','--format','{{.State.Pid}}',node))
-    ip = docker('inspect','--format','{{(index .NetworkSettings.Networks "eez-localnet_l1").IPAddress}}',
+    ip = docker('inspect','--format','{{(index .NetworkSettings.Networks "eez-localnet-l1_l1").IPAddress}}',
                 task('execution')).strip()
     require(ip and ipaddress.IPv4Address(ip).is_private,'missing private localnet execution endpoint')
     urls = dict(l1=f'http://{ip}:8545',l2='http://127.0.0.1:18688')

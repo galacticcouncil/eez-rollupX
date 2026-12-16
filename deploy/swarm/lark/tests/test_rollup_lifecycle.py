@@ -37,22 +37,22 @@ class RollupApi(PbsApi):
     def get(self,path):
         if path.startswith('services/') and path.endswith('/tasks'):
             service=next(s for s in self.items['services'] if s['id']==path.split('/')[1])
-            if service['stack']==life.PREFIX+'-l2-deploy':
+            if service['stack']==life.L2+'-deploy':
                 return [{'state':'failed' if self.fail_deployment else 'complete'}]
         if path.startswith('services/') and '/logs' in path:
             service=next(s for s in self.items['services'] if s['id']==path.split('/')[1])
             stack=service['stack']
-            if stack==life.PREFIX+'-l2-deploy':
+            if stack==life.L2+'-deploy':
                 # Swarmpit may retain transport padding on Docker log lines.
                 return [{'line':' LARK_ROLLUP_DEPLOYED l1=686868 l2=696969\r'}]
-            prefix=life.PREFIX+'-rollup-'
+            prefix=life.L2+'-'
             if stack.startswith(prefix):
                 step=stack[len(prefix):]
                 if step.startswith('peers-'):
                     evidence={'schema':1,'canonical_l1':{'number':'0x200'},'embedded_l1':{'number':'0x200'},
                         'nodes':{name:{'identity':{'peer_id':peer},'sync':{'sync_distance':'0','el_offline':False},
                             'peers':[{'connection_status':{'status':'connected'}}]}
-                            for name,peer in [('beacon','16Uiu2'),('builder-beacon','16Uiu3'),('eez-beacon','16Uiu4')]}}
+                            for name,peer in [('beacon','16Uiu2'),('builder-beacon','16Uiu3'),('hydrationx-beacon','16Uiu4')]}}
                     return [{'line':'LARK_ROLLUP_PEERS '+json.dumps(evidence)}]
                 if step.endswith('-snapshot'):
                     target='l2' if step.startswith(('counter','test-l2-')) else 'l1'
@@ -120,7 +120,7 @@ class RollupLifecycleTest(unittest.TestCase):
                 result=operator.upgrade_node(image,manifest)
                 self.assertEqual(result['image'],image)
                 changed={item['serviceName'] for before,item in zip(original,api.items['services']) if before!=item}
-                self.assertEqual(changed,{life.PREFIX+'-l2_eez-node'})
+                self.assertEqual(changed,{life.L2+'_composer'})
                 writes=len(api.writes)
                 operator.upgrade_node(image,manifest)
                 self.assertEqual(len(api.writes),writes)
@@ -137,13 +137,16 @@ class RollupLifecycleTest(unittest.TestCase):
             result=self.activate(operator,tool)
             self.assertEqual(result['rollup']['phase'],'ready')
             self.assertEqual(state.data['schema'],3)
-            self.assertEqual(len(result['services']),21)
-            changed={life.PREFIX+'_beacon',BUILDER+'_builder-beacon'}
+            self.assertEqual(len(result['services']),23)
+            # Quorum activation is mocked. Only the primary can run before bindings are published.
+            signers = {s['serviceName']: s['replicas'] for s in api.items['services'] if s['stack']==life.SIGNERS}
+            self.assertEqual(signers, {life.SIGNERS+f'_signer-{i}': int(i == 1) for i in (1, 2, 3)})
+            changed={life.L1+'_beacon',BUILDER+'_builder-beacon'}
             for old in before:
                 if old['serviceName'] not in changed:
                     self.assertEqual(next(item for item in api.items['services'] if item['serviceName']==old['serviceName']),old)
             self.assertEqual(state.data['rollup']['l1_sync_repair']['phase'],'ready')
-            self.assertEqual(sum(args[:2]==('wallet','new-mnemonic') for args in self.cast_calls),7)
+            self.assertEqual(sum(args[:2]==('wallet','new-mnemonic') for args in self.cast_calls),9)
             self.assertEqual(sum(args[0]=='mktx' for args in self.cast_calls),3)
             self.assertTrue(all('--private-key' not in args for args in self.cast_calls))
             self.assertTrue((state.directory/'state-before-rollup.json').exists())
@@ -166,7 +169,7 @@ class RollupLifecycleTest(unittest.TestCase):
             self.assertEqual(len(self.cast_calls),calls)
             down=operator.all_scale(0)
             self.assertEqual(down['rollup']['phase'],'stopped')
-            self.assertTrue(all(service['replicas']==0 for service in api.items['services'] if service['stack'] in (life.PREFIX,RELAY,BUILDER,roll.L2,roll.EXPLORERS)))
+            self.assertTrue(all(service['replicas']==0 for service in api.items['services'] if service['stack'] in (life.L1,RELAY,BUILDER,roll.L2,life.SIGNERS,roll.EXPLORERS)))
             operator.all_scale(1)
             self.assertEqual(state.data['rollup']['phase'],'started')
             self.assertEqual(transactions,state.data['rollup']['transactions'])
@@ -185,13 +188,13 @@ class RollupLifecycleTest(unittest.TestCase):
             self.assertEqual(len(api.writes),before)
             # Even reconciling the known PBS settings cannot authorize adoption
             # of the rollup resources missing from that older state file.
-            for stack in (life.PREFIX,BUILDER):
+            for stack in (life.L1,BUILDER):
                 state.data['stacks'][stack]=deepcopy(installed['stacks'][stack])
             state.data['fingerprints']=deepcopy(installed['fingerprints'])
             with self.assertRaisesRegex(life.DeploymentError,'unknown EEZ resource'):operator.all_scale(0)
             self.assertEqual(len(api.writes),before)
             state.data=installed
-            service=next(item for item in api.items['services'] if item['serviceName']==roll.L2+'_eez-node')
+            service=next(item for item in api.items['services'] if item['serviceName']==roll.L2+'_composer')
             service['command']=['operator-edit']
             with self.assertRaisesRegex(life.DeploymentError,'runtime settings changed'):operator.all_scale(0)
             self.assertEqual(len(api.writes),before)
@@ -208,6 +211,27 @@ class RollupLifecycleTest(unittest.TestCase):
                     input=json.dumps(spec),text=True,capture_output=True)
                 self.assertEqual(result.returncode,0,result.stderr)
                 self.assertEqual(spec['services']['job']['entrypoint'][:2],['timeout','1800'])
+
+    def test_quorum_starts_extra_signers_before_composer_and_preserves_them_on_restart(self):
+        with tempfile.TemporaryDirectory() as directory, life.State(Path(directory), 'target') as state:
+            api = RollupApi(state)
+            operator, tool = self.base(state, api)
+            self.activate(operator, tool)
+            state.data['rollup']['quorum']['plan'] = {'members': [
+                {'attester': f'0x{i:040x}', 'proof_system': f'0x{i+3:040x}', 'vkey': f'0x{i:064x}'}
+                for i in (1, 2, 3)]}
+            def ready(*args, **kwargs):
+                self.assertEqual([s['replicas'] for s in api.items['services'] if s['stack']==life.SIGNERS], [1, 1, 1])
+                self.assertNotIn('EEZ_PROVERS', api.stackfiles[life.L2]['services']['composer']['environment'])
+            with patch.object(operator, 'job_rollup', side_effect=ready) as check:
+                operator.start_quorum_signers()
+                check.assert_called_once()
+            env = api.stackfiles[life.L2]['services']['composer']['environment']
+            self.assertEqual([url.split('=')[0] for url in env['EEZ_PROVERS'].split(',')],
+                             [f'http://signer-{i}:50061' for i in (1, 2, 3)])
+            for replicas in (0, 1):
+                operator.all_scale(replicas)
+                self.assertEqual([s['replicas'] for s in api.items['services'] if s['stack']==life.SIGNERS], [replicas]*3)
 
     def test_failed_deployment_remains_owned_and_does_not_resign_or_start_readers(self):
         with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
@@ -231,8 +255,8 @@ class RollupLifecycleTest(unittest.TestCase):
             with patch.object(roll,'verify_access',return_value={'https':True}):
                 result=operator.expose()
             self.assertEqual(state.data['schema'],4)
-            self.assertEqual(len(result['services']),22)
-            changed={life.PREFIX+'_beacon',BUILDER+'_builder-beacon'}
+            self.assertEqual(len(result['services']),24)
+            changed={life.L1+'_beacon',BUILDER+'_builder-beacon'}
             for old in before:
                 if old['serviceName'] not in changed:
                     self.assertEqual(next(item for item in api.items['services'] if item['serviceName']==old['serviceName']),old)
@@ -242,8 +266,8 @@ class RollupLifecycleTest(unittest.TestCase):
             self.assertNotIn('secrets',stack)
             self.assertEqual(set(stack['networks']),{'gateway','l1','explorers'})
             env=stack['services']['gateway']['environment']
-            self.assertEqual(env['L1_RPC_UPSTREAM'],'eez-lark-1-l2_eez-node:18999')
-            self.assertEqual(env['L2_RPC_UPSTREAM'],'eez-lark-1-l2_eez-node:18998')
+            self.assertEqual(env['L1_RPC_UPSTREAM'],'eez-lark-hydrationx_composer:18999')
+            self.assertEqual(env['L2_RPC_UPSTREAM'],'eez-lark-hydrationx_composer:18998')
             self.assertTrue(all(path=='configs' or body.get('name')==roll.ACCESS for path,body in api.writes[writes:]))
             count=len(api.writes);operator.expose();self.assertEqual(len(api.writes),count)
             operator.all_scale(0)
@@ -290,7 +314,7 @@ class RollupLifecycleTest(unittest.TestCase):
                 api=RollupApi(state);operator,tool=self.base(state,api)
                 original=api.post
                 def lost(path,body):
-                    if path=='stacks/'+life.PREFIX:
+                    if path=='stacks/'+life.L1:
                         if accepted:original(path,body)
                         raise life.DeploymentError('lost peering reply')
                     return original(path,body)
@@ -322,15 +346,15 @@ class RollupLifecycleTest(unittest.TestCase):
             after={'canonical_l1':{'number':'0x200'},'embedded_l1':{'number':'0x200'},
                    'nodes':{name:{'identity':{'peer_id':peer},'sync':{'sync_distance':'0','el_offline':False},
                        'peers':[{'connection_status':{'status':'connected'}}]}
-                       for name,peer in [('beacon','16Uiu2'),('builder-beacon','16Uiu3'),('eez-beacon','16Uiu4')]}}
+                       for name,peer in [('beacon','16Uiu2'),('builder-beacon','16Uiu3'),('hydrationx-beacon','16Uiu4')]}}
             with patch.object(operator,'rollup_check',return_value={}),patch.object(operator,'diagnose',return_value=after):
                 operator.repair_l1_sync()
                 self.assertEqual(state.data['rollup']['l1_sync_repair']['phase'],'ready')
-                for stack,role in ((life.PREFIX,'beacon'),(BUILDER,'builder-beacon')):
+                for stack,role in ((life.L1,'beacon'),(BUILDER,'builder-beacon')):
                     self.assertIn('--enr-udp-port=9000',state.data['stacks'][stack]['compose']['services'][role]['command'])
-                beacon=state.data['stacks'][roll.L2]['compose']['services']['eez-beacon']
+                beacon=state.data['stacks'][roll.L2]['compose']['services']['beacon']
                 self.assertEqual(beacon['environment']['EEZ_BEACON_BOOTSTRAP_ENR'],pbs_tests.ENR)
-                changed={life.PREFIX+'_beacon',BUILDER+'_builder-beacon',roll.L2+'_eez-beacon'}
+                changed={life.L1+'_beacon',BUILDER+'_builder-beacon',roll.L2+'_beacon'}
                 for old in before:
                     if old['serviceName'] not in changed:
                         self.assertEqual(next(item for item in api.items['services'] if item['serviceName']==old['serviceName']),old)
@@ -347,7 +371,7 @@ class RollupLifecycleTest(unittest.TestCase):
                 evidence={'canonical_l1':{'number':'0x200'},'embedded_l1':{'number':'0x200'},
                           'nodes':{name:{'identity':{'peer_id':peer},'sync':{'sync_distance':'0','el_offline':False},
                                    'peers':[{'connection_status':{'status':'connected'}}]}
-                                   for name,peer in [('beacon','16Uiu2'),('builder-beacon','16Uiu3'),('eez-beacon','16Uiu4')]}}
+                                   for name,peer in [('beacon','16Uiu2'),('builder-beacon','16Uiu3'),('hydrationx-beacon','16Uiu4')]}}
                 builder=evidence['nodes']['builder-beacon']
                 if disconnected:builder['peers']=[]
                 else:builder['sync']['sync_distance']='10'
@@ -383,33 +407,33 @@ class RollupLifecycleTest(unittest.TestCase):
                 def legacy(spec):
                     command=spec['services']['beacon']['command']
                     command[:]=[arg for arg in command if not arg.startswith(('--enr-udp-port=','--discovery-port='))]
-                operator.transition(life.PREFIX,'fixture_legacy_discovery',legacy)
+                operator.transition(life.L1,'fixture_legacy_discovery',legacy)
                 original=api.post
                 def lost(path,body):
-                    if path=='stacks/'+life.PREFIX:
+                    if path=='stacks/'+life.L1:
                         if accepted:original(path,body)
                         raise life.DeploymentError('lost transition reply')
                     return original(path,body)
                 before=len(api.writes)
-                initial={'nodes':{name:{'identity':{'peer_id':peer}} for name,peer in [('beacon','16Uiu2'),('builder-beacon','16Uiu3'),('eez-beacon','16Uiu4')]}}
+                initial={'nodes':{name:{'identity':{'peer_id':peer}} for name,peer in [('beacon','16Uiu2'),('builder-beacon','16Uiu3'),('hydrationx-beacon','16Uiu4')]}}
                 with patch.object(operator,'diagnose',return_value=initial),patch.object(api,'post',side_effect=lost),self.assertRaisesRegex(life.DeploymentError,'lost transition reply'):
                     operator.repair_l1_sync()
                 after={'canonical_l1':{'number':'0x200'},'embedded_l1':{'number':'0x200'},
                        'nodes':{name:{'identity':{'peer_id':peer},'sync':{'sync_distance':'0','el_offline':False},
                        'peers':[{'connection_status':{'status':'connected'}}]}
-                       for name,peer in [('beacon','16Uiu2'),('builder-beacon','16Uiu3'),('eez-beacon','16Uiu4')]}}
+                       for name,peer in [('beacon','16Uiu2'),('builder-beacon','16Uiu3'),('hydrationx-beacon','16Uiu4')]}}
                 with patch.object(operator,'rollup_check',return_value={}),patch.object(operator,'diagnose',return_value=after):
                     if accepted:operator.repair_l1_sync()
                     else:
                         with self.assertRaisesRegex(life.DeploymentError,'inconclusive'):operator.repair_l1_sync()
-                canonical=[entry for entry in api.writes[before:] if entry[0]=='stacks/'+life.PREFIX]
+                canonical=[entry for entry in api.writes[before:] if entry[0]=='stacks/'+life.L1]
                 self.assertEqual(len(canonical),int(accepted))
 
     def test_unavailable_images_or_unknown_namespace_objects_prevent_credentials_and_mutation(self):
         for failure in ('images','collision'):
             with self.subTest(failure=failure),tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
                 api=RollupApi(state);operator,tool=self.base(state,api)
-                if failure=='collision':api.items['secrets'].append({'secretName':life.PREFIX+'-node-env','id':'foreign'})
+                if failure=='collision':api.items['secrets'].append({'secretName':life.L2+'-node-env','id':'foreign'})
                 before=deepcopy(state.data);writes=len(api.writes)
                 with patch.object(roll,'CAST_SHA256',hashlib.sha256(tool.read_bytes()).hexdigest()), \
                      patch.object(roll,'verify_images',side_effect=life.DeploymentError('unavailable') if failure=='images' else None):
@@ -422,7 +446,7 @@ class RollupLifecycleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
             api=RollupApi(state);operator,tool=self.base(state,api);api.fail_secret=True
             with self.assertRaisesRegex(life.DeploymentError,'lost resource response'):self.activate(operator,tool)
-            self.assertEqual(state.data['resources']['secrets'][life.PREFIX+'-deployer-env'],'pending')
+            self.assertEqual(state.data['resources']['secrets'][life.L2+'-deployer-env'],'pending')
             with self.assertRaisesRegex(life.DeploymentError,'earlier resource POST is inconclusive'):self.activate(operator,tool)
             changed=inputs()['images'];changed['node']='ghcr.io/other/node@sha256:'+'f'*64
             with self.assertRaisesRegex(life.DeploymentError,'inputs changed'):

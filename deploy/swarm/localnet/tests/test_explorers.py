@@ -35,7 +35,7 @@ class ExplorersTest(unittest.TestCase):
 
     def test_each_chain_has_its_own_runtime_credentials_and_genesis(self):
         for chain, chain_id in (("l1", 414141), ("l2", 424242)):
-            service = self.stack["services"][f"{chain}-blockscout"]
+            service = self.stack["services"]["l1-blockscout" if chain == "l1" else "hydrationx-blockscout"]
             env = service["environment"]
             self.assertEqual(env["CHAIN_ID"], str(chain_id))
             self.assertEqual(env["CHAIN_SPEC_PATH"], f"/out/{chain}-genesis.json")
@@ -48,7 +48,7 @@ class ExplorersTest(unittest.TestCase):
             self.assertEqual(service["deploy"]["resources"]["limits"]["memory"], "2G")
 
     def test_l2_does_not_label_collected_base_fees_as_burned(self):
-        env = self.stack["services"]["l2-web"]["environment"]
+        env = self.stack["services"]["hydrationx-web"]["environment"]
         self.assertEqual(env["NEXT_PUBLIC_VIEWS_BLOCK_HIDDEN_FIELDS"], '["burnt_fees"]')
         self.assertEqual(env["NEXT_PUBLIC_VIEWS_TX_HIDDEN_FIELDS"], '["burnt_fees"]')
 
@@ -76,7 +76,7 @@ if [[ "$url" == */api/v2/stats ]]; then printf '%s\\n' "$STATS_JSON"; fi
         result, requests = self.exercise()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(requests, [f"http://{chain}-gateway:8080{path}"
-                                   for chain in ("l1", "l2") for path in ("/", "/api/v2/stats")])
+                                   for chain in ("l1", "hydrationx") for path in ("/", "/api/v2/stats")])
 
     def test_an_empty_index_is_not_ready(self):
         result, _ = self.exercise('{"total_blocks":"0"}')
@@ -84,9 +84,9 @@ if [[ "$url" == */api/v2/stats ]]; then printf '%s\\n' "$STATS_JSON"; fi
         self.assertIn("l1 explorer has not indexed blocks", result.stderr)
 
     def test_second_chain_http_failure_fails_the_whole_check(self):
-        result, requests = self.exercise(failure="http://l2-gateway:8080/")
+        result, requests = self.exercise(failure="http://hydrationx-gateway:8080/")
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(requests[-1], "http://l2-gateway:8080/")
+        self.assertEqual(requests[-1], "http://hydrationx-gateway:8080/")
 
     def test_malformed_api_statistics_are_rejected(self):
         result, _ = self.exercise('{"message":"not ready"}')

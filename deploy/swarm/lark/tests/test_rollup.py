@@ -44,9 +44,9 @@ class RollupBundleTest(unittest.TestCase):
         self.assertEqual(base['alloc']['0x0000000000000000000000000000000000000800'], {'nonce': '0x1', 'balance': '0x0'})
         for address in value['l2_prefunds']:
             self.assertEqual(base['alloc'][address]['balance'], hex(10**18))
-        runtime = result['stacks']['eez-lark-1-l2']
-        self.assertEqual(runtime['services']['eez-node']['environment']['EEZ_L1_CHAIN_ID'], '686868')
-        self.assertEqual(runtime['services']['eez-node']['environment']['EEZ_L1_CHAIN'], 'devnet')
+        runtime = result['stacks']['eez-lark-hydrationx']
+        self.assertEqual(runtime['services']['composer']['environment']['EEZ_L1_CHAIN_ID'], '686868')
+        self.assertEqual(runtime['services']['composer']['environment']['EEZ_L1_CHAIN'], 'devnet')
         for spec in result['stacks'].values():
             for service in spec['services'].values():
                 self.assertNotIn('ports', service)
@@ -57,12 +57,12 @@ class RollupBundleTest(unittest.TestCase):
         for config in result['configs'].values():
             content = base64.b64decode(config['data'])
             self.assertEqual(hashlib.sha256(content).hexdigest(), config['sha256'])
-        self.assertEqual(runtime['services']['eez-node']['entrypoint'][-1], '/run/secrets/node-env')
-        self.assertEqual(runtime['services']['eez-proof-signer']['entrypoint'][-1], '/run/secrets/signer-env')
-        self.assertEqual(runtime['services']['eez-proof-signer']['secrets'], [{'source': 'signer_env', 'target': 'signer-env'}])
-        self.assertNotIn('signer_env', {item['source'] for item in runtime['services']['eez-node']['secrets']})
-        explorers = result['stacks']['eez-lark-1-explorers']
-        self.assertEqual(explorers['services']['l2-web']['environment']['NEXT_PUBLIC_NETWORK_ID'], '696969')
+        self.assertEqual(runtime['services']['composer']['entrypoint'][-1], '/run/secrets/node-env')
+        self.assertEqual(result['stacks']['eez-lark-hydrationx-signers']['services']['signer-1']['entrypoint'][-1], '/run/secrets/signer-env')
+        self.assertEqual(result['stacks']['eez-lark-hydrationx-signers']['services']['signer-1']['secrets'], [{'source': 'signer_env', 'target': 'signer-env'}])
+        self.assertNotIn('signer_env', {item['source'] for item in runtime['services']['composer']['secrets']})
+        explorers = result['stacks']['eez-lark-explorers']
+        self.assertEqual(explorers['services']['hydrationx-web']['environment']['NEXT_PUBLIC_NETWORK_ID'], '696969')
         self.assertEqual(explorers['services']['l1-blockscout']['environment']['CHAIN_ID'], '686868')
         text = json.dumps(result)
         for forbidden in ('414141', '424242', 'eez-localnet', 'l2-fixtures.env', '${'):
@@ -117,7 +117,7 @@ class DeploymentJobTest(unittest.TestCase):
             root = Path(directory)
             value = inputs(); bundle = prepare(value)
             for label, filename in [('rollup-profile', 'rollup.json'), ('rollup-genesis', 'genesis.base.json')]:
-                matches = [entry for name, entry in bundle['configs'].items() if name.startswith('eez-lark-1-' + label + '-')]
+                matches = [entry for name, entry in bundle['configs'].items() if name.startswith('eez-lark-hydrationx-' + label + '-')]
                 self.assertEqual(len(matches), 1)
                 (root/filename).write_bytes(base64.b64decode(matches[0]['data']))
             (root/'public/metadata').mkdir(parents=True)

@@ -5,11 +5,11 @@ from stack_config import load
 
 
 def mesh_addresses(role, peers):
-    if (set(peers) != {'beacon', 'builder-beacon', 'eez-beacon'} or role not in peers
+    if (set(peers) != {'beacon', 'builder-beacon', 'hydrationx-beacon'} or role not in peers
             or len(set(peers.values())) != 3
             or any(not isinstance(peer, str) or not re.fullmatch(r'[a-zA-Z0-9]{6,128}', peer) for peer in peers.values())):
         raise ValueError('expected three distinct consensus peer identities')
-    return ','.join('/dns4/'+host+'/tcp/9000/p2p/'+peer for host, peer in sorted(peers.items()) if host != role)
+    return ','.join('/dns4/'+('l1-beacon' if host == 'beacon' else host)+'/tcp/9000/p2p/'+peer for host, peer in sorted(peers.items()) if host != role)
 
 
 def peer_stack(profile, identity_config):

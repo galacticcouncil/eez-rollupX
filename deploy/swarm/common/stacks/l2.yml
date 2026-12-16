@@ -1,7 +1,7 @@
 template:
   version: '3.8'
   services:
-    eez-node:
+    composer:
       logging:
         driver: json-file
         options:
@@ -24,7 +24,7 @@ template:
         EEZ_L1_AUTH_PORT: '18551'
         EEZ_L1_CHAIN_ID: __L1_CHAIN_ID__
         EEZ_L1_RPC_URL: http://127.0.0.1:18545
-        EEZ_L1_BEACON_URL: http://beacon:5052
+        EEZ_L1_BEACON_URL: http://l1-beacon:5052
         EEZ_L1_TARGET_RPC_URL: http://execution:8545
         EEZ_L1_BUILDER_RPC_URL: http://builder:8645
         EEZ_L1_BLOCK_TIME_MS: '12000'
@@ -35,7 +35,7 @@ template:
         EEZ_MAX_SPECULATIVE_DEPTH: '0'
         EEZ_MAX_USER_TXS_PER_BUNDLE: '50'
         EEZ_L1_BLOB_SIDECAR_ENCODING: eip7594
-        EEZ_PROVER_URL: http://eez-proof-signer:50061
+        EEZ_PROVER_URL: http://signer-1:50061
         EEZ_WITNESS_DB_PATH: /data/witnesses
         EEZ_L2_DATADIR: /data/l2
         EEZ_L2_HTTP_PORT: '18688'
@@ -83,7 +83,7 @@ template:
           reservations:
             cpus: '0.50'
             memory: 1G
-    eez-proof-signer:
+    signer-1:
       logging:
         driver: json-file
         options:
@@ -121,7 +121,7 @@ template:
             cpus: '0.25'
             memory: 256M
       secrets: __SIGNER_SECRETS__
-    eez-beacon:
+    beacon:
       logging:
         driver: json-file
         options:
@@ -142,7 +142,8 @@ template:
       - source: engine_jwt
         target: engine-jwt
       networks:
-      - l1
+        l1:
+          aliases: [hydrationx-beacon]
       stop_grace_period: 2m
       deploy:
         replicas: 1
@@ -172,15 +173,15 @@ template:
       name: __NAMESPACE__-__L1_CHAIN_ID__-pbs
     deployment:
       external: true
-      name: __NAMESPACE__-__L2_CHAIN_ID__-deployment
+      name: __NAMESPACE__-hydrationx-__L2_CHAIN_ID__-deployment
     node:
       external: true
-      name: __NAMESPACE__-__L2_CHAIN_ID__-node
+      name: __NAMESPACE__-hydrationx-__L2_CHAIN_ID__-node
     beacon:
       external: true
-      name: __NAMESPACE__-__L2_CHAIN_ID__-beacon
+      name: __NAMESPACE__-hydrationx-__L2_CHAIN_ID__-beacon
   networks:
     l1:
       external: true
-      name: __NAMESPACE___l1
+      name: __NAMESPACE__-l1_l1
   secrets: __L2_SECRETS__

@@ -20,7 +20,7 @@ from governance import GovernanceError
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "deploy/swarm/lark"))
-from lifecycle import DeploymentError, Lifecycle, State  # noqa: E402
+from lifecycle import CONFIG_NAME, RESOURCE_NAME, DeploymentError, Lifecycle, State  # noqa: E402
 from pbs import PbsLifecycle  # noqa: E402
 from rollup_lifecycle import RollupLifecycle  # noqa: E402
 from images import verify as verify_rollup_images  # noqa: E402
@@ -64,7 +64,7 @@ class Swarmpit:
     def get(self, resource):
         if (resource not in ("version", "nodes", "services", "stacks", "networks", "volumes", "secrets", "configs")
                 and not re.fullmatch(r"services/[a-z0-9]{25}/(?:tasks|logs\?since=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)", resource)
-                and not re.fullmatch(r"stacks/eez-lark-1(?:-[a-z0-9-]+)?/(?:file|services)", resource)):
+                and not re.fullmatch(rf"stacks/{RESOURCE_NAME}/(?:file|services)", resource)):
             raise PreflightError("unsupported preflight resource")
         return self.request("GET", resource)
 
@@ -73,17 +73,18 @@ class Swarmpit:
         if resource in fields:
             name = body.get(fields[resource], "")
             # File-derived config names can retain an extension (nginx.conf).
-            pattern = (r"eez-lark-1-[a-z0-9-]+(?:\.[a-z0-9-]+)*" if resource == "configs"
-                       else r"eez-lark-1-[a-z0-9-]+")
+            pattern = CONFIG_NAME if resource == "configs" else RESOURCE_NAME
+            if resource == "volumes":
+                pattern = r"eez-lark-(?:686868-|[a-z])[a-z0-9-]*"
             allowed = bool(re.fullmatch(pattern, name))
-        elif resource == "stacks" or re.fullmatch(r"stacks/eez-lark-1(?:-[a-z0-9-]+)?", resource):
+        elif resource == "stacks" or re.fullmatch(rf"stacks/{RESOURCE_NAME}", resource):
             name = body.get("name", "")
-            allowed = (name == "eez-lark-1" or bool(re.fullmatch(r"eez-lark-1-[a-z0-9-]+", name)))
+            allowed = bool(re.fullmatch(RESOURCE_NAME, name))
             allowed = allowed and (resource == "stacks" or resource == "stacks/" + name)
         else:
             allowed = False
         if not allowed:
-            raise PreflightError("writes are restricted to dedicated eez-lark-1 resources")
+            raise PreflightError("writes are restricted to dedicated eez-lark resources")
         return self.request("POST", resource, body)
 
     def request(self, method, resource, body=None):
@@ -104,11 +105,11 @@ class Swarmpit:
             raise PreflightError(f"Swarmpit {resource}: request or JSON response failed") from None
 
     def delete(self, resource):
-        if re.fullmatch(r"stacks/eez-lark-1-[a-z0-9-]+(?:/file)?", resource):
+        if re.fullmatch(rf"stacks/{RESOURCE_NAME}(?:/file)?", resource):
             return self.request("DELETE", resource)
         if re.fullmatch(r"configs/[a-z0-9]{25}", resource):
             identity = resource.split('/')[1]
-            if any(item.get('id') == identity and item.get('configName', '').startswith('eez-lark-1-')
+            if any(item.get('id') == identity and re.fullmatch(CONFIG_NAME, item.get('configName', ''))
                    for item in self.get('configs')):
                 return self.request("DELETE", resource)
         raise PreflightError("cleanup deletes only dedicated EEZ job stacks and configs")
@@ -190,7 +191,7 @@ def main():
         operation.add_argument("--url", required=True)
         operation.add_argument("--token-file", type=Path,
                                default=Path.home() / ".config/lark-swarmpit-token")
-        operation.add_argument("--state-dir", type=Path, default=Path.home() / ".config/eez-lark-1")
+        operation.add_argument("--state-dir", type=Path, default=Path.home() / ".config/eez-lark")
         operation.add_argument("--timeout", type=int, default=3600)
         if command == "cleanup":
             operation.add_argument("--apply", action="store_true", help="remove completed jobs and unused configs; default previews")

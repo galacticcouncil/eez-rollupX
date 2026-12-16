@@ -5,7 +5,7 @@ test -f /out/deployment-complete
 source /out/deployments.env
 source /l2-fixtures.env
 L1=http://execution:8545
-L2=http://eez-node:18688
+L2=http://composer:18688
 counter=0x0000000000000000000000000000000000000800
 [[ "$(timeout 10 cast chain-id --rpc-url "$L1")" == 414141 ]]
 ready=false
@@ -14,7 +14,7 @@ for ((attempt=0; attempt<90; attempt++)); do
         timestamp=$(jq -er .timestamp <<< "$block")
         lag=$(($(date +%s) - timestamp))
         if ((lag >= -2 && lag <= 12)) &&
-            curl -fsS --max-time 5 http://eez-beacon:5252/eth/v1/node/syncing |
+            curl -fsS --max-time 5 http://hydrationx-beacon:5252/eth/v1/node/syncing |
             jq -e '.data.is_optimistic == false and .data.el_offline == false' >/dev/null; then
             ready=true
             break

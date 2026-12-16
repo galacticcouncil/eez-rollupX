@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class LocalnetStackTest(unittest.TestCase):
     def test_all_runtime_roles_have_valid_limits_and_reservations(self):
         count = 0
-        for name in ('l1', 'l2', 'relay', 'builder', 'boost', 'explorers'):
+        for name in ('l1', 'l2', 'signers', 'relay', 'builder', 'boost', 'explorers'):
             stack = load_compose(ROOT/'network.yml',name)
             for role, service in stack['services'].items():
                 resource = service['deploy']['resources']
@@ -38,7 +38,7 @@ class LocalnetStackTest(unittest.TestCase):
         for service in self.stack["services"].values():
             self.assertRegex(service["image"], r"@sha256:[0-9a-f]{64}$")
             self.assertNotIn("ports", service)
-            self.assertEqual(service["networks"], ["l1"])
+            self.assertEqual(list(service["networks"]), ["l1"])
 
     def test_single_writers_stay_on_the_data_node(self):
         for service in self.stack["services"].values():

@@ -46,7 +46,7 @@ template:
   volumes:
     deployment:
       external: true
-      name: __NAMESPACE__-__L2_CHAIN_ID__-deployment
+      name: __NAMESPACE__-hydrationx-__L2_CHAIN_ID__-deployment
     evidence:
       external: true
       name: ${EEZ_LOCALNET_VALIDATION_VOLUME:?Create a fresh evidence volume for this
@@ -60,4 +60,4 @@ template:
   networks:
     l1:
       external: true
-      name: __NAMESPACE___l1
+      name: __NAMESPACE__-l1_l1

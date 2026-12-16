@@ -4,6 +4,8 @@ Contracts that deliver messages from Hydration to contracts on our EEZ L2. The o
 contract can publish a Wormhole message on Ethereum: see
 [From the L2 to Wormhole](#from-the-l2-to-wormhole). Nothing on Hydration receives those yet.
 [HYDRATION_SIDE.md](HYDRATION_SIDE.md) lists what the Hydration side needs for both directions.
+[GOVERNANCE.md](GOVERNANCE.md) explains the two contracts that connect Hydration OpenGov to the
+rollup's governance.
 Where there is no Wormhole, a stand-in core takes the real one's place; see
 [Plugging in the real Wormhole](#plugging-in-the-real-wormhole).
 

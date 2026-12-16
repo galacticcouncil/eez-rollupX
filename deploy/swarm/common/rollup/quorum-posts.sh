@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run after canonical counter settlement; inspect all successful posts since admission.
+# Run after canonical counter settlement; verify the canary's exact post.
 set -euo pipefail
 source /rpc.sh
 check_l1
@@ -7,23 +7,38 @@ sha256sum -c /out/deployment.sha256 >/dev/null
 source /out/deployments.env
 [[ "$(cast call "$EEZ_ROLLUP_MANAGER_ADDRESS" 'threshold()(uint256)' --rpc-url http://execution:8545 | awk '{print $1}')" == 2 ]]
 first="$(jq -er .l1_start /input.json)"
-last="$(cast block-number --rpc-url http://execution:8545)"
-[[ "$first" =~ ^0x[0-9a-f]{1,16}$ && "$last" =~ ^[0-9]{1,12}$ ]]
-((first>=0 && last>=first && last-first<=256))
-posts=0
-for ((number=first; number<=last; number++)); do
-    block="$(cast block "$number" --full --json --rpc-url http://execution:8545)"
-    for hash in $(jq -r --arg registry "$EEZ_REGISTRY_ADDRESS" '.transactions[] |
-      select((.to // "" | ascii_downcase)==$registry and (.input|startswith("0xe4a480e4"))) | .hash' <<< "$block"); do
-        receipt="$(cast receipt "$hash" --json --rpc-url http://execution:8545)"
-        [[ "$(jq -er .status <<< "$receipt")" == 0x1 ]] || continue
-        [[ "$(jq -er .blockHash <<< "$receipt")" == "$(jq -er .hash <<< "$block")" ]]
-        input="$(cast tx "$hash" input --rpc-url http://execution:8545)"
-        excluded="$(jq -r '.excluded // empty' /input.json)"
-        result="$(python3 /quorum-evidence.py /out/quorum/plan.json "$EEZ_ROLLUP_ID" "$excluded" <<< "$input")"
-        echo "EEZ_QUORUM_POST hash=$hash evidence=$result"
-        posts=$((posts+1))
-    done
+canary="$(jq -er .block_hash /input.json)"
+excluded="$(jq -r '.excluded // empty' /input.json)"
+[[ "$first" =~ ^0x[0-9a-f]{1,16}$ && "$canary" =~ ^0x[0-9a-f]{64}$ ]]
+
+# Correlation can lag the commitment. Look up the exact L2 receipt block rather
+# than counting unrelated posts in a moving window, including pre-pause work.
+correlation=
+for ((attempt=0; attempt<30; attempt++)); do
+    correlation="$(rpc eez_getSettlementByL2Block "[\"$canary\"]" composer 18998)"
+    if jq -e '.result != null' <<< "$correlation" >/dev/null; then
+        break
+    fi
+    sleep 2
 done
-((posts>0)) || { echo 'No successful threshold-two settlement post observed.' >&2; exit 1; }
-echo "EEZ_QUORUM_POSTS_VERIFIED posts=$posts"
+hash="$(jq -er --arg canary "$canary" '.result |
+    select(.canonicalL2 == true and .matchedL2Block.hash == $canary) |
+    .l1TransactionHash' <<< "$correlation")" || { echo 'Missing canonical canary settlement.' >&2; exit 1; }
+[[ "$hash" =~ ^0x[0-9a-f]{64}$ ]]
+
+# Check the claimed transaction independently against the canonical L1 block.
+receipt="$(rpc eth_getTransactionReceipt "[\"$hash\"]" | jq -e --arg hash "$hash" '
+    .result | select(.transactionHash == $hash and .status == "0x1")')"
+number="$(jq -er .blockNumber <<< "$receipt")"
+[[ "$number" =~ ^0x[0-9a-f]{1,16}$ ]]
+((number > first))
+block_hash="$(jq -er .blockHash <<< "$receipt")"
+jq -e --arg number "$number" --arg hash "$block_hash" '
+    .result | .l1BlockNumber == $number and .l1BlockHash == $hash' <<< "$correlation" >/dev/null
+input="$(rpc eth_getBlockByNumber "[\"$number\",true]" | jq -er \
+    --arg block "$block_hash" --arg hash "$hash" --arg registry "$EEZ_REGISTRY_ADDRESS" '
+    .result | select(.hash == $block) | .transactions[] |
+    select(.hash == $hash and ((.to // "") | ascii_downcase) == ($registry | ascii_downcase)) | .input')"
+result="$(python3 /quorum-evidence.py /out/quorum/plan.json "$EEZ_ROLLUP_ID" "$excluded" <<< "$input")"
+echo "EEZ_QUORUM_POST hash=$hash evidence=$result"
+echo 'EEZ_QUORUM_POSTS_VERIFIED posts=1'

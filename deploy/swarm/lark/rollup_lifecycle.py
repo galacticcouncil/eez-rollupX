@@ -72,7 +72,15 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
                 repository,image_digest=image.split('@',1)
                 item['repository'].update(name=repository,image=repository,tag='',imageDigest=image_digest)
                 item['variables']=[{'name':key,'value':value} for key,value in sorted(spec['services'][role]['environment'].items())]
-        self.transition(L2,name,update,project)
+        # A previous transition to B is no longer proof of B after a rollback
+        # to A. guard_runtime reconciles any pending attempt before this comparison.
+        current = self.data['stacks'][L2]['compose']
+        desired = deepcopy(current)
+        update(desired)
+        if current != desired:
+            attempt = sum(key.startswith('node_upgrade_') for key in self.pbs)
+            self.transition(L2, name + '_' + str(attempt), update, project)
+        require(self.verify_stack(L2)['compose'] == desired, 'Composer update did not install the requested settings')
         self.rollup['images']['node']=image
         self.rollup.setdefault('node_upgrades',{})[name]={'image':image,'manifest_sha256':digest(manifest),'evidence':evidence}
         self.state.save()
@@ -163,7 +171,6 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
         network=access_preflight(self.api,bundle)
         if self.data.get('access'):
             require(self.data['access']['input_sha256']==digest(bundle), 'access configuration changed; reconcile before redeployment')
-            if self.data['access']['phase']=='ready' and self.data['access'].get('qualification'):return self.status()
         else:
             backup=self.state.directory/'state-before-access.json'
             if backup.exists():

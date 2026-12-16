@@ -51,8 +51,9 @@ def wallets(deploy, directory):
 
 def run(operator, tool, mode):
     require(mode in ('check-governance','stage-governance','enable-governance'), 'unknown governance operation')
+    access = operator.data.get('access', {})
     require(operator.rollup.get('phase') in ('ready','started') and
-            operator.data.get('access',{}).get('phase')=='ready', 'qualify Lark and expose the EEZ RPCs first')
+            access.get('phase') in ('ready','started') and access.get('qualification'), 'qualify Lark and expose the EEZ RPCs first')
     quorum = operator.rollup.get('quorum',{})
     require(quorum.get('phase')=='active','complete attestation quorum first')
     bind(operator)
@@ -76,6 +77,9 @@ def run(operator, tool, mode):
             'wrong Lark deployer')
     manifest = directory/'manifest.json'
     if not manifest.exists():
+        composer = operator.verify_stack(L2)['compose']['services']['composer']
+        require(composer['image'] == operator.rollup['images']['node'],
+                'reconcile the installed Composer image before creating the release manifest')
         require(not deploy.state, 'restore the release manifest')
         write(manifest,dict(genesis_sha256=sha(genesis.read_bytes()),
                             composer_sha256=runtime_hash(operator,'node','eez-composer'),

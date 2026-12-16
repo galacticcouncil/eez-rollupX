@@ -18,6 +18,7 @@ REPO = ROOT.parents[2]
 class CrossChainTest(unittest.TestCase):
     def test_fee_overlay_preserves_initial_defaults_and_matches_private_profile(self):
         base = load_compose(ROOT/'network.yml','l2')
+        self.assertEqual(base['services']['composer']['environment']['EEZ_L2_HTTP_API'], 'eth,net,web3,debug,trace')
         overlay = load_compose(ROOT/'network.yml','l2-fees')
         profile = yaml.safe_load((REPO / "testing/kurtosis/devnet-args.yaml").read_text())
         self.assertEqual(set(overlay['services']), {'composer'})

@@ -13,6 +13,22 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts/reset.py"
 SPEC = importlib.util.spec_from_file_location("localnet_reset", SCRIPT)
 reset = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(reset)
+import quorum
+
+
+class QuorumConfigTest(unittest.TestCase):
+    def test_swarm_config_names_fit_and_differ_between_jobs(self):
+        names = set()
+        for index, step in enumerate(('capabilities', 'settlement-snapshot', 'settlement-settlement',
+                                      'degraded-snapshot', 'degraded-settlement')):
+            job = f'eez-localnet-hydrationx-quorum-{step}-{index:08x}'
+            keys = {'input', 'job', *quorum.LIBRARIES, *quorum.DEPENDENCIES['quorum-capabilities.sh']}
+            for key in keys:
+                name = quorum.config_name(job, key)
+                self.assertLessEqual(len(name), 64)
+                self.assertNotIn(name, names)
+                names.add(name)
+
 
 
 def service(name, stack=None, mounts=(), networks=(), secret_ids=()):

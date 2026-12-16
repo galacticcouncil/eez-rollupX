@@ -143,8 +143,12 @@ class AttestationLifecycle:
             self.job_rollup('quorum-' + step + '-settlement', '../common/rollup/settlement.sh',
                             {**transaction, **proof}, deployment=True,read_logs=False)
             require('l1_start' in transaction, 'quorum canary has no recorded L1 admission block')
-            self.job_rollup('quorum-' + step + '-posts', '../common/rollup/quorum-posts.sh',
-                            {'l1_start': transaction['l1_start'], 'excluded': excluded}, deployment=True,read_logs=False)
+            # A failed read-only check can be repeated without replacing the canary.
+            quorum['post_checks'] = quorum.get('post_checks', 0) + 1
+            self.state.save()
+            self.job_rollup('q-posts-' + step + '-' + str(quorum['post_checks']), '../common/rollup/quorum-posts.sh',
+                            {'l1_start': transaction['l1_start'], 'block_hash': proof['block_hash'],
+                             'excluded': excluded}, deployment=True, read_logs=False)
             quorum[step] = True
             self.state.save()
         canary('settlement')

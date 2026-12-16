@@ -11,7 +11,7 @@ COMPONENTS=Path(__file__).resolve().parents[1]
 
 
 class LauncherTest(unittest.TestCase):
-    def run_rollup(self, role, role_file=None, extra=(), quorum=False, index=None, corrupt=False):
+    def run_rollup(self, role, role_file=None, extra=(), quorum=False, index=None, corrupt=False, api=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             out = root / 'out'
@@ -58,9 +58,20 @@ Path(os.environ['RESULT']).write_text(json.dumps({
                     arguments.append(role_file)
             result = subprocess.run(['sh', '-c', script, 'start.sh', *arguments, *extra],
                 capture_output=True, text=True, cwd=root, env={**os.environ, 'TEST_SETTING':'process',
+                **({'EEZ_L2_HTTP_API':api} if api is not None else {}),
                 'RESULT':str(result_path), 'PATH':f'{root}:' + os.environ['PATH'],
                 **({'EEZ_SIGNER_INDEX':str(index)} if index is not None else {})})
             return result, json.loads(result_path.read_text()) if result_path.exists() else None
+
+    def test_rpc_profile_reaches_composer_without_exposing_witness_by_default(self):
+        for api in (None, 'eth,net,web3,trace', 'eth,net,web3,debug,trace'):
+            result, executed = self.run_rollup('node', api=api)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('--http.api=' + (api or 'eth,net,web3,trace'), executed['args'])
+        for api in ('', 'debug', 'all'):
+            result, executed = self.run_rollup('node', api=api)
+            self.assertIsNone(executed)
+            self.assertIn('Invalid L2 RPC API profile', result.stderr)
 
     def test_quorum_bindings_reach_the_correct_role_and_bad_or_partial_bindings_cannot_launch(self):
         result, executed = self.run_rollup('node', quorum=True)

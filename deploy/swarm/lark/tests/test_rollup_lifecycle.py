@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 import lifecycle as life
 import rollup_lifecycle as roll
+import lark_governance as governance
 import test_pbs as pbs_tests
 from test_pbs import PbsApi, RELAY, BUILDER
 from test_lifecycle import runtime, RECEIPT
@@ -114,6 +115,7 @@ class RollupLifecycleTest(unittest.TestCase):
             api=RollupApi(state);operator,tool=self.base(state,api)
             self.activate(operator,tool)
             original=deepcopy(api.items['services'])
+            previous=operator.rollup['images']['node']
             image='ghcr.io/example/node@sha256:'+'f'*64
             manifest={'root_commit':'b'*40}
             with patch.object(roll,'verify_node',return_value={'node':'verified'}):
@@ -124,9 +126,38 @@ class RollupLifecycleTest(unittest.TestCase):
                 writes=len(api.writes)
                 operator.upgrade_node(image,manifest)
                 self.assertEqual(len(api.writes),writes)
+                # Reuse of a past confirmed target must not suppress a new switch.
+                for target in (previous, image, previous, image):
+                    operator.upgrade_node(target, manifest)
+                    self.assertEqual(len(api.writes),writes + 1)
+                    writes = len(api.writes)
+                    composer = next(item for item in api.items['services'] if item['serviceName']==life.L2+'_composer')
+                    self.assertEqual(composer['repository']['imageDigest'],target.split('@')[1])
+                    self.assertEqual(operator.rollup['images']['node'],target)
             with patch.object(roll,'verify_node',side_effect=life.DeploymentError('bad identity')):
                 with self.assertRaisesRegex(life.DeploymentError,'bad identity'):operator.upgrade_node(image,manifest)
             self.assertEqual(len(api.writes),writes)
+
+    def test_lost_node_upgrade_reply_recovers_without_second_write(self):
+        with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
+            api = RollupApi(state)
+            operator,tool = self.base(state,api)
+            self.activate(operator,tool)
+            image = 'ghcr.io/example/node@sha256:' + 'f'*64
+            manifest = {'root_commit':'b'*40}
+            post = api.post
+            def lose_reply(path, body):
+                post(path, body)
+                raise life.DeploymentError('lost node response')
+            with patch.object(roll, 'verify_node', return_value={'node':'verified'}):
+                with patch.object(api, 'post', side_effect=lose_reply):
+                    with self.assertRaisesRegex(life.DeploymentError, 'lost node response'):
+                        operator.upgrade_node(image,manifest)
+                self.assertNotEqual(operator.rollup['images']['node'],image)
+                writes = len(api.writes)
+                operator.upgrade_node(image,manifest)
+                self.assertEqual(len(api.writes),writes)
+                self.assertEqual(operator.rollup['images']['node'],image)
 
     def test_bootstrap_and_restart_reuse_keys_bytes_definitions_and_unrelated_services(self):
         with tempfile.TemporaryDirectory() as directory,life.State(Path(directory),'target') as state:
@@ -269,12 +300,24 @@ class RollupLifecycleTest(unittest.TestCase):
             self.assertEqual(env['L1_RPC_UPSTREAM'],'eez-lark-hydrationx_composer:18999')
             self.assertEqual(env['L2_RPC_UPSTREAM'],'eez-lark-hydrationx_composer:18998')
             self.assertTrue(all(path=='configs' or body.get('name')==roll.ACCESS for path,body in api.writes[writes:]))
-            count=len(api.writes);operator.expose();self.assertEqual(len(api.writes),count)
+            count = len(api.writes)
+            with patch.object(roll, 'verify_access', return_value={'https':True}) as verify:
+                operator.expose()
+                verify.assert_called_once_with(state.data['access']['hosts'])
+            self.assertEqual(len(api.writes),count)
             operator.all_scale(0)
             self.assertEqual(state.data['access']['phase'],'stopped')
             self.assertEqual(state.data['stacks'][roll.ACCESS]['compose']['services']['gateway']['deploy']['replicas'],0)
             operator.all_scale(1)
             self.assertEqual(state.data['access']['phase'],'started')
+            operator.rollup['quorum'].update(phase='active', plan={'members':[], 'context':{}})
+            with patch.object(governance, 'bind') as bind, patch.object(governance, 'Deployment') as deploy:
+                governance.run(operator,tool,'check-governance')
+                bind.assert_called_once_with(operator)
+                deploy.return_value.check.assert_called_once()
+                state.data['access'].pop('qualification')
+                with self.assertRaisesRegex(life.DeploymentError, 'qualify Lark'):
+                    governance.run(operator,tool,'check-governance')
             result=subprocess.run(['docker','stack','config','--compose-file','-'],input=json.dumps(stack),text=True,capture_output=True)
             self.assertEqual(result.returncode,0,result.stderr)
 

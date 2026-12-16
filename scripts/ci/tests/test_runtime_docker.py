@@ -28,7 +28,7 @@ class RuntimeDockerTest(unittest.TestCase):
             dockerfile = root / "Dockerfile"
             dockerfile.write_text("FROM scratch\n" + "".join(
                 f"COPY {asset} /{asset.name}\n" for asset in HISTORY_ASSETS))
-            shutil.copy2(REPO / "testing/kurtosis/Dockerfile.deploy.dockerignore",
+            shutil.copy2(REPO / "deploy/Dockerfile.deploy.dockerignore",
                          root / "Dockerfile.dockerignore")
             output = root / "output"
             subprocess.run([
@@ -57,7 +57,7 @@ class RuntimeDockerTest(unittest.TestCase):
             repo.mkdir()
             for name in (
                 "Dockerfile.runtime", "Dockerfile.runtime.dockerignore", ".dockerignore",
-                "testing/kurtosis/Dockerfile.deploy", "testing/kurtosis/Dockerfile.deploy.dockerignore",
+                "deploy/Dockerfile.deploy", "deploy/Dockerfile.deploy.dockerignore",
                 "scripts/ci/build-runtime-artifacts.sh", "scripts/ci/prepare-runtime-artifacts.sh",
                 "scripts/ci/install-sccache.sh", "scripts/ci/with-compiler-cache.sh",
                 "scripts/ci/install-nextest.sh", "scripts/ci/install-llvm.sh", "scripts/ci/native-tests.py", ".config/nextest.toml",

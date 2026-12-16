@@ -104,7 +104,7 @@ export L2_RPC=http://127.0.0.1:18688
 export BEACON_URL=http://127.0.0.1:6152
 export ROLLUP_ID=1
 export BLOB_VERIFIER=/absolute/path/to/verified/verify_blob_evidence
-bash testing/kurtosis/scripts/verify-semantic-settlement-blob.sh \
+bash testing/network/scripts/verify-semantic-settlement-blob.sh \
   "$POST_HASH" L2 "$VERIFIED_JSON" "$SIDECARS_JSON" "${SOURCE_HASHES[@]}"
 ```
 

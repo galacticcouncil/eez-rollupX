@@ -689,7 +689,7 @@ than scanning unavailable pre-deployment history in a pruned snapshot.
 
 ```bash
 EEZ_WAVE_MODE=mixed EEZ_WAVE_COUNT=1 \
-  bash testing/kurtosis/scripts/cross-chain-wave.sh
+  bash testing/network/scripts/cross-chain-wave.sh
 ```
 
 Available modes are:
@@ -753,7 +753,7 @@ Useful workload controls include:
 ### Run the state-chaining regression
 
 ```bash
-bash testing/kurtosis/scripts/verify-state-chaining.sh
+bash testing/network/scripts/verify-state-chaining.sh
 ```
 
 The regression covers source-state, destination-state, and mixed-operation
@@ -827,7 +827,7 @@ The suite requires an output directory:
 export EEZ_CI_RESULT_DIR="$PWD/artifacts/kurtosis-dev"
 mkdir -p "$EEZ_CI_RESULT_DIR"
 
-bash testing/kurtosis/scripts/verify-cross-chain-waves.sh
+bash testing/network/scripts/verify-cross-chain-waves.sh
 ```
 
 Despite the variable's historical `CI` name, this command operates on the
@@ -844,7 +844,7 @@ The protocol runner discovers every network scenario from the pinned
 
 ```bash
 export EEZ_CI_RESULT_DIR="$PWD/artifacts"
-bash testing/kurtosis/scripts/run-protocol-e2e.sh
+bash testing/network/scripts/run-protocol-e2e.sh
 ```
 
 The suite uses the pinned upstream `script/e2e/run/network/parallel.sh`, with a
@@ -1237,10 +1237,10 @@ Kurtosis assigns different host ports automatically. Remember that
 - `ci-args.yaml`: default local topology, image selections, timing, and test
   keys.
 - `crosschain-limit-args.yaml`: disposable cap-`3` spillover validation profile.
-- `l2-genesis-profile.json`: reproducible public inputs and hashes for the
+- [Genesis profile](../network/l2-genesis-profile.json): reproducible public inputs and hashes for the
   committed development genesis (`genesis.dev.json`) that the deployment task
   selects with `EEZ_GENESIS_BASE`; it contains no private key.
-- `Dockerfile.deploy`: deployment image containing Foundry, contracts, scripts,
+- [Deploy Dockerfile](../../deploy/Dockerfile.deploy): deployment image containing Foundry, contracts, scripts,
   and the genesis state-root/block-hash utilities copied from the selected node image.
 - `start.sh` and `stop.sh`: local network lifecycle.
 - `ports.sh`: endpoint discovery, summary, and shell exports.

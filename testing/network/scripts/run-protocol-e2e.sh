@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Run every pinned upstream scenario against the CI enclave and independently
+# Run every pinned upstream scenario against the selected network and independently
 # verify its receipts, cross-chain calls, and blob contents.
 set -euo pipefail
 
-KURTOSIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REPO="$(cd "$KURTOSIS_DIR/../.." && pwd)"
+NETWORK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO="$(cd "$NETWORK_DIR/../.." && pwd)"
 PROTOCOL="$REPO/eez-core-protocol"
-ENCLAVE="${KURTOSIS_ENCLAVE:-eez-ci}"
 RESULT_DIR="${EEZ_CI_RESULT_DIR:-$REPO/artifacts/kurtosis-e2e}/protocol-e2e"
 
 # Bound each Forge/cast thread pool while scenarios run concurrently.
@@ -34,25 +33,15 @@ mkdir -p "$PROTOCOL/tmp"
 exec {protocol_lock}>"$PROTOCOL/tmp/.eez-network-e2e.lock"
 flock -n "$protocol_lock" || { echo "protocol network suite already running in this checkout" >&2; exit 1; }
 
-source "$KURTOSIS_DIR/scripts/runtime-tools.sh"
-source "$KURTOSIS_DIR/scripts/lib.sh"
+source "$NETWORK_DIR/scripts/runtime-tools.sh"
+source "$NETWORK_DIR/scripts/network.sh"
 CAUSAL_VERIFIER="$(resolve_runtime_tool eez-protocol e2e-causal-verify "${EEZ_CAUSAL_VERIFIER_BIN:-}")"
 BLOB_VERIFIER="$(resolve_runtime_tool eez-l1 verify_blob_evidence "${EEZ_BLOB_VERIFIER_BIN:-}")"
 
-source "$KURTOSIS_DIR/ports.sh" >/dev/null
 L1_RPC="${L1_RPC:-$EEZ_DEVNET_L1_RPC}"
 L2_RPC="${L2_RPC:-$EEZ_DEVNET_L2_RPC}"
 L1_FRONT="${L1_FRONT:-$EEZ_DEVNET_L1_FRONT}"
 L2_FRONT="${L2_FRONT:-$EEZ_DEVNET_L2_FRONT}"
-
-http_url() {
-    case "$1" in
-        http://*|https://*) printf '%s\n' "$1" ;;
-        *) printf 'http://%s\n' "$1" ;;
-    esac
-}
-
-BEACON_URL="${EEZ_L1_BEACON_URL:-$(http_url "$(kurtosis port print "$ENCLAVE" cl-1-lighthouse-reth http)")}"
 
 mkdir -p "$RESULT_DIR"
 deploy_dir="$(mktemp -d /tmp/eez-protocol-deployments.XXXXXX)"
@@ -62,14 +51,7 @@ load_deployment_artifact "$deploy_dir"
 set -a
 source "$deploy_dir/deployments.env"
 set +a
-if [[ "${EEZ_USE_LOCAL_DEPLOYMENTS:-0}" == "1" ]]; then
-    : "${EEZ_L2_GENESIS:?set the deployed L2 genesis path for execution-prefix replay}"
-    : "${EEZ_L1_CHAIN_CONFIG:?set the deployed L1 profile for execution-prefix replay}"
-else
-    EEZ_L2_GENESIS="$deploy_dir/l2-genesis.json"
-    kurtosis files download "$ENCLAVE" el_cl_genesis_data "$deploy_dir/network" >/dev/null
-    EEZ_L1_CHAIN_CONFIG="$deploy_dir/network/genesis.json"
-fi
+load_chain_inputs "$deploy_dir"
 [[ -f "$EEZ_L2_GENESIS" && -r "$EEZ_L2_GENESIS" ]] || {
     echo "L2 genesis is not a readable file: $EEZ_L2_GENESIS" >&2
     exit 1

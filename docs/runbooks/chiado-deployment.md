@@ -843,7 +843,7 @@ sources and build the three images from the same checkout:
 git submodule update --init --recursive eez-core-protocol
 docker build -t eez-node:local .
 docker build -f Dockerfile.signer -t eez-proof-signer:local .
-docker build -f testing/kurtosis/Dockerfile.deploy \
+docker build -f deploy/Dockerfile.deploy \
   --build-arg EEZ_NODE_IMAGE=eez-node:local -t eez-deploy:local .
 ```
 

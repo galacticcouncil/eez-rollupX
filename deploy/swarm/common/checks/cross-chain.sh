@@ -43,4 +43,4 @@ sha256sum /usr/local/bin/e2e-causal-verify /usr/local/bin/verify_blob_evidence \
     > /evidence/verifiers.sha256
 git rev-parse HEAD > /evidence/configuration-revision
 git -C eez-core-protocol rev-parse HEAD > /evidence/protocol-revision
-bash testing/kurtosis/scripts/run-protocol-e2e.sh
+bash testing/network/scripts/run-protocol-e2e.sh

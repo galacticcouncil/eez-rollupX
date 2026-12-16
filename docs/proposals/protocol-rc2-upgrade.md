@@ -129,7 +129,7 @@ fail closed on the new shapes.
   revision (`protocol=9a1f815…`), spec headers, `AGENTS.md` pin notes and
   fixture provenance (re-capture is optional).
 - **CI runners:** update `scripts/ci/run-protocol-anvil.sh`,
-  `scripts/ci/run-protocol-network.py`, `testing/kurtosis/scripts/run-protocol-e2e.sh`
+  `scripts/ci/run-protocol-network.py`, `testing/network/scripts/run-protocol-e2e.sh`
   and the staged Chiado runner to the rc.2 runner paths and arguments. The
   unit tests in `scripts/ci/tests` cover their contracts.
 - Composer guard for manager destinations (R7), decoding

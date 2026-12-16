@@ -8,14 +8,7 @@ eez_devnet_ports_main() {
     # Public-network checks use explicit endpoints and local deployment
     # bindings. Never resolve a stopped or unrelated enclave in this mode.
     if [[ "${EEZ_USE_LOCAL_DEPLOYMENTS:-0}" == "1" ]]; then
-        local name
-        for name in EEZ_DEVNET_L1_RPC EEZ_DEVNET_L2_RPC EEZ_DEVNET_L1_FRONT EEZ_DEVNET_L2_FRONT; do
-            case "${!name:-}" in
-                http://*|https://*) export "$name" ;;
-                *) echo "$name must be an explicit http(s) URL for local deployment checks" >&2; return 1 ;;
-            esac
-        done
-        printf 'Using explicit network endpoints and local deployment bindings\n'
+        source "$(dirname "${BASH_SOURCE[0]}")/../network/scripts/endpoints.sh" || return 1
         return 0
     fi
 

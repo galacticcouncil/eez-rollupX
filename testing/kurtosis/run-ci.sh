@@ -287,7 +287,7 @@ printf '{"phase":"settlement-readiness","seconds":%s,"exit_code":0}\n' \
     "$((SECONDS - readiness_started))" >> "$RESULT_DIR/timings.jsonl"
 
 echo "==> running native cross-chain wave suite"
-timed_phase waves-and-state-chaining bash "$HERE/scripts/verify-cross-chain-waves.sh"
+timed_phase waves-and-state-chaining bash "$REPO/testing/network/scripts/verify-cross-chain-waves.sh"
 }
 
 # Keep each phase in an owned process group so cancellation stops descendants.
@@ -320,7 +320,7 @@ flock -u "$preparation_lock"
 exec {preparation_lock}>&-
 
 echo "==> running eez-core-protocol network scenario suite"
-timed_phase protocol-suite bash "$HERE/scripts/run-protocol-e2e.sh"
+timed_phase protocol-suite bash "$REPO/testing/network/scripts/run-protocol-e2e.sh"
 jq -e '.suite.complete == true and .suite.excluded_from_all == [] and
     .skipped == []' "$RESULT_DIR/protocol-e2e/summary.json" >/dev/null || {
     echo "CI requires the complete pinned protocol suite with no exclusions or skips" >&2

@@ -332,7 +332,7 @@ class DeployImageAssetsTest(unittest.TestCase):
         renderer = (REPO / "scripts/update-eezl2-genesis.sh").read_text()
         assets = re.findall(r"root / '([^'\n]+(?:\.bin|\.sol))'", renderer)
         self.assertEqual(len(assets), 3, "history proxy, implementation and admin must be packaged")
-        dockerfile = (REPO / "testing/kurtosis/Dockerfile.deploy").read_text()
+        dockerfile = (REPO / "deploy/Dockerfile.deploy").read_text()
         for asset in assets:
             with self.subTest(asset=asset):
                 source_asset = REPO / asset

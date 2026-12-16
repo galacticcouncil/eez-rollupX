@@ -7,7 +7,7 @@ import unittest
 
 
 REPO = Path(__file__).resolve().parents[3]
-SCRIPT = REPO / "testing/kurtosis/scripts/verify-state-chaining.sh"
+SCRIPT = REPO / "testing/network/scripts/verify-state-chaining.sh"
 
 
 class SyncBoundaryTest(unittest.TestCase):

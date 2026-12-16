@@ -12,27 +12,24 @@
 #   outbound → L2 front  ($L2F, enclave port l2-xchain)  (held Outbound, effect on L1)
 # Pure-L2 txs go to the normal L2 RPC mempool ($L2).
 #
-# Requires cast, forge, jq, curl, kurtosis, openssl, and python3.
+# Requires cast, forge, jq, curl, openssl, and python3.
 
 set -euo pipefail
 export FOUNDRY_DISABLE_NIGHTLY_WARNING=1
 
-K="$(cd "$(dirname "$0")/.." && pwd)"
-REPO="$(cd "$K/../.." && pwd)"
-ENCLAVE="${KURTOSIS_ENCLAVE:-eez-ci}"
+NETWORK_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$NETWORK_DIR/../.." && pwd)"
 LOG_DIR="$REPO/datadir/smoke-logs"
 mkdir -p "$LOG_DIR"
 
 MODE="${EEZ_WAVE_MODE:-mixed}"
 WAVES="${EEZ_WAVE_COUNT:-3}"
 
-for t in cast forge jq curl kurtosis openssl python3 bc; do command -v "$t" >/dev/null || { echo "$t not in PATH"; exit 1; }; done
+for t in cast forge jq curl openssl python3 bc; do command -v "$t" >/dev/null || { echo "$t not in PATH"; exit 1; }; done
 
 # L1 is the canonical shared chain; fronts are published by eez-node.
 # shellcheck disable=SC1091
-source "$K/ports.sh" >/dev/null
-# shellcheck disable=SC1091
-source "$K/scripts/lib.sh"
+source "$NETWORK_DIR/scripts/network.sh"
 : "${L1:=$EEZ_DEVNET_L1_RPC}"
 : "${L2:=$EEZ_DEVNET_L2_RPC}"
 : "${L1F:=$EEZ_DEVNET_L1_FRONT}"
@@ -77,7 +74,7 @@ L2_DEP_RECIPIENT="${L2_DEP_RECIPIENT:-0x$(openssl rand -hex 20)}"
 L1_WD_RECIPIENT="${L1_WD_RECIPIENT:-0x$(openssl rand -hex 20)}"
 
 echo "════════════════════════════════════════════════════════════════"
-echo " WAVE TEST (kurtosis) — mode=$MODE waves=$WAVES"
+echo " WAVE TEST — mode=$MODE waves=$WAVES"
 echo "════════════════════════════════════════════════════════════════"
 echo "    L1 (shared)  = $L1"
 echo "    L2           = $L2"

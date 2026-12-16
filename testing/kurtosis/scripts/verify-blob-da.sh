@@ -57,7 +57,7 @@ source "$temp_dir/deployments/deployments.env"
 set +a
 ROLLUPS="${ROLLUPS:-$EEZ_REGISTRY_ADDRESS}"
 
-source "$KURTOSIS_DIR/scripts/runtime-tools.sh"
+source "$KURTOSIS_DIR/../network/scripts/runtime-tools.sh"
 VERIFIER="$(resolve_runtime_tool eez-l1 verify_blob_evidence "${EEZ_BLOB_VERIFIER_BIN:-}")"
 
 # Build before recording the L1 starting block so compilation latency cannot

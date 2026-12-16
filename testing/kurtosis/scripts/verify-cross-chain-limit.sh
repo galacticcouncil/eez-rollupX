@@ -77,7 +77,7 @@ else
         EEZ_INCLUDE_REVERTS=0 \
         EEZ_NODE_LOG="$RUN_DIR/wave-node.log" \
         EEZ_PROOF_SIGNER_LOG="$RUN_DIR/wave-proof-signer.log" \
-        bash "$HERE/cross-chain-wave.sh" 2>&1 | tee "$WAVE_LOG"
+        bash "$HERE/../../network/scripts/cross-chain-wave.sh" 2>&1 | tee "$WAVE_LOG"
     wave_status="${PIPESTATUS[0]}"
     set -e
 

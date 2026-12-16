@@ -353,16 +353,22 @@ print("RESULT injected: PASS")'''))
             unrelated.wait()
 
     def set_up_outer_wrapper(self):
-        scripts = self.root / "testing/kurtosis/scripts"
+        scripts = self.root / "testing/network/scripts"
         scripts.mkdir(parents=True)
-        for name in ("run-protocol-e2e.sh", "lib.sh"):
-            shutil.copy2(REPO / "testing/kurtosis/scripts" / name, scripts)
+        for name in ("run-protocol-e2e.sh", "lib.sh", "network.sh", "endpoints.sh"):
+            shutil.copy2(REPO / "testing/network/scripts" / name, scripts)
         ci = self.root / "scripts/ci"
         ci.mkdir(parents=True)
         shutil.copy2(RUNNER, ci)
         shutil.copy2(REPO / "scripts/ci/collect-protocol-evidence.py", ci)
         (scripts / "runtime-tools.sh").write_text('resolve_runtime_tool() { echo /bin/true; }\n')
-        (scripts.parent / "ports.sh").write_text(
+        enclave = self.root / "testing/kurtosis/scripts"
+        enclave.mkdir(parents=True)
+        shutil.copy2(REPO / "testing/kurtosis/scripts/lib.sh", enclave)
+        self.env.update(EEZ_DEVNET_L1_RPC="http://l1", EEZ_DEVNET_L2_RPC="http://l2",
+                        EEZ_DEVNET_L1_FRONT="http://f1", EEZ_DEVNET_L2_FRONT="http://f2",
+                        EEZ_L1_BEACON_URL="http://beacon")
+        (enclave.parent / "ports.sh").write_text(
             "EEZ_DEVNET_L1_RPC=l1\nEEZ_DEVNET_L2_RPC=l2\nEEZ_DEVNET_L1_FRONT=f1\nEEZ_DEVNET_L2_FRONT=f2\n")
         (self.upstream / "setup.sh").write_text('printf %s "${SOURCE_PK:-}" > "$FIXTURE_PREPARED"\n')
         self.tool("git", '#!/bin/sh\ncase "$*" in *ls-files*) echo "160000 aaaa 0 file";; *) echo aaaa;; esac\n')

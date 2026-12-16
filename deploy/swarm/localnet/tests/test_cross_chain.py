@@ -90,7 +90,7 @@ esac
                 else:
                     target.write_text('#!/bin/sh\nexit 0\n')
                     target.chmod(0o755)
-            runner = REPO / 'testing/kurtosis/scripts/run-protocol-e2e.sh'
+            runner = REPO / 'testing/network/scripts/run-protocol-e2e.sh'
             for mode in ('0', '1'):
                 result = subprocess.run(['/usr/bin/bash', str(runner)],
                     capture_output=True, text=True, env={**os.environ,

@@ -6,23 +6,20 @@
 set -euo pipefail
 export FOUNDRY_DISABLE_NIGHTLY_WARNING=1
 
-K="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REPO="$(cd "$K/../.." && pwd)"
-ENCLAVE="${KURTOSIS_ENCLAVE:-eez-ci}"
+NETWORK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO="$(cd "$NETWORK_DIR/../.." && pwd)"
 LOG_DIR="$REPO/datadir/smoke-logs"
 mkdir -p "$LOG_DIR"
 
-for tool in cast forge jq curl kurtosis openssl; do
+for tool in cast forge jq curl openssl; do
     command -v "$tool" >/dev/null || { echo "$tool not in PATH"; exit 1; }
 done
 
 # shellcheck disable=SC1091
-source "$K/ports.sh" >/dev/null
+source "$NETWORK_DIR/scripts/network.sh"
 # Prepare the burst before its Sync boundary, with an explicit 100 gwei test
 # bid against the profile's <=2 gwei posting tip. This tests ordered execution
 # under funding enforcement, not quote accuracy or margins.
-# shellcheck disable=SC1091
-source "$K/scripts/lib.sh"
 BURST_PRIORITY_GAS_PRICE="$PRIORITY_GAS_PRICE"
 if fee_collection_enabled in || fee_collection_enabled out; then
     # Keep ordinary Forge setup transactions on the node's normal fee path.
@@ -35,7 +32,7 @@ fi
 
 NODE_LOG="${EEZ_NODE_LOG:-$LOG_DIR/state-chaining-node.log}"
 SIGNER_LOG="${EEZ_PROOF_SIGNER_LOG:-$LOG_DIR/state-chaining-proof-signer.log}"
-DEPLOY_DIR=$(mktemp -d "${TMPDIR:-/tmp}/eez-deployments-$ENCLAVE-state-chaining.XXXXXX")
+DEPLOY_DIR=$(mktemp -d "${TMPDIR:-/tmp}/eez-deployments-state-chaining.XXXXXX")
 trap 'rm -rf "$DEPLOY_DIR"' EXIT
 
 load_deployment_artifact "$DEPLOY_DIR"
@@ -621,7 +618,7 @@ run_repeated_inbound_source_transaction_scenario() {
 }
 
 echo "════════════════════════════════════════════════════════════════"
-echo " STATE CHAINING TEST (kurtosis)"
+echo " STATE CHAINING TEST"
 echo "════════════════════════════════════════════════════════════════"
 echo "    L1=$L1"
 echo "    L2=$L2"

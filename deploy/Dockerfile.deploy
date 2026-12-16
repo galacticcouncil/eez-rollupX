@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Deploy contracts and generate the L2 genesis inside the CI enclave.
+# Deploy contracts and generate the L2 genesis for Swarm and CI.
 
 ARG EEZ_NODE_IMAGE=eez-node:dev
 ARG RUNTIME_IMAGE=debian:bookworm-slim
@@ -29,7 +29,7 @@ COPY eez-core-protocol ./eez-core-protocol
 # genesis.json is the ETH-free production base; genesis.dev.json additionally
 # funds the public development keys used by Kurtosis and test networks.
 COPY genesis.json genesis.dev.json ./
-# Deployment values are injected by the Kurtosis task.
+# Deployment values are injected by the deployment task.
 RUN touch /repo/.env
 
 ENTRYPOINT ["/bin/bash", "-c"]

@@ -268,7 +268,7 @@ its Solidity implementation/tests and the applicable fork contract:
   development base `genesis.dev.json` (public test accounts; Kurtosis and Chiado
   test networks select it with `EEZ_GENESIS_BASE`),
   `crates/eez-node-e2e/tests/fixtures/genesis.json`, and
-  `testing/kurtosis/l2-genesis-profile.json`. It requires the initialized protocol,
+  `testing/network/l2-genesis-profile.json`. It requires the initialized protocol,
   Foundry 1.7.1, `jq`, Python, and this revision's `eez-genesis-state-root` on `PATH`
   or a local Cargo build; CI requires the verified helper and disallows that fallback.
   Deployment uses `--render` to create separate files, not rewrite these fixtures.

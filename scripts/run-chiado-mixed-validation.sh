@@ -104,7 +104,7 @@ jq -n --argjson l1 "$(cast rpc eth_getBlockByNumber latest false --rpc-url "$L1"
     '{l1:$l1,l2:$l2}' >"$OUT/initial-blocks.json"
 # Setup consumes the ordinary sender's nonce. Start ordinary load only after
 # funding/deployment ends; mixed (not mixed-pure) never uses it for filler.
-setsid timeout --foreground 2700s bash testing/kurtosis/scripts/cross-chain-wave.sh >"$OUT/live-waves.log" 2>&1 &
+setsid timeout --foreground 2700s bash testing/network/scripts/cross-chain-wave.sh >"$OUT/live-waves.log" 2>&1 &
 wave_pid=$!
 python3 -E scripts/observe-chiado-mixed-load.py --evidence "$OUT" >"$OUT/observer.log" 2>&1 &
 observer_pid=$!

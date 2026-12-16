@@ -462,7 +462,7 @@ arguments fail before output is written. Deployment uses its `OWNER` only when
 recipient is always explicit. Neither setting is a runtime node/signer override.
 
 The update/check path uses the public fixture values in
-`testing/kurtosis/l2-genesis-profile.json` (schema 5). The generated profile records
+`testing/network/l2-genesis-profile.json` (schema 5). The generated profile records
 `feeCollector`, `treasuryOwner`, `treasuryRecipient`, the proxy/implementation addresses and runtime hashes, and
 the complete genesis state root. Deployment checks its inputs against that
 profile before broadcasting. Public fixture recipients are not production defaults.

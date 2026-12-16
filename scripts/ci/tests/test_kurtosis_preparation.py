@@ -58,8 +58,10 @@ class KurtosisPreparationTest(unittest.TestCase):
         (self.package / 'stop.sh').write_text('touch "$FIXTURE/stopped"\n')
         (self.package / 'ports.sh').write_text('EEZ_DEVNET_L1_RPC=l1\nEEZ_DEVNET_L2_RPC=l2\n')
         (scripts / 'verify-eezl2-deployment.sh').write_text('exit 0\n')
-        (scripts / 'verify-cross-chain-waves.sh').write_text('touch "$FIXTURE/waves-done"\n')
-        (scripts / 'run-protocol-e2e.sh').write_text('''set -e
+        shared = self.root / 'testing/network/scripts'
+        shared.mkdir(parents=True)
+        (shared / 'verify-cross-chain-waves.sh').write_text('touch "$FIXTURE/waves-done"\n')
+        (shared / 'run-protocol-e2e.sh').write_text('''set -e
 test -f "$FIXTURE/build-done"
 test -f "$FIXTURE/integration-done"
 test -f "$FIXTURE/waves-done"
@@ -219,7 +221,7 @@ exec {timeout} "$@"
 
     def test_wave_timings_preserve_failure_and_do_not_run_later_checks(self):
         scripts = self.package / 'scripts'
-        shutil.copy2(REPO / 'testing/kurtosis/scripts/verify-cross-chain-waves.sh', scripts)
+        shutil.copy2(REPO / 'testing/network/scripts/verify-cross-chain-waves.sh', scripts)
         (scripts / 'cross-chain-wave.sh').write_text('''echo "$EEZ_WAVE_MODE"
 [[ "$EEZ_WAVE_MODE" != outbound ]] || exit 17
 ''')

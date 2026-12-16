@@ -161,7 +161,7 @@ class RuntimeArtifactsTest(unittest.TestCase):
             "scripts/ci/build-runtime-artifacts.sh",
             "scripts/ci/prepare-runtime-artifacts.sh",
             "scripts/ci/native-tests.py",
-            "testing/kurtosis/scripts/runtime-tools.sh",
+            "testing/network/scripts/runtime-tools.sh",
             "testing/kurtosis/start.sh",
             "testing/kurtosis/ci-args.yaml",
         ):
@@ -637,7 +637,7 @@ class RuntimeArtifactsTest(unittest.TestCase):
         def tag(ref):
             return "buildcache-v1-linux-amd64-" + hashlib.sha256(ref.encode()).hexdigest()[:16]
         for command in builds:
-            role = "deploy" if "testing/kurtosis/Dockerfile.deploy" in command else "node"
+            role = "deploy" if "deploy/Dockerfile.deploy" in command else "node"
             repo = f"ghcr.io/eduadiez/rollupx-{role}"
             imports = [command[i+1] for i, arg in enumerate(command) if arg == "--cache-from"]
             self.assertEqual(imports, [f"type=registry,ref={repo}:{tag(self.env['GITHUB_REF'])}"])
@@ -658,7 +658,7 @@ class RuntimeArtifactsTest(unittest.TestCase):
         self.build()
         builds = [c for c in self.commands() if c[:3] == ["docker", "buildx", "build"]]
         for command in builds:
-            role = "deploy" if "testing/kurtosis/Dockerfile.deploy" in command else "node"
+            role = "deploy" if "deploy/Dockerfile.deploy" in command else "node"
             repo = f"ghcr.io/eduadiez/rollupx-{role}"
             imports = [command[i+1] for i, arg in enumerate(command) if arg == "--cache-from"]
             expected_ref = "refs/heads/main" if role == "node" else self.env["GITHUB_REF"]
@@ -841,7 +841,7 @@ class RuntimeArtifactsTest(unittest.TestCase):
         self.assertEqual(marker.read_text(), "keep")
 
     def resolve_tool(self, prebuilt="", success=True):
-        helper = self.repo / "testing/kurtosis/scripts/runtime-tools.sh"
+        helper = self.repo / "testing/network/scripts/runtime-tools.sh"
         result = subprocess.run(
             ["bash", "-c", 'source "$1"; resolve_runtime_tool eez-l1 verify_blob_evidence "$2"',
              "bash", str(helper), str(prebuilt)], env=self.env, capture_output=True, text=True,

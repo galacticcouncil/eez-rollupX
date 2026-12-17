@@ -132,10 +132,11 @@ def prepare(value):
 
     stacks = {L2 + '-deploy': render('l2-deploy'), L2: render('l2'),
               SIGNERS: render('signers'), PREFIX + '-explorers': render('explorers')}
-    volumes = sorted({definition['name'] for spec in stacks.values()
-                      for definition in spec.get('volumes', {}).values() if definition.get('external')})
-    secrets = sorted({definition['name'] for spec in stacks.values()
-                      for definition in spec.get('secrets', {}).values() if definition.get('external')})
+
+    def external_names(kind):
+        return sorted({definition['name'] for spec in stacks.values()
+                       for definition in spec.get(kind, {}).values() if definition.get('external')})
+
     pin = subprocess.check_output(['git', '-C', str(REPO), 'ls-tree', 'HEAD', 'eez-core-protocol'], text=True).split()[2]
     return {'schema': 1, 'status': 'prepared-only', 'inputs_sha256': hashlib.sha256(encoded(value)).hexdigest(),
             'protocol_revision': pin,
@@ -143,6 +144,7 @@ def prepare(value):
             'l1_chain_id': 686868, 'l2_chain_id': 696969, 'node_id': value['node_id']},
             'source_revision': subprocess.check_output(['git', '-C', str(REPO), 'rev-parse', 'HEAD'], text=True).strip(),
             'images': value['images'], 'accounts': accounts, 'genesis_base': base,
-            'configs': configs, 'stacks': stacks, 'required_volumes': volumes, 'required_secrets': secrets,
+            'configs': configs, 'stacks': stacks,
+            'required_volumes': external_names('volumes'), 'required_secrets': external_names('secrets'),
             'qualification': {'images_verified': False, 'broadcast_submitted': False,
                               'runtime_deployed': False, 'public_access_configured': False}}

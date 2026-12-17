@@ -44,7 +44,7 @@ def inspect(reference):
 
 def verify(images, manifest, *, runtime_roles=('node','signer','deploy')):
     validate_images(images)
-    require(all(reference.startswith('ghcr.io/') for reference in images.values()), 'Lark images must use GHCR')
+    require(all(reference.partition('/')[0] == 'ghcr.io' for reference in images.values()), 'Lark images must use GHCR')
     # Reuse the repository's schema-2 source/pin/lock/platform/publication contract.
     spec = importlib.util.spec_from_file_location('eez_network_plan', REPO/'scripts/network-plan.py')
     planner = importlib.util.module_from_spec(spec); spec.loader.exec_module(planner)

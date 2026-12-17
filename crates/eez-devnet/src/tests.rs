@@ -314,14 +314,18 @@ async fn inherited_state_real_hydration_execution_local_blocks_and_reset() {
                 .unwrap(),
             &copy.anchor
         );
+        let nonce = copy.accounts[&USER].nonce.unwrap_or_default();
         let snapshot = engine.snapshot().unwrap();
-        let raw = signed(&engine, 0, TxKind::Call(RECIPIENT), Bytes::new(), 7);
+        let raw = signed(&engine, nonce, TxKind::Call(RECIPIENT), Bytes::new(), 7);
         let hash = engine.mine(Some(raw), None).unwrap().unwrap();
         assert_eq!(
             engine.db.get_account(&RECIPIENT).unwrap().unwrap().balance,
             U256::from(7)
         );
-        assert_eq!(engine.db.get_account(&USER).unwrap().unwrap().nonce, 1);
+        assert_eq!(
+            engine.db.get_account(&USER).unwrap().unwrap().nonce,
+            nonce + 1
+        );
         assert_eq!(
             receipt(engine.blocks.last().unwrap()).unwrap()["gasUsed"],
             "0x5208"
@@ -330,7 +334,13 @@ async fn inherited_state_real_hydration_execution_local_blocks_and_reset() {
             dispatch(&mut engine, "eth_getTransactionReceipt", &[json!(hash)]).unwrap()["status"],
             "0x1"
         );
-        let raw = signed(&engine, 1, TxKind::Call(COUNTER), bytes!("d09de08a"), 0);
+        let raw = signed(
+            &engine,
+            nonce + 1,
+            TxKind::Call(COUNTER),
+            bytes!("d09de08a"),
+            0,
+        );
         engine.mine(Some(raw), None).unwrap();
         assert_eq!(
             engine.db.get_storage(&COUNTER, &U256::ZERO).unwrap(),
@@ -339,7 +349,7 @@ async fn inherited_state_real_hydration_execution_local_blocks_and_reset() {
         // A newly deployed contract persists code/storage across local blocks.
         let raw = signed(
             &engine,
-            2,
+            nonce + 2,
             TxKind::Create,
             bytes!("6063600055600b6011600039600b6000f360005460005260206000f3"),
             0,
@@ -424,8 +434,9 @@ async fn failed_admission_nested_bridge_and_missing_source_never_commit() {
             copy.genesis.clone(),
         )
         .unwrap();
+        let nonce = copy.accounts[&USER].nonce.unwrap_or_default();
         let before = engine.head().clone();
-        let raw = signed(&engine, 9, TxKind::Call(RECIPIENT), Bytes::new(), 0);
+        let raw = signed(&engine, nonce + 9, TxKind::Call(RECIPIENT), Bytes::new(), 0);
         assert!(
             engine
                 .mine(Some(raw), None)
@@ -433,7 +444,7 @@ async fn failed_admission_nested_bridge_and_missing_source_never_commit() {
                 .to_string()
                 .contains("nonce")
         );
-        let raw = signed(&engine, 0, TxKind::Call(APP), Bytes::new(), 0);
+        let raw = signed(&engine, nonce, TxKind::Call(APP), Bytes::new(), 0);
         assert!(
             engine
                 .mine(Some(raw), None)
@@ -450,7 +461,7 @@ async fn failed_admission_nested_bridge_and_missing_source_never_commit() {
         *copy.corrupt.lock().unwrap() = Some("unavailable");
         let raw = signed(
             &engine,
-            0,
+            nonce,
             TxKind::Call(Address::repeat_byte(0x55)),
             Bytes::new(),
             0,
@@ -459,25 +470,28 @@ async fn failed_admission_nested_bridge_and_missing_source_never_commit() {
         assert_eq!(engine.head(), &before);
         assert!(engine.blocks.is_empty());
         *copy.corrupt.lock().unwrap() = None;
-        assert_eq!(engine.db.get_account(&USER).unwrap().unwrap().nonce, 0);
+        assert_eq!(engine.db.get_account(&USER).unwrap().unwrap().nonce, nonce);
         // A genuine EVM revert is an included failed receipt, with nonce/gas
         // effects. An admission/source failure above is not a failed receipt.
         let raw = signed(
             &engine,
-            0,
+            nonce,
             TxKind::Create,
             bytes!("6005600c60003960056000f360006000fd"),
             0,
         );
         engine.mine(Some(raw), None).unwrap();
         let target = engine.blocks.last().unwrap().contract.unwrap();
-        let raw = signed(&engine, 1, TxKind::Call(target), Bytes::new(), 0);
+        let raw = signed(&engine, nonce + 1, TxKind::Call(target), Bytes::new(), 0);
         engine.mine(Some(raw), None).unwrap();
         assert_eq!(
             receipt(engine.blocks.last().unwrap()).unwrap()["status"],
             "0x0"
         );
-        assert_eq!(engine.db.get_account(&USER).unwrap().unwrap().nonce, 2);
+        assert_eq!(
+            engine.db.get_account(&USER).unwrap().unwrap().nonce,
+            nonce + 2
+        );
         assert!(
             dispatch(
                 &mut engine,

@@ -77,6 +77,15 @@ class ImagesTest(unittest.TestCase):
             with self.assertRaises(DeploymentError) as error:images.inspect(reference)
             self.assertNotIn('PRIVATE_SENTINEL',str(error.exception))
 
+    def test_ghcr_must_be_the_registry_before_any_lookup(self):
+        for registry in ('other.example/ghcr.io', 'mirror.ghcr.io', 'ghcr.io.example', 'ghcr.io:5000'):
+            refs = inputs()['images']
+            refs['node'] = refs['node'].replace('ghcr.io', registry)
+            with self.subTest(registry=registry), patch.object(images, 'inspect') as inspect:
+                with self.assertRaisesRegex(DeploymentError, 'must use GHCR'):
+                    images.verify(refs, {})
+                inspect.assert_not_called()
+
     def test_runtime_manifest_and_registry_labels_must_match_before_qualification(self):
         refs,manifest=self.manifest()
         labels=self.labels(manifest)

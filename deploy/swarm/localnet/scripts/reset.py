@@ -392,7 +392,7 @@ def main():
         print("Reset deletes current L1/L2 chains, validators, relay databases, explorer indexes and localnet secrets.")
         print("Services: " + " ".join(s["Spec"]["Name"] for s in owned))
         print("Volumes: " + " ".join(RESET_VOLUMES))
-        print("Secrets: " + " ".join(RESET_SECRETS))
+        print(f"Swarm secrets eligible for removal: {len(RESET_SECRETS)}")
         print("Images retained; unrelated services, old-network archives, evidence and compiler caches retained.")
         for key in (*IMAGE_INPUTS, "EEZ_LOCALNET_EXPLORER_ACCESS"):
             print(f"{key}={shlex.quote(env[key])}")

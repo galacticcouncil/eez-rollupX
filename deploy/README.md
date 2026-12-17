@@ -1,13 +1,18 @@
 # Deployment
 
-| Guide | Purpose |
-| --- | --- |
-| [Native devnet](devnet/README.md) | Lightweight native L2 fork for application development |
-| [Swarm testnets](swarm/README.md) | Full-stack localnet and Lark setup, operation, funding and recovery |
-| [Network planning](networks/README.md) | Validate public network intent against a runtime manifest |
-| [Deployment image](Dockerfile.deploy) | Contract deployment and genesis generation for Swarm and Kurtosis |
-| [Network checks](../testing/network/README.md) | Shared cross-chain and settlement tests |
+Run commands from the repository root. [Connect to Lark](../README.md#connect-to-lark)
+if you only need a running network.
 
-Use `scripts/localnet.sh` for localnet and `scripts/lark-swarmpit.py` for Lark.
-Lark deploys through Swarmpit; image building/testing is separate from deployment.
-Shared service definitions and checks live under `swarm/common/`.
+| Environment | Start here | Manage it |
+| --- | --- | --- |
+| devnet | [Fork Lark L2](devnet/README.md#run-the-l2-fork) | [Fund, snapshot or reset](devnet/README.md#local-operations) |
+| localnet | [Provision both chains](swarm/README.md#reset-the-whole-localnet) | [Start, check or stop](swarm/README.md#run-check-and-stop) |
+| Lark | [Bootstrap with Swarmpit](swarm/README.md#lark-bootstrap) | [Check and maintain Lark](swarm/README.md#lark-operation) |
+
+## Deployment tools
+
+- [Network planning](networks/README.md) checks a runtime manifest before deployment.
+- [Swarm templates and checks](swarm/README.md#source-layout-and-compatibility) support localnet and Lark.
+- The [deployment image](Dockerfile.deploy) builds genesis and deploys contracts.
+- [Network tests](../testing/network/README.md) cover cross-chain calls and settlement on localnet and [Kurtosis](../testing/kurtosis/README.md).
+- [Operator runbooks](../docs/runbooks/README.md) cover Chiado and Ethereum deployments.

@@ -2,7 +2,8 @@
 
 | Task | Guide |
 | --- | --- |
-| Choose devnet, localnet or Lark | [Deployment](../deploy/README.md) |
+| Choose devnet, localnet or Lark | [Environment comparison](../README.md#choose-an-environment) |
+| Connect a wallet to Lark | [RPCs, chain IDs and explorers](../README.md#connect-to-lark) |
 | Follow a transaction from execution to L1 settlement | [L2 architecture](hydration/l2-architecture.md) |
 | Understand Hydration rules and governance | [Feature inventory](hydration.md) |
 | Find contract entry points and tests | [Integration contracts](../contracts/README.md) |

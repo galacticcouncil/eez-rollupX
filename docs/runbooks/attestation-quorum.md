@@ -10,6 +10,17 @@ Composer reads the effective threshold from the registered manager at startup an
 
 Composer gives each signer’s pending proofs priority over background witness preparation. A running signer validation can finish before the worker becomes available. Preparation resumes from durable witnesses after the member’s pending proofs finish.
 
+The Swarm localnet and Lark profiles provision three independent ECDSA identities
+with threshold two. Their [deployment procedure](../../deploy/swarm/README.md#settlement-attestation)
+retains the existing manager and first signer, journals owner transactions before
+broadcast, checks registrations on canonical and embedded L1, requires all three
+capability agreements against locally derived validation identity before activation,
+and qualifies canonical settlement with one
+signer stopped. This changes settlement policy, not manager ownership, genesis,
+the Core ABI or runtime validation identity. After activation, singleton-only
+Composers cannot settle. Existing singleton historical batches remain readable;
+restore quorum-capable configuration to recover without weakening the threshold.
+
 Omitting `EEZ_PROVERS` selects the existing singleton tuple from `EEZ_PROVER_URL`, `EEZ_ATTESTER_ADDRESS` and `EEZ_ECDSA_PROOF_SYSTEM_ADDRESS`. An explicitly empty or malformed roster fails startup. A valid explicit roster takes precedence over all three settings. Compose passes the roster through to the Composer service. A roster edit requires restarting Composer. Degraded startup uses the block ceilings of the admitted cohort. If a recovering member has a lower ceiling, it can serve requests that fit it. Provision comparable signer capacity for failover during a backlog. A smaller signer may be unable to restore quorum for a larger window until the cohort or planning limit is changed. If a previously admitted signer changes its limits, its client rejects the changed capabilities. Restore the agreed limits or restart Composer to plan against the new configuration. Queued work is in memory and clients may need to resubmit.
 
 The existing Core ABI, signer protocol, validation identity and historical batch format apply throughout. Existing v2 signer binaries can serve matching singleton views. Before rolling back to a singleton Composer, establish that one registered system can meet the active threshold and that the legacy tuple is valid. A threshold above one requires an authorized on-chain policy change or a quorum-capable Composer to resume settlement.

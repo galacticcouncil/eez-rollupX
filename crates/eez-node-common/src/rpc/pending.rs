@@ -75,17 +75,32 @@ where
             ctx.registry.blocking_pool_guard(),
         ),
     )?;
-    let eth = ctx.registry.eth_api().clone();
-    let trace_guard = ctx.registry.blocking_pool_guard();
-    let module = TraceCallRpc {
-        inner: eth,
+    let module = trace_call_module(
+        ctx.registry.eth_api().clone(),
         settings,
-        trace_guard,
-    }
-    .into_rpc();
+        ctx.registry.blocking_pool_guard(),
+    );
     ctx.modules
         .add_or_replace_if_module_configured("debug".parse()?, module)?;
     Ok(())
+}
+
+/// Build the same quota-limited trace handler for private Composer calls and
+/// explicitly enabled debug transports. This does not register any RPC methods.
+pub fn trace_call_module<
+    N: RpcNodeCore<Primitives = eez_primitives::EezPrimitives, Evm = EezEvmConfig>,
+>(
+    inner: EthApi<N, Converter>,
+    settings: EezEthApiBuilder,
+    trace_guard: BlockingTaskGuard,
+) -> jsonrpsee::RpcModule<()> {
+    TraceCallRpc {
+        inner,
+        settings,
+        trace_guard,
+    }
+    .into_rpc()
+    .remove_context()
 }
 
 // Match Reth's names as well as types: jsonrpsee preserves positional params,

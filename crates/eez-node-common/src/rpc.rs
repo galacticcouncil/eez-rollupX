@@ -32,6 +32,8 @@ use std::future::ready;
 
 #[cfg(feature = "l1-startup")]
 mod pending;
+#[cfg(feature = "l1-startup")]
+pub use pending::trace_call_module;
 
 #[derive(Debug, Clone)]
 pub struct EezRpcTypes;

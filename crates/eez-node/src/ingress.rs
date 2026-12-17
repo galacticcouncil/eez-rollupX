@@ -339,6 +339,7 @@ struct Ctx {
     composer_info: Arc<Value>,
     /// Local Composer-only methods. Never installed on an upstream node RPC.
     composer_methods: jsonrpsee::RpcModule<()>,
+    local_trace: Option<jsonrpsee::RpcModule<()>>,
     estimator: Option<EstimationService>,
     fee_quotes: Option<Arc<crate::fee_quotes::FeeQuotes>>,
     /// The L2 genesis's `config.hydration` roles; `None` on a stock chain.
@@ -405,6 +406,7 @@ pub(crate) async fn run_cross_chain_front(
         composer_info,
         composer_methods,
         None,
+        None,
         fee_quotes,
         None,
     )
@@ -433,6 +435,7 @@ pub(crate) async fn run_cross_chain_front_with_estimator(
     ready: Arc<std::sync::atomic::AtomicBool>,
     composer_info: Arc<Value>,
     composer_methods: jsonrpsee::RpcModule<()>,
+    local_trace: Option<jsonrpsee::RpcModule<()>>,
     estimator: Option<EstimationService>,
     fee_quotes: Option<Arc<crate::fee_quotes::FeeQuotes>>,
     hydration_roles: Option<hydration_node::ProtocolRoles>,
@@ -473,6 +476,7 @@ pub(crate) async fn run_cross_chain_front_with_estimator(
         dispatch_address,
         composer_info,
         composer_methods,
+        local_trace,
         estimator,
         fee_quotes,
         hydration_roles,
@@ -879,15 +883,31 @@ async fn transaction_is_cross_chain(ctx: &Ctx, envelope: &TxEnvelope) -> Result<
         Direction::Outbound => "latest",
         Direction::Inbound => "pending",
     };
+    let params = (
+        Value::Object(call),
+        block,
+        serde_json::json!({"tracer":"callTracer"}),
+    );
+    if let Some(module) = &ctx.local_trace {
+        // Never merge this module into the public Composer method set. Keep
+        // the HTTP client's deadline and fail closed on a failed local trace.
+        let trace: Value = tokio::time::timeout(
+            Duration::from_secs(30),
+            module.call("debug_traceCall", params),
+        )
+        .await
+        .map_err(|_| "local debug_traceCall timed out")?
+        .map_err(|_| "local debug_traceCall failed")?;
+        return Ok(trace_contains_cross_chain_call(
+            &trace,
+            ctx.dispatch_address,
+        ));
+    }
     let request = serde_json::json!({
         "jsonrpc": "2.0",
         "id": 1,
         "method": "debug_traceCall",
-        "params": [
-            Value::Object(call),
-            block,
-            { "tracer": "callTracer" }
-        ],
+        "params": params,
     });
     let response = ctx
         .client
@@ -1251,6 +1271,7 @@ mod tests {
             dispatch_address: Address::ZERO,
             composer_info: Arc::new(json!({})),
             composer_methods: jsonrpsee::RpcModule::new(()),
+            local_trace: None,
             estimator: None,
             fee_quotes: None,
             hydration_roles: None,
@@ -1606,6 +1627,7 @@ mod tests {
                 dispatch_address: Address::ZERO,
                 composer_info: Arc::new(json!({})),
                 composer_methods: jsonrpsee::RpcModule::new(()),
+                local_trace: None,
                 estimator: None,
                 fee_quotes: None,
                 hydration_roles: roles,
@@ -2005,18 +2027,18 @@ mod tests {
             let forwarded = Arc::new(AtomicUsize::new(0));
             let upstream = ServerBuilder::default().build("127.0.0.1:0").await.unwrap();
             let url = format!("http://{}", upstream.local_addr().unwrap());
-            let mut module = RpcModule::new((dispatch.clone(), forwarded.clone()));
-            module
+            let mut trace = RpcModule::new(dispatch.clone());
+            trace
                 .register_method("debug_traceCall", move |params, state, _| {
                     let params: Vec<Value> = params.parse()?;
-                    if params[1] != expected_block {
+                    if params[1] != expected_block || params[2]["tracer"] != "callTracer" {
                         return Err(ErrorObjectOwned::owned(
                             -32603,
                             "pending L1 history import has not executed",
                             None::<()>,
                         ));
                     }
-                    Ok::<_, ErrorObjectOwned>(if state.0.load(Ordering::Relaxed) {
+                    Ok::<_, ErrorObjectOwned>(if state.load(Ordering::Relaxed) {
                         json!({"type":"CALL", "calls":[{
                             "to":dispatcher, "input":"0x9af53259", "error":"execution reverted"
                         }]})
@@ -2025,16 +2047,25 @@ mod tests {
                     })
                 })
                 .unwrap();
+            // Lark's HTTP upstream has no debug namespace. Only the L1
+            // upstream accepts trace calls over the network.
+            let mut module = RpcModule::new(forwarded.clone());
+            let local_trace = if direction == Direction::Outbound {
+                Some(trace.remove_context())
+            } else {
+                module.merge(trace).unwrap();
+                None
+            };
             module
                 .register_method("eth_sendRawTransaction", move |_, state, _| {
-                    state.1.fetch_add(1, Ordering::Relaxed);
+                    state.fetch_add(1, Ordering::Relaxed);
                     json!(hash)
                 })
                 .unwrap();
             let server = upstream.start(module);
             let port = free_port();
             let pool = Arc::new(HeldPool::new(Default::default()));
-            let task = tokio::spawn(run_cross_chain_front(
+            let task = tokio::spawn(run_cross_chain_front_with_estimator(
                 port,
                 url,
                 direction,
@@ -2044,9 +2075,22 @@ mod tests {
                 dispatcher,
                 Arc::new(AtomicBool::new(false)),
                 Arc::new(json!({})),
+                RpcModule::new(()),
+                local_trace,
+                None,
+                None,
                 None,
             ));
             wait_for_front(port).await;
+            let private = post(
+                port,
+                &json!({
+                    "jsonrpc": "2.0", "id": 3, "method": "debug_traceCall",
+                    "params": [{}, expected_block, {"tracer": "callTracer"}]
+                }),
+            )
+            .await;
+            assert_eq!(private["error"]["code"], -32601);
             let ordinary = send_raw(port, &raw, 1).await;
             assert_eq!(
                 ordinary["result"],

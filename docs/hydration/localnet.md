@@ -38,6 +38,7 @@ and nested calls. These do not establish complete Hydration ordering coverage,
 independent follower replay, crash/queue durability, restore or Chiado deployment.
 
 Public fixture keys are local-only; Lark/Chiado require separate accounts.
-Role/chain changes require a fresh network. There is no activation-height or
-existing-genesis migration path. This deployment enables neither Hydration-aware
-ZisK proving nor governance-controlled runtime activation.
+Role and chain ID changes require a fresh network. The
+[trusted runtime rehearsal](governance.md#localnet-runtime-rehearsal) preserves
+the existing genesis and adds a scheduled marker to the shared chain document.
+ZisK and on-chain execution enforcement remain separate work.

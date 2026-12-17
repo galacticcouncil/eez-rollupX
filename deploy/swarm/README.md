@@ -147,6 +147,9 @@ window. The [V0 release](../../docs/hydration/governance.md#how-localnet-and-lar
 records the installed build. Runtime enforcement and OpenGov authentication
 are pending.
 
+For the localnet V0 to V1 switch, follow the
+[runtime rehearsal](../../docs/hydration/governance.md#localnet-runtime-rehearsal).
+
 Check ownership, committee, release and canonical settlement on the target network.
 Recheck after the next batch if `settled_after_handoff` is false.
 

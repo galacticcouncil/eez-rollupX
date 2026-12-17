@@ -249,6 +249,69 @@ directly and resolve each additional height separately.
 These release numbers are independent of Hydration `rulesVersion`, native
 operations, history encoding, RPC validation version and signing domain.
 
+## Localnet runtime rehearsal
+
+Use the installed 414141/424242 fixture with governance and three healthy signers.
+V1 adds a read-only `runtimeVersion()` call at the counter. Before activation
+it reverts with `counter: unknown selector`. From the scheduled block it
+returns 1. The original counter, roles, chain IDs and genesis block stay intact.
+
+Build the `node` and `signer` targets of `Dockerfile.runtime` from the same
+reviewed, clean revision. Use the labels in
+[build-images.sh](../../deploy/swarm/common/build-images.sh) and local tags
+`eez-localnet-node:<first eight commit digits>` and
+`eez-localnet-proof-signer:<first eight commit digits>`. The helper checks
+the Core pin, image revision and binary checksums. Keep the same checkout,
+launcher and images through verification. Pause new submissions and reconcile
+outstanding transactions before the service change. Pending queues are volatile.
+
+```sh
+bash scripts/governance/prepare-swarm-governance.sh
+revision=$(git rev-parse HEAD)
+sudo bash scripts/localnet.sh upgrade-v1 schedule "$revision"
+sudo bash scripts/localnet.sh upgrade-v1 install "$revision"
+# Once the block after activation exists, submit one fixture transaction.
+sudo bash scripts/localnet.sh upgrade-v1 probe "$revision"
+sudo bash scripts/localnet.sh upgrade-v1 verify "$revision"
+```
+
+1. **Schedule.** The fixture authority queues a call to `RuntimeUpgrades`
+   through the normal executor delay. The target is about 70 minutes ahead.
+   The helper saves the chain document, plan and expanded reader pins in
+   `runtime-v1/` beside the original governance journal. V1 hashes the
+   plan's `manifest` as compact sorted JSON with SHA-256. It covers the
+   predecessor, height, original and new documents, image IDs and tags,
+   revision, launcher and Composer, follower and signer binary digests.
+2. **Install.** Wait for L1 to finalize the end of the cancellation window.
+   The reader checks both sides of the height against local pins. A veto,
+   cancellation, change of release or late finality stops the procedure.
+   Swarm stops the Composer, changes all three signers and starts the
+   Composer last. The original deployment volume stays read-only. Each
+   launcher checks the same immutable `/runtime-v1.json` before startup.
+   Run any separate follower with that document and the matching binary.
+3. **Check.** The probe tests the marker at the preceding, activation and
+   following blocks. It journals one ordinary L2 call and waits for a canonical
+   L1 commitment covering its receipt. The read-only `verify` command checks
+   the boundary and commitment without sending a transaction.
+
+For later checks, pass the **original V1 image revision** even if the
+operator checkout has advanced. `check-governance` reports the pinned V0
+release and ownership. `upgrade-v1 verify` checks the V1 release and boundary.
+
+Keep the original governance journal, V1 files and Swarm configs on restart.
+Use `up` and `down` to preserve the installed service definitions. Re-rendering
+the base stacks alone would lose the overlay. If the switch is interrupted,
+keep the Composer stopped until the three signers and Composer agree on the
+approved files. Inspect receipts before retrying a submission. A cancelled
+plan must never be installed. If finality arrives too late, stop production
+before the height and reconcile the final L1 decision. After activation,
+retain V1-capable binaries for historical replay. Never roll back to V0
+after a V1 block has settled.
+
+This is an operator-coordinated fixture test. The existing ECDSA keys retain
+their authority. It does not authenticate OpenGov messages or prove which
+software produced a block.
+
 ## What production enforcement would require
 
 The [ECDSA verifier](../../contracts/src/ECDSAProofSystem.sol) checks the

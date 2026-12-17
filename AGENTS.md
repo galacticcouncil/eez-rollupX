@@ -117,7 +117,7 @@ its Solidity implementation/tests and the applicable fork contract:
   finalize a copy; continuing execution and FIFO observations use the unfinalized
   prefix. Never let checkpoint projection conceal an invalid terminal state root. Never clean between a load and its signed user
   or inside callbacks. Keep speculative group cursors with rollback state and
-  RPC validation-contract-9 semantics consistent across all execution paths;
+  RPC validation-contract-10 semantics consistent across all execution paths;
   the deployed signing domain remains 7.
   Preserve history, execution and ownership invariants and keep owning runtime
   specifications, identities and fixtures consistent.
@@ -146,7 +146,9 @@ its Solidity implementation/tests and the applicable fork contract:
   independent proof validation in `eez-proof-signer`.
 - Hydration's optional `config.hydration` genesis section (signer specification
   §3) enables the counter precompile and the protocol-transaction prefix from
-  genesis; without it every hook is inert. Only the rollup-layer `EezEvmFactory`
+  genesis; without it every hook is inert. Its optional runtimeV1Block enables
+  the runtimeVersion() marker at the configured height. Use the same reviewed
+  chain document on all roles, including historical replay. Only the rollup-layer `EezEvmFactory`
   installs the counter, so every L2 execution path must build its EVM with
   `EezEvmConfig::new` from the L2 chain spec, while L1 simulations keep stock
   precompiles. A new L2 path that bypasses it reads `0x…0800` as an empty account
@@ -203,7 +205,7 @@ its Solidity implementation/tests and the applicable fork contract:
   Keep the [validation identity](crates/eez-control-rpc/VALIDATION_IDENTITY.md)
   language-neutral. One `VALIDATION_VERSION` covers identity encoding, canonical
   JSON and validation semantics; there are no separately selectable runtime versions.
-  RPC validation version 9 is distinct from the unchanged on-chain signing domain 7;
+  RPC validation version 10 is distinct from the unchanged on-chain signing domain 7;
   follow the validation identity specification for coordinated upgrades.
   Use the pinned Core `Rollup` unchanged. Its registered vkey binds the single
   `NetworkProfile` under `EEZ_ROLLUPX_NETWORK_PROFILE_V1`; see the identity

@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 case "${1-}" in node|signer) ;; *) echo 'Expected node or signer.' >&2; exit 2 ;; esac
-test "$#" -le 2 || { echo 'Expected role and optional role environment file.' >&2; exit 2; }
-if [ "$#" -eq 2 ]; then
+test "$#" -le 3 || { echo 'Expected role, optional role file and optional runtime document digest.' >&2; exit 2; }
+if [ "$#" -ge 2 ]; then
     test -n "$2" && test -r "$2" || { echo 'Role environment file is not readable.' >&2; exit 2; }
     case "$2" in */*) role_env=$2 ;; *) role_env=./$2 ;; esac
 fi
@@ -28,12 +28,20 @@ elif [ "${EEZ_SIGNER_INDEX-1}" != 1 ]; then
 fi
 # Local stacks pass their public fixtures; Lark can mount a role-specific secret.
 # Keep process environment -> deployment bindings -> role file precedence.
-if [ "$#" -eq 2 ]; then . "$role_env"; fi
+if [ "$#" -ge 2 ]; then . "$role_env"; fi
 set +a
+chain=/out/l2-genesis.json
+if [ "$#" -eq 3 ]; then
+    # The original deployment stays read-only. Never fall back on a missing upgrade.
+    case "$3" in *[!0-9a-f]*) exit 2 ;; esac
+    test "${#3}" -eq 64
+    chain=/runtime-v1.json
+    printf '%s  %s\n' "$3" "$chain" | sha256sum -c -
+fi
 case "$1" in
     signer)
         exec eez-proof-signer --listen-addr=0.0.0.0:50061 \
-            --chain-config=/out/l2-genesis.json \
+            --chain-config="$chain" \
             --l1-chain-config=/out/l1-genesis.json --max-request-blocks=1024
         ;;
     node)
@@ -44,7 +52,7 @@ case "$1" in
             eth,net,web3,trace|eth,net,web3,debug,trace) ;;
             *) echo 'Invalid L2 RPC API profile.' >&2; exit 2 ;;
         esac
-        exec eez-composer node --chain=/out/l2-genesis.json --datadir=/data/l2 \
+        exec eez-composer node --chain="$chain" --datadir=/data/l2 \
             --log.stdout.format=json --log.file.max-files=0 \
             --http --http.addr=0.0.0.0 --http.port=18688 --http.api="$api" \
             --authrpc.addr=127.0.0.1 --authrpc.port=18684 \

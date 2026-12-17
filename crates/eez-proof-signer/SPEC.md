@@ -234,10 +234,15 @@ same read. The digest precedes spelling normalization/defaults; see the
 
 Besides `config.rollupX`, the L2 document MAY carry Hydration's optional
 `config.hydration` section. Without it the network runs exactly the rules in this
-specification. When present it MUST be the object
+specification. When present it MUST contain the fields in
 `{"rulesVersion": 1, "oracleUpdater": "0x…", "peplKeeper": "0x…"}`:
 
-- Every field is required. Unknown or misspelled fields, `null`, arrays and
+- These three fields are required. The only optional field is
+  `runtimeV1Block`, a positive JSON integer fitting in uint64. Omission keeps
+  runtime V0. At and after that L2 block the counter's `runtimeVersion()`
+  selector returns ABI-encoded uint256 one. Before it the selector reverts.
+  The signer uses each executed block number, including within a single window.
+- Unknown or misspelled fields, `null`, arrays and
   mistyped values are rejected, never normalized or treated as absent.
 - Each role is `0x` followed by exactly 40 hex digits, upper or lower case.
 - `rulesVersion` MUST be 1. Both roles MUST be nonzero, distinct and different
@@ -256,9 +261,10 @@ so the identity digest, not the vkey, distinguishes the two rule sets.
 Rules version 1 changes the rollup execution layer only; L1 simulation never
 reads the section. It installs Hydration's counter precompile at the seeded
 address and enables the protocol-transaction prefix check of §6.1 for the two
-configured roles. There is no activation height: the section exists from
-genesis or not at all, and adding, removing or changing it creates a different
-network.
+configured roles. Both apply from genesis. The optional marker uses a single
+reviewed activation height agreed by all roles. The offline signer never
+queries L1 for this height. Changing it changes the validation identity.
+See the [trusted rollout](../../docs/hydration/governance-port.md#trusted-v1-rollout).
 
 A signer without Hydration support rejects a document carrying the section as an
 unknown extension, so it cannot share an identity with a Hydration-capable
@@ -1066,7 +1072,7 @@ frame or enclosing rollback scope discards its complete descendant effects.
 
 The baseline manager/genesis profile remains required. This extension preserves
 its signing domain 7 and registered verification key; it requires no contract,
-genesis or datadir replacement. RPC validation version 9 and capability profile 2
+genesis or datadir replacement. RPC validation version 10 and capability profile 2
 identify the extended runtime contract before proving. Upgrade Composer, signer
 and followers together and discard old sessions; older lookup requests may need
 additional manager witnesses. Preserve the version-selected static row

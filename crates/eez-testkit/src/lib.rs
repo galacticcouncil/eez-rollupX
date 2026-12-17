@@ -5904,6 +5904,17 @@ pub async fn setup_cross_chain_with_hydration(
     pepl_keeper: Address,
     extra_env: &[(&'static str, String)],
 ) -> Result<CrossChainWorld> {
+    // The L2 slot clock starts at the fixture's L1 reference. Resolve the
+    // binaries first so a cold source build cannot consume the V0 window.
+    if extra_env.iter().any(|(key, _)| *key == HYDRATION_V1_ENV) {
+        tokio::task::spawn_blocking(|| -> Result<()> {
+            proof_signer_binary()?;
+            NodeBinary::Composer.path()?;
+            NodeBinary::Follower.path()?;
+            Ok(())
+        })
+        .await??;
+    }
     let mut env = vec![(
         HYDRATION_ROLES_ENV,
         format!("{oracle_updater},{pepl_keeper}"),

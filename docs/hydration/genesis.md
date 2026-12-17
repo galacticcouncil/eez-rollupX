@@ -16,6 +16,10 @@ requires. Merged into the base, the additions are:
 }
 ```
 
+For the [localnet upgrade rehearsal](governance.md#localnet-runtime-rehearsal),
+a separate copy carries `runtimeV1Block`, a positive integer inside
+`config.hydration`. Leave it absent for V0.
+
 The section switches on Hydration's counter precompile and its
 protocol-transaction ordering for the two role accounts. Its exact format,
 checks and compatibility rules are in the
@@ -23,8 +27,8 @@ checks and compatibility rules are in the
 
 - **Role accounts.** Name accounts whose keys you hold, never public
   development keys, and fix them before deployment. The section is part of the
-  genesis document, and so of the validation identity. It cannot be added,
-  removed or changed later.
+  genesis document and contributes to the validation identity. The runtime
+  rehearsal leaves both role accounts and the original deployment file intact.
 - **Gas.** The production base allocates no ETH, so the role accounts need L2
   gas from elsewhere.
 - **Submission.** Submit oracle updates and keeper transactions as ordinary L2

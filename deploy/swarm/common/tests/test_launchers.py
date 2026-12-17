@@ -48,6 +48,8 @@ Path(os.environ['RESULT']).write_text(json.dumps({
                 binary.chmod(0o755)
             script = (COMPONENTS / 'rollup/start.sh').read_text()
             script = script.replace('/out/', str(out) + '/').replace('/pbs/', str(pbs) + '/')
+            (root/'runtime-v1.json').write_bytes(b'v1')
+            script = script.replace('/runtime-v1.json', str(root/'runtime-v1.json'))
             arguments = [role]
             if role_file is not None:
                 if role_file in ('valid','relative'):
@@ -101,6 +103,16 @@ Path(os.environ['RESULT']).write_text(json.dumps({
         result, executed = self.run_rollup('node','relative')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(executed['setting'], 'role-file')
+
+    def test_pinned_runtime_document_for_both_roles(self):
+        for role in ('node','signer'):
+            digest = hashlib.sha256(b'v1').hexdigest()
+            result, executed = self.run_rollup(role, 'valid', (digest,))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(any(arg.endswith('/runtime-v1.json') for arg in executed['args']))
+            result, executed = self.run_rollup(role, 'valid', ('0'*64,))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIsNone(executed)
 
     def test_bad_role_or_role_file_cannot_launch_runtime(self):
         for role, file, extra in [('other',None,()), ('node','',()),

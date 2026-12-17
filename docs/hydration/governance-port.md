@@ -40,7 +40,7 @@ reviewed release manifests; genesis header identity alone is insufficient.
 | Finalized reader and local snapshot consistency changes | Carried into an isolated role-free governance library, not the offline signer |
 | Runtime selection / retained pause state | Adapted to engine-neutral block coordinates and explicit recheckable permits |
 | Old guarded revm EVM/config and node executor builder | Intentionally different: do not restore superseded engine/profile or block production on live L1 reads |
-| Runtime marker at 0x0801 | Not installed in production; an evm2 activation/rehearsal needs an explicit profile design |
+| Runtime marker at 0x0801 | Retired in favor of the optional runtimeVersion() method on the existing counter at 0x0800 |
 | Deployment helper and identity inspector | Opt-in only; default deploy/startup is unchanged |
 | Native/OpenGov authentication and height-aware proof selection | Still absent, as in the source checkpoint |
 
@@ -94,12 +94,17 @@ quorum can still attest to obsolete rules. Treat a disagreement as an
 operational incident and reconcile against canonical settlement before
 resuming. Do not silently downgrade after V1 inclusion.
 
-The first rehearsal uses a fresh network. The chain document digest changes
+A process test uses a fresh network. The
+[localnet rehearsal](governance.md#localnet-runtime-rehearsal) installs the
+same optional marker on a running fixture after the cancellation deadline
+finalizes. The chain document digest changes
 even though the genesis header is identical. Validation identity version 10
 requires coordinated upgrades. Keep signing domain 7 and the pinned Core
 manager. On an existing network reconcile outstanding submissions and
 [replace incompatible keys](../runbooks/chiado-deployment.md#rollup-manager-and-coordinated-upgrades)
-before the switch. No live migration is implied by a fresh-network test.
+before the switch. The fixture keeps its existing 2-of-3 attester set and
+trusts the operator to replace all three signer binaries. Old key holders
+retain signing authority. This does not qualify a production migration.
 
 | Check | Expected result |
 | --- | --- |

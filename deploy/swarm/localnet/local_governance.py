@@ -6,17 +6,22 @@ from pathlib import Path
 import sys
 import urllib.request
 
-from runtime import docker, operation_lock, ROLES
+from runtime import docker, operation_lock, ROLES, SIGNERS
 from governance import Deployment, ROOT, require, sha
 
 
+class ExecutionReverted(RuntimeError):
+    """Preserve revert bytes for the runtime boundary check."""
+
+
 def task(role):
-    ids = docker('ps','-q','--filter','label=com.docker.swarm.service.name='+ROLES[role]).split()
+    name = SIGNERS[role] if role in SIGNERS else ROLES[role]
+    ids = docker('ps','-q','--filter','label=com.docker.swarm.service.name='+name).split()
     require(len(ids)==1,'require exactly one localnet '+role+' task')
     return ids[0]
 
 
-def run(mode):
+def run(mode, *, upgrade=None):
     require(mode in ('check-governance','stage-governance','enable-governance'), 'unknown governance operation')
     require(hasattr(os, 'setns'), 'localnet governance requires Linux and Python 3.12+')
     node = task('l2-node')
@@ -43,6 +48,8 @@ def run(mode):
             dict(jsonrpc='2.0',id=1,method=method,params=params)).encode(),headers={'Content-Type':'application/json'})
         with opener.open(req,timeout=20) as response:
             result = json.load(response)
+        if method == 'eth_call' and result.get('error', {}).get('code') == 3:
+            raise ExecutionReverted(result['error'].get('data'))
         require('result' in result, 'localnet RPC failed: '+method)
         return result['result']
 
@@ -57,11 +64,17 @@ def run(mode):
         try:
             deploy = Deployment(directory,414141,rpc,tool,plan,directory/'genesis.json')
             if mode=='check-governance':
-                return deploy.check()
+                status = deploy.check()
+                if upgrade is None:
+                    return status
             fixture = json.loads((ROOT/'deploy/swarm/common/fixtures/ethereum-wallets.json').read_text())
             wallets = [['--mnemonic',fixture['mnemonic'],'--mnemonic-index',str(i)] for i in (0,11,12,13,14)]
             roles = [deploy.cast('wallet','address',*wallet).lower() for wallet in wallets]
             deploy.wallet = dict(zip(roles,wallets))
+            if upgrade is not None:
+                require(mode == 'check-governance' and roles[1] == status['authority'],
+                        'runtime upgrade requires the installed fixture authority')
+                return upgrade(deploy, urls['l1'])
             return deploy.run(manifest,roles[0],roles[1],roles[2:],stage=mode=='stage-governance')
         finally:
             os.setns(current.fileno(),os.CLONE_NEWNET)

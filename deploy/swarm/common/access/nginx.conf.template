@@ -1,5 +1,7 @@
+load_module modules/ngx_http_js_module.so;
 events { worker_connections 512; }
 http {
+    js_import rpc from /etc/nginx/rpc.js;
     resolver 127.0.0.11 valid=10s ipv6=off;
     resolver_timeout 5s;
     map $http_upgrade $connection_upgrade { default upgrade; '' close; }
@@ -21,7 +23,11 @@ http {
     server {
         listen 8080;
         server_name ${L2_RPC_HOST};
-        location / {
+        # Composer accepts at most 10 MiB. njs needs the complete body in memory.
+        client_max_body_size 10m;
+        client_body_buffer_size 10m;
+        location / { js_content rpc.forward; }
+        location @composer {
             set $target ${L2_RPC_UPSTREAM};
             proxy_buffering off;
             proxy_pass http://$target;
@@ -30,7 +36,11 @@ http {
     server {
         listen 8080;
         server_name ${L1_RPC_HOST};
-        location / {
+        # Composer accepts at most 10 MiB. njs needs the complete body in memory.
+        client_max_body_size 10m;
+        client_body_buffer_size 10m;
+        location / { js_content rpc.forward; }
+        location @composer {
             set $target ${L1_RPC_UPSTREAM};
             proxy_buffering off;
             proxy_pass http://$target;

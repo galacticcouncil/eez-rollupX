@@ -180,7 +180,8 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
             self.data['schema']=4
             self.data['access']={'phase':'installing','hosts':bundle['hosts'],'network_id':network,'input_sha256':digest(bundle)}
             self.state.save()
-        self.resource('configs',bundle['config_name'],{'configName':bundle['config_name'],'data':bundle['data']})
+        for name, content in bundle['configs'].items():
+            self.resource('configs', name, {'configName': name, 'data': content})
         if ACCESS not in self.data['stacks']:
             spec=deepcopy(bundle['stack']);spec['services']['gateway']['deploy']['replicas']=0
             self.initial_stack(ACCESS,spec)

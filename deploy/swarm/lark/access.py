@@ -20,9 +20,12 @@ def prepare(node):
     require(len(hosts) == 4 and len(set(hosts.values())) == 4, 'expected four distinct access hostnames')
     require(all(isinstance(value, str) and re.fullmatch(r'[a-z0-9-]+\.eez\.lark\.hydration\.cloud', value)
                 for value in hosts.values()), 'access hostnames must use the EEZ Lark zone')
-    content = Path(spec['configs']['proxy']['file']).read_bytes()
-    name = PREFIX+'-access-'+hashlib.sha256(content).hexdigest()[:12]
-    spec['configs']['proxy'] = {'external': True, 'name': name}
+    configs = {}
+    for key, definition in spec['configs'].items():
+        content = Path(definition['file']).read_bytes()
+        name = PREFIX+'-access-'+key+'-'+hashlib.sha256(content).hexdigest()[:12]
+        configs[name] = base64.b64encode(content).decode()
+        spec['configs'][key] = {'external': True, 'name': name}
     router = 'traefik.http.routers.'+ACCESS
     spec['services']['gateway']['deploy']['labels'] = {
         'traefik.enable': 'true', 'traefik.docker.network': 'gateway',
@@ -30,7 +33,7 @@ def prepare(node):
         router+'.entrypoints': 'websecure', router+'.tls': 'true',
         router+'.tls.certresolver': 'myresolver', router+'.service': ACCESS,
         'traefik.http.services.'+ACCESS+'.loadbalancer.server.port': '8080'}
-    return {'stack': spec, 'config_name': name, 'data': base64.b64encode(content).decode(), 'hosts': hosts}
+    return {'stack': spec, 'configs': configs, 'hosts': hosts}
 
 
 def preflight(api, installed):
@@ -75,8 +78,11 @@ def verify(hosts, timeout=180):
                 require(isinstance(json.loads(fetch(host,method='eez_composerInfo')).get('result'),dict),
                         'public RPC must use the Composer front')
                 for method in ('debug_traceTransaction', 'eez_executionWitnessByBlockHash'):
-                    require(json.loads(fetch(host,method=method)).get('error',{}).get('code') == -32601,
-                            'public RPC must not expose '+method)
+                    error = json.loads(fetch(host,method=method)).get('error',{})
+                    require(error.get('code') == -32601, 'public RPC must not expose '+method)
+                    if method == 'eez_executionWitnessByBlockHash':
+                        require(error.get('message') == 'Method disabled on public RPC',
+                                'public RPC must enforce the gateway witness filter')
                 result[host] = {'chain_id':chain,'https':True,'composer_front':True}
                 host = hosts[layer+'_EXPLORER_HOST']
                 require(b'<html' in fetch(host).lower(), 'explorer homepage is not ready')

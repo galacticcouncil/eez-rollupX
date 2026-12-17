@@ -6,6 +6,8 @@ template:
       configs:
       - source: proxy
         target: /etc/nginx/templates/nginx.conf.template
+      - source: rpc
+        target: /etc/nginx/rpc.js
       environment:
         NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
         L2_RPC_HOST: __L2_RPC_HOST__
@@ -44,6 +46,8 @@ template:
   configs:
     proxy:
       file: ../access/nginx.conf.template
+    rpc:
+      file: ../access/rpc.js
   networks:
     gateway:
       external: true

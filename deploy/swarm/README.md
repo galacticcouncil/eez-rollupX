@@ -408,16 +408,18 @@ python3 scripts/lark-swarmpit.py expose --url "$LARK_SWARMPIT_URL"
 DNS must already point to Lark. The EEZ gateway joins the existing `gateway`
 overlay and uses Traefik's `websecure`/`myresolver` configuration. It rejects
 hostname collisions and leaves shared routes unchanged. RPC supports JSON-RPC POST
-over HTTPS. Explorer API and WebSocket URLs follow the page origin. The Lark
-profile keeps `trace` for Blockscout and omits HTTP `debug`, so neither Composer
-front registers `eez_executionWitnessByBlockHash`. Localnet retains that method
-for validation. Repeating `expose` checks both public RPCs again. Finish setup
-with [L1 governance](#l1-governance).
+over HTTPS. Explorer API and WebSocket URLs follow the page origin. Composer
+uses `debug_traceCall` on its internal node RPC to route wallet submissions.
+The public fronts reject `debug_*`. Lark's Nginx gateway also rejects
+`eez_executionWitnessByBlockHash` on both chains, including the entire batch
+if any call requests a witness. Localnet retains witness access for validation.
 
-Existing stacks retain their installed launcher. An image-only update or a
-restart will not apply the new RPC profile. Reconcile the Composer launcher
-and environment with the deployment before treating an older gateway as
-qualified. Keep Engine and signer transports internal.
+For an existing deployment, update the gateway first. Verify both public RPCs
+return `-32601` with `Method disabled on public RPC` for the witness method
+before enabling internal HTTP debug. Send an ordinary transfer through the
+public L2 RPC and verify settlement. Keep Engine and signer transports internal.
+Repeat `expose` to recheck the public endpoints. Finish a fresh installation
+with [L1 governance](#l1-governance).
 
 ## Lark operation
 

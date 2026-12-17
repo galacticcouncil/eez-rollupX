@@ -251,11 +251,11 @@ scripts deploy.
 | Part | State |
 |---|---|
 | Hydration → L2 messages (`L1Inbox`, `HydrationMessageReceiver`) | Built, tested, including against the real Wormhole contract on a copy (fork) of Ethereum mainnet |
-| Test-network deploy scripts ([below](#try-it-on-a-test-network)) | Run on a test network: three messages reached the demo app on the L2 (transactions and results in the [run record](../docs/audits/2026-12-14-hydration-bridge-lark/README.md)). That run used `DeployMessageInboxL1`. Step 2's proxy creation and `DeployL1Inbox` came after it and have only been simulated. Steps 1 and 6–10 ran in the [L2 → Wormhole run](../docs/audits/2026-12-14-l2-to-wormhole-lark/README.md), in the form they had then (the record lists the differences) |
+| Test-network deploy scripts ([below](#try-it-on-a-test-network)) | Run on a test network: three messages reached the demo app on the L2 (transactions and results in the [run record](../docs/audits/2026-12-14-hydration-bridge-lark/README.md)). That run used the one-step script [`DeployMessageInboxL1`](https://github.com/galacticcouncil/hydrationX/blob/d2aef973d2c11fdfb505415912b8af134b92bad2/bridge/script/DeployMessageInboxL1.s.sol). Step 2's proxy creation and `DeployL1Inbox` came after it and have only been simulated. Steps 1 and 6–10 ran in the [L2 → Wormhole run](../docs/audits/2026-12-14-l2-to-wormhole-lark/README.md), in the form they had then (the record lists the differences) |
 | Relayer for Hydration messages | Next: picks up each signed message and calls `relayMessage` |
 | L2 → Ethereum messages | Nothing to build: a plain EEZ call |
 | L2 → Wormhole messages | Nothing to deploy where Wormhole exists. Tested against the real Wormhole core on a copy (fork) of Ethereum mainnet. Run on a test network with the stand-in core: one message published and signed as a test guardian ([run record](../docs/audits/2026-12-14-l2-to-wormhole-lark/README.md)). Nothing on Hydration receives them yet |
-| Governance (`GovernanceAdapter`, `L2GovernanceExecutor`) | Built, with no tests in this repository. The deploy scripts ([below](#governance)) and the adapter's installation have run on local chains only, where one governance message signed as a test guardian scheduled an operation that then ran. `L2GovernanceExecutor` has no caller until the L1 executor can relay to it ([GOVERNANCE.md](GOVERNANCE.md#not-built-yet)) |
+| Governance (`GovernanceAdapter`, `L2GovernanceExecutor`) | Built, with no tests in this repository. The deploy scripts ([below](#governance)) and the adapter's installation have run on local chains only, where one governance message signed as a test guardian scheduled an operation that then ran. `L2GovernanceExecutor` has no safe caller until the L1 executor can relay to it ([GOVERNANCE.md](GOVERNANCE.md#not-built-yet)) |
 
 ## Build and test
 
@@ -302,11 +302,13 @@ contracts, the calls through the Composer's fronts, the relay and the checks are
 | 11, 12 | Deploy the governance adapter and rotate the governance executor's authority to it | The same on Ethereum's core. For an executor not yet deployed, deploy the adapter first and pass it to the executor ([Deployment order](GOVERNANCE.md#deployment-order)) |
 | 13 | Deploy the L2 governance executor and the L1 executor's L2 proxy | The same |
 
-On mainnet, fetch a signed message from Wormholescan's public API as hex, for example for step 10:
+On mainnet, fetch a signed message from Wormholescan's public API as hex, for example for step 10.
+It sets `VAA` only once Wormholescan has the signed message:
 
 ```bash
-export VAA=0x$(curl -s "https://api.wormholescan.io/api/v1/vaas/2/$(cast to-uint256 $EMITTER | cut -c3-)/$SEQUENCE" \
-  | jq -r .data.vaa | base64 -d | od -An -v -tx1 | tr -d ' \n')
+VAA_B64=$(curl -fsS "https://api.wormholescan.io/api/v1/vaas/2/$(cast to-uint256 $EMITTER | cut -c3-)/$SEQUENCE" \
+  | jq -er .data.vaa) && [ -n "$VAA_B64" ] \
+  && export VAA=0x$(printf '%s' "$VAA_B64" | base64 -d | od -An -v -tx1 | tr -d ' \n')
 ```
 
 A test network cannot show the guardians signing, anything on Hydration, or a Wormhole fee
@@ -314,21 +316,24 @@ A test network cannot show the guardians signing, anything on Hydration, or a Wo
 `InvalidMessage`, and anyone with the test key can sign messages the stand-in accepts, so use the
 stand-in and the inbox on it for tests only. `DeployTestWormholeCore` refuses Ethereum mainnet and
 Hydration, which have real cores, and `DeployL1Inbox` accepts only the real core there.
-(`DeployMessageInboxL1`, which the first test-network run used, deploys an older stand-in that
-only checks signatures, and the inbox on it, in one step.)
 
 The scripts in [`script/`](script) take every address and URL as an argument. Each one prints its
 results as `NAME=value` lines; copy them into your shell before the next step.
 
 The relay is an L1 → L2 call, so it must go through the Composer's L1 front. A front passes
 contract creations and ordinary transactions on to its chain, so deploys and reads can use the
-same URLs. Run the commands from `bridge/`:
+same URLs. The commands assume the Composer charges no cross-chain fees. Where it does
+([fee configuration](../docs/configurable-settlement-policy.md#cross-chain-fee-configuration)),
+quote the relay in step 4 and the send in step 8 with `eez_quoteFee` on the same front and sign
+them with the quoted fee fields, or the front refuses them. Run the commands from `bridge/`:
 
 ```bash
 export L1_FRONT=<the Composer's L1 front>
 export L2_FRONT=<the Composer's L2 front>
 export EEZ_L1=<EEZ registry on L1> EEZ_L2=<EEZL2 on the L2>
-export L2_ROLLUP_ID=<the L2's rollup id> L2_CHAIN_ID=<the L2's chain id>
+# The inbox keeps both ids for good, so read them from the L2 it serves.
+export L2_CHAIN_ID=$(cast chain-id --rpc-url $L2_FRONT)
+export L2_ROLLUP_ID=$(cast call --rpc-url $L2_FRONT $EEZ_L2 "ROLLUP_ID()(uint64)")
 export PK=<the deployer's key>; export ME=$(cast wallet address --private-key $PK)
 export TEST_GUARDIAN_KEY=$(cast keccak "<any test phrase>")
 export TEST_GUARDIAN=$(cast wallet address --private-key $TEST_GUARDIAN_KEY)
@@ -365,9 +370,10 @@ cast send --async --rpc-url $L1_FRONT --private-key $PK --gas-limit <estimate pl
   $L1_INBOX "relayMessage(bytes)" $VAA
 
 # 5. Follow the relay until the Composer posts it, then check on the L2: true once the app has
-#    the message.
+#    the message. It is done only when the second read, at the L2's finalized block, is true.
 cast rpc --rpc-url $L1_FRONT eez_getCrossChainTransaction <tx hash>
 cast call --rpc-url $L2_FRONT $DEMO_RECEIVER "delivered(bytes32)(bool)" $MESSAGE_ID
+cast call --rpc-url $L2_FRONT --block finalized $DEMO_RECEIVER "delivered(bytes32)(bool)" $MESSAGE_ID
 ```
 
 To test a retry, first make the app refuse with

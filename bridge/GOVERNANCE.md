@@ -20,7 +20,8 @@ through a Composer or on a test network yet.
 **What is missing?** A safe way for the executor to deliver an operation to the L2. The
 [draft proposal](../docs/proposals/hydration-opengov-rollup-calls.md) adds a `relayToL2` function
 to the executor; that change is proposed, not agreed. Until it exists, `L2GovernanceExecutor` has
-no caller. The governance guide instead sends application changes on the L2 through the
+no safe caller: a delivery through the executor's current `execute` can be used up with nothing
+run on the L2 ([details](#l2governanceexecutor)). The governance guide instead sends application changes on the L2 through the
 [message bridge](README.md), where an L2 app checks the Hydration sender and acts at once. Through
 `L2GovernanceExecutor`, an L2 change waits for the executor's delay and can be vetoed by the Safe,
 like an L1 change.
@@ -186,6 +187,10 @@ L2 contracts it owns            executed(operationId) = true, OperationExecuted,
   owners until those owners transfer them. The FeeVault's own owner is separate from its
   ProxyAdmin, and the FeeVault is two-step (`Ownable2Step`): a transfer only names the L2 executor
   as pending owner, until a delivered operation calls `acceptOwnership`.
+  Hand nothing over before `relayToL2` exists: until then no delivery is safe (next point), and a
+  ProxyAdmin transfer is one step (`Ownable`), so the old owner cannot take it back. First hand a
+  throwaway ProxyAdmin to the L2 executor and back through that relay on a test network, checking
+  each step at finalized blocks.
 - **Do not deliver through the current executor's `execute`.** An operation whose target
   is the L2 executor's proxy on L1 would run, but `execute` marks the operation done on L1, and a
   lookup in a reverted frame can use up that one execution with nothing run on the L2. That is
@@ -195,7 +200,9 @@ L2 contracts it owns            executed(operationId) = true, OperationExecuted,
 
 This follows one L1 operation, `Rollup.setThreshold(3)` on the rollup manager, from referendum to
 execution. It assumes the adapter is the executor's authority, the executor owns the manager and
-at least three proof systems are registered: a threshold above that count stops settlement.
+at least three proof systems are registered and usable: the Composer needs three configured
+members whose registrations, keys and signers work, or settlement stops at the new threshold.
+Follow the [quorum procedure](../docs/runbooks/attestation-quorum.md) before raising it.
 
 ### 1. Build the operation
 

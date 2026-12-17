@@ -102,7 +102,10 @@ off by default), it also pays the Composer's fee: quote the exact relay transact
 
   Reverts:
   - Final: `WrongSourceChain`, `NotFinalized`, `NotAnL2Message` and `WrongDestination` (the
-    message is not one for this inbox), and `AlreadyDelivered` (it is already done).
+    message is not one for this inbox).
+  - `AlreadyDelivered`: stop sending, but keep the message. The estimate runs on L2 blocks that
+    may not have settled, and a Composer restart can discard them. Keep reading `delivered(id)`
+    until R4 holds, and relay the message again if it reads false.
   - `InvalidMessage(reason)`: this copy's signatures do not verify on the Ethereum core now. It may
     be a bad or partial copy, signed by a guardian set the core has not installed yet
     ("invalid guardian set"), or by an old set that has expired ("guardian set has expired").

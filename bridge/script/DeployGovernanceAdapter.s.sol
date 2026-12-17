@@ -41,6 +41,10 @@ interface IAuthorityRegistry {
 ///          --sig "run(address,address,address)" $WORMHOLE $DISPATCHER $EXECUTOR \
 ///          --rpc-url $L1_RPC [--broadcast --private-key $PK]
 contract DeployGovernanceAdapter is Script {
+    /// @notice Hydration's `GovernanceDispatcher`, the only dispatcher accepted on a chain in
+    ///         `WormholeCores`: the adapter schedules whatever its dispatcher publishes.
+    address internal constant HYDRATION_DISPATCHER = 0x00302167F9597b9d90Bd342311c5c4be39BF0Fa0;
+
     function run(address wormhole, address dispatcher, address executor) external {
         address realCore = WormholeCores.on(block.chainid);
         require(realCore == address(0) || wormhole == realCore, "not this chain's Wormhole core");
@@ -49,6 +53,7 @@ contract DeployGovernanceAdapter is Script {
         // adapter's constructor checks `chainId()`.
         IWormholeCoreViews(wormhole).getCurrentGuardianSetIndex();
         require(dispatcher != address(0), "dispatcher missing");
+        require(realCore == address(0) || dispatcher == HYDRATION_DISPATCHER, "not Hydration's GovernanceDispatcher");
         require(executor != address(0), "executor missing");
 
         vm.startBroadcast();

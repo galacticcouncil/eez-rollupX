@@ -7,7 +7,7 @@ import {HydrationMessage} from "../src/HydrationMessage.sol";
 
 /// @title SignTestMessage
 /// @notice Test networks only. Builds a finalized Hydration -> L2 message in Wormhole's wire
-///         format and signs it as the single guardian of `DeployMessageInboxL1`'s stand-in core.
+///         format and signs it.
 ///         Sends nothing: relay the printed message with `L1Inbox.relayMessage` through the
 ///         Composer's L1 front.
 /// @dev The guardian key comes from the `TEST_GUARDIAN_KEY` environment variable. `sequence` must

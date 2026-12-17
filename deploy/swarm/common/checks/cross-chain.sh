@@ -58,6 +58,11 @@ forge --version > /evidence/foundry-version
 sha256sum /usr/local/bin/e2e-causal-verify /usr/local/bin/verify_blob_evidence \
     > /evidence/verifiers.sha256
 git rev-parse HEAD > /evidence/configuration-revision
+# git archive omits the submodule pointer. Restore it in the disposable
+# container so both this check and the shared runner use the mounted Core repo.
+if [[ ! -e eez-core-protocol/.git ]]; then
+    printf '%s\n' 'gitdir: ../.git/modules/eez-core-protocol' > eez-core-protocol/.git
+fi
 git -C eez-core-protocol rev-parse HEAD > /evidence/protocol-revision
 # The mounted Git metadata identifies the checkout. Compare the image's tracked
 # contracts and scenario scripts to those objects before spending fixture funds.

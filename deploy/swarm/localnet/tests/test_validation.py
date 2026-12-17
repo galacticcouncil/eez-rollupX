@@ -26,10 +26,10 @@ class ValidationTest(unittest.TestCase):
         path.write_text('#!/bin/sh\n' + body + '\n')
         path.chmod(0o755)
 
-    def exercise(self, *args, **env):
+    def exercise(self, *args, real_git=False, **env):
         for name in ('out', 'events', 'evidence', 'testing/network/scripts',
                      'eez-core-protocol/script/e2e/scenarios/group/one'):
-            (self.root / name).mkdir(parents=True)
+            (self.root / name).mkdir(parents=True, exist_ok=True)
         for name in ('out/deployment-complete', 'events/eez-node.log', 'events/eez-proof-signer.log',
                      'eez-core-protocol/script/e2e/scenarios/group/one/E2E.s.sol',
                      'e2e-causal-verify', 'verify_blob_evidence'):
@@ -39,7 +39,8 @@ class ValidationTest(unittest.TestCase):
         checksum = subprocess.check_output(['sha256sum', 'out/deployments.env'], cwd=self.root)
         (self.root / 'out/deployment.sha256').write_bytes(checksum)
         self.tool('forge', 'echo fixture')
-        self.tool('git', """case "$1" in
+        if not real_git:
+            self.tool('git', """case "$1" in
             ls-tree) echo "160000 commit pin eez-core-protocol";;
             -C) if [ "$3" = diff ]; then exit "${DRIFT-0}"; else echo "${PIN-pin}"; fi;;
             *) echo revision;;
@@ -70,6 +71,27 @@ class ValidationTest(unittest.TestCase):
         script = script.replace('/usr/local/bin/', './')
         return subprocess.run(['bash', '-c', script, 'check', *args], cwd=self.root,
                               env={**self.env, **env}, capture_output=True, text=True)
+
+    def test_archived_core_uses_mounted_submodule_metadata(self):
+        def git(*args):
+            return subprocess.check_output(
+                ['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+                 '-c', 'commit.gpgsign=false', *args], cwd=self.root, text=True).strip()
+
+        git('init', '-q')
+        core = self.root / 'eez-core-protocol'
+        (self.root / '.git/modules').mkdir()
+        git('init', '-q', '--separate-git-dir=' + str(self.root / '.git/modules/eez-core-protocol'), str(core))
+        git('-C', str(core), 'commit', '-qm', 'Core', '--allow-empty')
+        pin = git('-C', str(core), 'rev-parse', 'HEAD')
+        git('update-index', '--add', '--cacheinfo', '160000', pin, core.name)
+        git('commit', '-qm', 'Parent')
+        (core / '.git').unlink()
+        self.assertNotEqual(git('-C', str(core), 'rev-parse', 'HEAD'), pin)
+        result = self.exercise(real_git=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / 'evidence/protocol-revision').read_text().strip(), pin)
+        self.assertEqual(git('-C', str(core), 'rev-parse', 'HEAD'), pin)
 
     def test_default_smoke(self):
         result = self.exercise()

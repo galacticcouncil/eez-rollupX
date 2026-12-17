@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Design status | Draft; implemented and deployed from feature branches on 2026-09-24, merge pending |
+| Design status | Retired. The standalone gateway recipe is [archived](../runbooks/README.md). |
 | Date | 2026-09-24 |
 | Source baseline | RollupX fork `c18fea0692b0bdb8659b7eee39c85b28db1ca05e`; isolated worktree, existing operator edits in the primary checkout preserved |
 | Protocol baseline | `3c0cdf4955941a5c23639346932b55b33babebbd` |

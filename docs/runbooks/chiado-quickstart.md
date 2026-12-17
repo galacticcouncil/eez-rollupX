@@ -107,7 +107,3 @@ Default RPC ports: L2 `18688`, embedded L1 `18645`, inbound front `18999`, outbo
 receipts, and image references/digests. Use the detailed runbook for
 [failures](chiado-deployment.md#troubleshooting) and
 [local development](chiado-deployment.md#local-source-development).
-
-Optional L2 Blockscout and Chiado Blobscan run separately after startup; see
-[explorers](chiado-deployment.md#optional-explorers) for the deployment inputs
-and setup procedure. They are excluded from CI.

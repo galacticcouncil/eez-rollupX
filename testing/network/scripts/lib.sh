@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Shared network checks. Callers set REPO and load the selected deployment.
-# L2 and EEZL2_ADDRESS if they use create_l2_proxy.
+# Callers of create_l2_proxy also set L2 and EEZL2_ADDRESS.
 # Requires cast, forge, jq, and curl in PATH; quote signing also uses bc.
 
 # Ordinary setup/funding priority fee; cross-chain workloads request quotes.

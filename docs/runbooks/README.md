@@ -18,9 +18,9 @@ before reconstructing a process from scripts, old logs, or an earlier conversati
 | Trace Composer gas for selected source hashes or an address | [Composer gas traces](composer-gas-tracing.md) | Hash-mode Chiado evidence; address-mode local coverage |
 
 For recovery of older standalone installations, use the archived
-[Nethermind follower](https://github.com/galacticcouncil/hydrationX/blob/cf225f06b17f2de770e4fa3bae447b30c5abb04a/docs/runbooks/nethermind-follower.md),
-[SNAP](https://github.com/galacticcouncil/hydrationX/blob/cf225f06b17f2de770e4fa3bae447b30c5abb04a/docs/runbooks/nethermind-snap.md) and
-[Chiado explorers](https://github.com/galacticcouncil/hydrationX/blob/cf225f06b17f2de770e4fa3bae447b30c5abb04a/docs/runbooks/explorers.md)
+[Nethermind follower](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/runbooks/nethermind-follower.md),
+[SNAP](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/runbooks/nethermind-snap.md) and
+[Chiado explorers](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/runbooks/explorers.md)
 procedures with their matching source revision and existing state.
 
 Use `docs/proposals/` for intended changes, `docs/audits/` for dated evidence,

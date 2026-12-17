@@ -241,7 +241,7 @@ captured text. Reproducing `E2BIG` with the identical argument established the
 transport failure. Receipt refresh was already correct; moved heights were not
 the cause.
 
-The staged runner now sources [a shell bridge](../../../scripts/chiado-forge.sh).
+The staged runner now sources [a shell bridge](../../../scripts/chiado/chiado-forge.sh).
 Its function receives large arguments before `execve`, writing the exact public
 calldata to a private temporary file in Foundry's permitted artifact directory.
 [The file adapter](../../../contracts/script/VerifyL1BatchFromFile.s.sol) invokes

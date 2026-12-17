@@ -184,7 +184,7 @@ original warnings are retained; setup was not a clean first pass.
 The first protocol blob-verification pass authenticated 57 posts, then failed
 before validation on a 31-source L2 post because `jq --argjson` exceeded Linux's
 single-argument limit. The recorded receipt alone is 162,161 bytes in compact
-JSON. The [helper](../../../testing/kurtosis/scripts/verify-semantic-settlement-blob.sh)
+JSON. The [helper](../../../testing/network/scripts/verify-semantic-settlement-blob.sh)
 now reads transaction, receipt and trigger-list JSON through files; it preserves
 every field and the existing KZG, semantic and exact L2-byte assertions. The
 same failed post then passed, followed by all remaining posts. Together, all

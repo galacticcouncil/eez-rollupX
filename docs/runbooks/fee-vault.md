@@ -69,5 +69,5 @@ and state in place.
 Local implementation and validation are tracked in the
 [proposal](../proposals/fee-vault-upgrades.md). No network deployment or live
 upgrade has been executed by this change. Fee-credit visibility belongs to the
-[explorer](https://github.com/galacticcouncil/hydrationX/blob/cf225f06b17f2de770e4fa3bae447b30c5abb04a/docs/runbooks/explorers.md#rollupx-fee-accounting); governance/payment events do not
+[explorer](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/runbooks/explorers.md#rollupx-fee-accounting); governance/payment events do not
 record the EVM's direct balance credits.

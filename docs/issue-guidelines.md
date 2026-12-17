@@ -1,6 +1,6 @@
 # Writing issues
 
-Use the hydrationX issue templates and follow the [triage guide](../CONTRIBUTING.md#issues-and-triage).
+Use this format for task briefs and pull request feedback. See the [triage guide](../CONTRIBUTING.md#issues-and-triage) for where to send them.
 
 ## Minimum content
 

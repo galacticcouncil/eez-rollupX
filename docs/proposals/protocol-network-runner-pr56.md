@@ -1,18 +1,16 @@
 # Protocol PR 56 network runner integration
 
-Status: implemented locally on 2026-10-19. Fee qualification and corrected
-state-chaining checks pass; the full fee-enabled lane still fails on the
-canonical protocol client's quote retries. Upstream gaps remain open, and
-hosted CI on the final PR head remains required before merge. See the
-[current validation record](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-19-kurtosis-fees/README.md).
+Historical proposal from 2026-10-19. The fee-enabled run and upstream gaps
+described here apply to the revisions below. See the
+[validation record](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-19-kurtosis-fees/README.md).
 Baseline: RollupX `e5e1d97ff49e69821ba403a9ae723ab4afa2db21`, protocol
 `9a1f815336c20d28e5ec5cecbf195c41fbd5ab0f`. Adopt protocol PR 56 at
 `bcd77d8b0d23ed9086f12ac8a0c2e65c6a2c2688` with the focused runner corrections
 described in the [integration record](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-19-protocol-pr56-integration/README.md).
-The protocol engineer subsequently integrated PR 56 in PR 54. The current
-candidate pins canonical PR 54 revision
+The protocol engineer subsequently integrated PR 56 in PR 54. The October
+candidate pinned canonical PR 54 revision
 `f46af7c9833ac12a54f14d52f4da1f318a0f6525`, replacing the local protocol patches.
-It fixes failed nonce reads and exact-nonce quoting, but does not include the
+It fixed failed nonce reads and exact-nonce quoting, but did not include the
 worker-local setup receipt/code guard described below. That acceptance gap must
 remain explicit; a successful live run cannot establish reorg-safe preparation.
 

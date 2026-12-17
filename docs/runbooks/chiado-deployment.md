@@ -114,7 +114,7 @@ L2 HTTP, both fronts, and the L1 engine API bind all host interfaces. Restrict
 unintended access with the host firewall; host networking provides no Docker port
 isolation. Permit required P2P traffic and configure NAT where needed. Public
 HTTPS, explorers, and UI routing are separate; see the
-[gateway's Chiado notes](https://github.com/galacticcouncil/hydrationX/blob/cf225f06b17f2de770e4fa3bae447b30c5abb04a/testing/public-gateway/README.md#chiado-deployment).
+[gateway's Chiado notes](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/testing/public-gateway/README.md#chiado-deployment).
 
 ### Keys, funding, and files
 
@@ -394,7 +394,7 @@ the success banner.
 
 ### Optional explorers
 
-For an existing standalone deployment, use the [archived explorer runbook](https://github.com/galacticcouncil/hydrationX/blob/cf225f06b17f2de770e4fa3bae447b30c5abb04a/docs/runbooks/explorers.md)
+For an existing standalone deployment, use the [archived explorer runbook](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/runbooks/explorers.md)
 with its matching Compose files. Preserve `.env.explorers`, the databases and
 the Blobscan origin volume. For localnet and Lark, use the [Swarm guide](../../deploy/swarm/README.md).
 
@@ -443,10 +443,8 @@ was removed because saved endpoint URLs do not identify a replaced network.
 Recovering an older run requires a separate assessment of its original network,
 signed transaction identities and current source nonces before any resubmission.
 The lock is per protocol checkout: coordinate wallet use across worktrees/hosts
-and do not bypass it with a concurrent upstream runner. See
-[workload commands](../../README.md#exercise-it). Startup/throughput/receipts do
-not validate cross-chain semantics or independent follower replay; record those
-checks separately when required.
+and do not bypass it with a concurrent upstream runner. Verify cross-chain
+semantics and independent follower replay separately when required.
 
 ## Restart and stop
 

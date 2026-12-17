@@ -8,7 +8,7 @@ BACKEND_PORT = 4000
 FRONTEND_PORT = 3000
 DEFAULT_FAVICON_URL = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCI+PHJlY3Qgd2lkdGg9IjE4MCIgaGVpZ2h0PSIxODAiIHJ4PSIzMiIgZmlsbD0iIzFhMjAyYyIvPjxwYXRoIGZpbGw9IiNmZmZmZmYiIGQ9Ik00MiA0Mmg5NnYyMkg2NnYxNmg2MHYyMkg2NnYxNmg3MnYyMkg0MnoiLz48L3N2Zz4="
 
-# The public HTTPS gateway routes both /api and /socket to the backend.
+# An HTTPS frontend must route both /api and /socket to the backend.
 # Override only the browser configuration: the Next.js server and local HTTP
 # frontend still use the in-enclave API and its HTTP proxy. Blockscout builds
 # WebSocket URLs separately, so NEXT_PUBLIC_USE_NEXT_JS_PROXY cannot fix them.

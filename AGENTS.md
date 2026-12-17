@@ -4,7 +4,8 @@ Run commands from the repository root unless stated otherwise. Review this fork
 and its pinned protocol revision; upstream `main` is not a substitute.
 
 For every issue or issue update, read [Writing issues](docs/issue-guidelines.md).
-Follow [CONTRIBUTING.md](CONTRIBUTING.md#issues-and-triage) for hydrationX issue triage.
+Follow [CONTRIBUTING.md](CONTRIBUTING.md#issues-and-triage) for task briefs and pull request feedback.
+See the [documentation index](docs/README.md#design-and-evidence) for archived audits and research.
 For backport reviews or implementation, follow the
 [backport procedure](docs/runbooks/backport-review.md).
 

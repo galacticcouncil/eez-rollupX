@@ -32,7 +32,9 @@ to guess. A review-only task does not authorize implementation or issue creation
 
 1. Build an inventory from the scoped source commits, PRs, and issues. Include
    follow-up fixes and reversions. Search open and closed rollupX issues and PRs,
-   including rejected proposals, and prior audits first.
+   including rejected proposals. Consult the archived
+   [native system](https://github.com/galacticcouncil/hydrationX/tree/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-28-native-system-backport)
+   and [streaming](https://github.com/galacticcouncil/hydrationX/tree/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-19-streaming-backport) backport reviews.
 2. For each candidate, trace the behavior through current rollupX callers and tests.
    Different commit hashes or code alone do not prove a missing backport; an equivalent
    implementation may already exist.
@@ -58,7 +60,7 @@ For each actionable gap, include a new-issue draft or proposed update to an exis
 issue, following [Writing issues](../issue-guidelines.md). Return drafts as Markdown
 with clickable, revision-pinned source and target evidence links and line anchors
 where applicable. Include proposed Priority/Effort with brief reasons, for human
-confirmation under [CONTRIBUTING.md](../../CONTRIBUTING.md#issues-and-triage).
+confirmation as specified in the [handoff format](../backport-handoff-format.md).
 Include completion criteria and any dependencies in each draft; for investigations,
 specify the evidence needed to answer the question.
 Verify code claims before recommending implementation; if evidence is insufficient,

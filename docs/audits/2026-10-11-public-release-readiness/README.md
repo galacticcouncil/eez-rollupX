@@ -193,7 +193,7 @@ license checks are added, cover the independent indexer workspace too.
 
 Public source availability should not be presented as production security
 certification. Review the public-facing readiness language alongside
-[the existing production checklist](../../../PRODUCTION_READINESS_TODO.md);
+[the existing production checklist](../../production-readiness.md);
 this assessment did not revalidate its individual runtime items.
 
 ## Executed checks and retained evidence

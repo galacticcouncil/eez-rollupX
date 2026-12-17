@@ -7,8 +7,9 @@ area. Review this fork and its pinned `eez-core-protocol` revision; upstream
 
 ## Issues and triage
 
-Search [hydrationX issues](https://github.com/galacticcouncil/hydrationX/issues)
-before opening a bug or task. Follow [Writing issues](docs/issue-guidelines.md)
+GitHub Issues is disabled. Share feedback on the relevant
+[pull request](https://github.com/galacticcouncil/hydrationX/pulls) or send a
+task brief to the maintainers. Follow [Writing issues](docs/issue-guidelines.md)
 and include the affected revision, impact and evidence. Report vulnerabilities
 through [SECURITY.md](SECURITY.md).
 

@@ -408,19 +408,10 @@ async fn runtime_v1_activates_and_settles_across_the_boundary() {
     };
     use hydration_precompiles::SELECTOR_RUNTIME_VERSION;
     const HEIGHT: u64 = 90;
-    let world = hydration_world(&[
-        ("EEZ_SETTLEMENT_PURE_L2_MODE", "always".into()),
-        ("EEZ_TEST_HYDRATION_V1_BLOCK", HEIGHT.to_string()),
-    ])
-    .await;
-    let rpc = world.l2_rpc();
-    let provider = ProviderBuilder::new().connect_http(rpc.parse().unwrap());
-    for active in [false, true] {
-        if active {
-            wait_for_latest_height(&world.node, HEIGHT, INCLUSION_TIMEOUT)
-                .await
-                .unwrap();
-        }
+
+    async fn settle_marker(world: &CrossChainWorld, active: bool) -> (u64, B256) {
+        let rpc = world.l2_rpc();
+        let provider = ProviderBuilder::new().connect_http(rpc.parse().unwrap());
         let hash = sign_and_send(
             &rpc,
             ORDINARY_KEY,
@@ -455,7 +446,29 @@ async fn runtime_v1_activates_and_settles_across_the_boundary() {
             )
         });
         eprintln!("runtime marker settled at L2 {number}, success={active}");
+        (number, receipt.block_hash.unwrap())
     }
+
+    let mut world = hydration_world(&[
+        ("EEZ_SETTLEMENT_PURE_L2_MODE", "always".into()),
+        ("EEZ_TEST_HYDRATION_V1_BLOCK", HEIGHT.to_string()),
+    ])
+    .await;
+    settle_marker(&world, false).await;
+    wait_for_latest_height(&world.node, HEIGHT, INCLUSION_TIMEOUT)
+        .await
+        .unwrap();
+    let (number, hash) = settle_marker(&world, true).await;
+    world.node.assert_no_divergence_failure_logs();
+
+    // Reopen the same databases and require the exact settled V1 block before
+    // sending again. A new follower must independently reach the new batch.
+    world.restart_composer_with_env(&[]).await.unwrap();
+    wait_for_safe_chain_contains(&world.node, number, hash, SETTLE_TIMEOUT)
+        .await
+        .unwrap();
+    let (after_restart, _) = settle_marker(&world, true).await;
+    assert!(after_restart > number);
     let follower = NodeHandle::start(
         "hydration-replay",
         &NodeConfig {
@@ -467,7 +480,7 @@ async fn runtime_v1_activates_and_settles_across_the_boundary() {
     .await
     .unwrap();
     let safe =
-        wait_for_safe_prefix_convergence(&[&world.node, &follower], HEIGHT + 1, SETTLE_TIMEOUT)
+        wait_for_safe_prefix_convergence(&[&world.node, &follower], after_restart, SETTLE_TIMEOUT)
             .await
             .unwrap();
     let replay = ProviderBuilder::new().connect_http(follower.l2_rpc_url().parse().unwrap());

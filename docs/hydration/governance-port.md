@@ -24,9 +24,11 @@ copied as a replacement engine. Its snapshot publication, pause/recovery and
 selection checks are preserved in isolated `hydration-governance`; the optional
 permit API is not an evm2 hook. No shipping binary depends on this crate.
 
-Rehearsal release IDs 0/1 do not renumber `config.hydration.rulesVersion = 1`,
-native operations V0/V1, history format version 1, RPC validation version 9 or
-signing domain 7. A schedule entry is not authorization to switch those profiles.
+The original governance port used RPC validation version 9. The
+[trusted V1 rollout](#trusted-v1-rollout) uses version 10 on both sides of
+the activation height. Rehearsal release IDs 0 and 1 are independent of
+`config.hydration.rulesVersion = 1`, native operations V0/V1, history format
+version 1 and signing domain 7.
 The full chain document, including extra genesis configuration, must be bound by
 reviewed release manifests; genesis header identity alone is insufficient.
 
@@ -94,8 +96,12 @@ quorum can still attest to obsolete rules. Treat a disagreement as an
 operational incident and reconcile against canonical settlement before
 resuming. Do not silently downgrade after V1 inclusion.
 
-A process test uses a fresh network. The
-[localnet rehearsal](governance.md#localnet-runtime-rehearsal) installs the
+The [process test](../../crates/eez-node-e2e/tests/hydration.rs) settles a
+marker transaction on each side of the activation height, restarts the
+Composer with its existing databases and settles another V1 transaction.
+A fresh follower must agree through that transaction and replay the boundary.
+
+The [localnet rehearsal](governance.md#localnet-runtime-rehearsal) installs the
 same optional marker on a running fixture after the cancellation deadline
 finalizes. The chain document digest changes
 even though the genesis header is identical. Validation identity version 10

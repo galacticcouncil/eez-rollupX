@@ -22,6 +22,47 @@ use std::{sync::mpsc, time::Duration};
 use tokio::{sync::oneshot, time::timeout};
 
 const WATCHDOG: Duration = Duration::from_secs(10);
+
+#[tokio::test]
+async fn historical_trace_rejects_a_replaced_block_and_parent_before_execution() {
+    let spec = tests::profile(&tests::l1_blocks(false)[0]);
+    let inner = eth_api(spec.clone());
+    let env = inner.evm_config().evm_env(spec.genesis_header()).unwrap();
+    let api = SimulationApi {
+        historical: Some(Arc::new(historical::HistoricalContext {
+            evm_config: inner.evm_config().clone(),
+            parent_hash: B256::repeat_byte(1),
+            block_hash: B256::repeat_byte(2),
+        })),
+        inner,
+        context: None,
+        trace_permit: None,
+    };
+    let replaced = reth_primitives_traits::RecoveredBlock::new_unhashed(
+        eez_primitives::Block::default(),
+        vec![],
+    );
+    let mut db = tests::pending_genesis_db(&spec);
+    let Err(error) = api.block_executor(&replaced, &mut db, env) else {
+        panic!("a replaced block must not construct an executor");
+    };
+    assert!(
+        error
+            .to_string()
+            .contains("historical trace block changed during preparation")
+    );
+    let result: Result<(), EthApiError> = api
+        .spawn_with_state_at_block(B256::repeat_byte(3), |_, _| {
+            panic!("a replaced parent must not reach state lookup or execution")
+        })
+        .await;
+    assert!(
+        result
+            .unwrap_err()
+            .to_string()
+            .contains("historical trace block changed during preparation")
+    );
+}
 type TestProvider = NoopProvider<ChainSpec, EezPrimitives>;
 type TestTypes = FullNodeTypesAdapter<EezNode, DatabaseMock, TestProvider>;
 type TestComponents = Components<
@@ -105,6 +146,7 @@ async fn assert_callback_retains_trace_quota(cached: bool) {
     };
     let trace_guard = BlockingTaskGuard::new(1);
     let api = SimulationApi {
+        historical: None,
         inner,
         context,
         trace_permit: Some(Arc::new(trace_guard.clone().acquire_owned().await.unwrap())),

@@ -579,6 +579,27 @@ recovery. General deep-reorg/bootstrap automation and the other explicitly
 remain deferred. Deployment of matching contracts, genesis and binaries is a
 fresh-network operation; reverting binaries cannot decode an incompatible history.
 
+## Historical node tracing
+
+`debug_traceTransaction`, `debug_traceBlockByHash` and `debug_traceBlockByNumber`
+replay stored blocks with request-local checked L1 history. The live deriver's
+in-memory evidence is not a historical archive, especially after restart. Read
+the prior origin from the target's parent state, authenticate that header and
+the recorded import endpoint against the configured canonical L1 source, and
+acquire the complete bounded ancestry between them before execution. Omitted
+imports inherit the recorded prior origin; never rerun producer selection.
+Keep this evidence separate from live production and fence replay to the exact
+prepared L2 block and parent. Missing historical state or L1 evidence returns an
+error, not an empty or synthetic successful trace.
+
+Historical preparation and replay share the registry's aggregate tracing quota.
+Blocking state/header-validation/execution workers retain request admission until
+they exit, including when the client disconnects. L1 acquisition stays outside
+the production lock and EVM execution. This RPC correction changes no execution
+rules, validation identity, wire format, genesis or database schema. Nodes may be
+upgraded independently of signers; rolling back restores the older tracing
+limitation without a storage migration.
+
 ## Acceptance and validation
 
 [Reference encodings](../../crates/eez-control-rpc/conformance/native-profile-v1.json)

@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "node_id": "YOUR_LARK_DATA_NODE",
+  "receipt": {
+    "schema": 1,
+    "l1_chain_id": 686868,
+    "l2_chain_id": 696969,
+    "validators": 64,
+    "treasury": "YOUR_PREPARED_L1_TREASURY",
+    "genesis_sha256": "YOUR_PREPARED_GENESIS_SHA256",
+    "genesis_hash": "YOUR_PREPARED_GENESIS_HASH",
+    "genesis_time": 0,
+    "genesis_validators_root": "YOUR_PREPARED_VALIDATORS_ROOT"
+  },
+  "images": {
+    "node": "YOUR_PUBLIC_IMAGE@sha256:YOUR_TESTED_DIGEST",
+    "signer": "YOUR_PUBLIC_IMAGE@sha256:YOUR_TESTED_DIGEST",
+    "deploy": "YOUR_PUBLIC_IMAGE@sha256:YOUR_TESTED_DIGEST",
+    "explorer_backend": "YOUR_PUBLIC_IMAGE@sha256:YOUR_TESTED_DIGEST",
+    "explorer_frontend": "YOUR_PUBLIC_IMAGE@sha256:YOUR_TESTED_DIGEST"
+  },
+  "accounts": {
+    "deployer": "YOUR_PRIVATE_ROLE_ADDRESS",
+    "poster": "YOUR_PRIVATE_ROLE_ADDRESS",
+    "attester": "YOUR_PRIVATE_ROLE_ADDRESS",
+    "oracle_updater": "YOUR_PRIVATE_ROLE_ADDRESS",
+    "pepl_keeper": "YOUR_PRIVATE_ROLE_ADDRESS",
+    "treasury_owner": "YOUR_PRIVATE_ROLE_ADDRESS",
+    "treasury_recipient": "YOUR_PRIVATE_ROLE_ADDRESS"
+  },
+  "l2_prefunds": {
+    "YOUR_PRIVATE_ROLE_ADDRESS": "1000000000000000000000000"
+  }
+}

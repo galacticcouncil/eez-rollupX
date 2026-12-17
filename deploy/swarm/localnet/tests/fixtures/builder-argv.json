@@ -1,0 +1,37 @@
+{
+  "builder": [
+    "node",
+    "--chain=/genesis/metadata/genesis.json",
+    "--datadir=/builder",
+    "--http",
+    "--http.addr=0.0.0.0",
+    "--http.api=eth,net,web3,flashbots,admin",
+    "--authrpc.addr=0.0.0.0",
+    "--authrpc.jwtsecret=/run/secrets/engine-jwt",
+    "--trusted-peers=enode://11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111@10.0.0.2:30303",
+    "--disable-discovery",
+    "--rbuilder.config=/pbs/builder.toml",
+    "--engine.persistence-threshold=0",
+    "--engine.memory-block-buffer-target=0",
+    "--txpool.no-local-transactions-propagation",
+    "--rpc.eth-proof-window=3",
+    "--builder.gaslimit=60000000"
+  ],
+  "builder-beacon": [
+    "bn",
+    "--testnet-dir=/genesis/metadata",
+    "--datadir=/beacon",
+    "--execution-endpoint=http://builder:8551",
+    "--execution-jwt=/run/secrets/engine-jwt",
+    "--http",
+    "--http-address=0.0.0.0",
+    "--enable-private-discovery",
+    "--boot-nodes=/dns4/beacon/tcp/9000/p2p/16Uiu2fixture",
+    "--libp2p-addresses=/dns4/beacon/tcp/9000/p2p/16Uiu2fixture",
+    "--checkpoint-sync-url=http://beacon:5052",
+    "--supernode",
+    "--always-prepare-payload",
+    "--suggested-fee-recipient=0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+  ],
+  "_provenance": "Captured by executing the previous local launch scripts at baseline 01c12c0869d8a677d2add013df98de83f534b04a, replacing only executable and peer-file reads with public test fixtures."
+}

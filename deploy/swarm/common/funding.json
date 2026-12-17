@@ -1,0 +1,9 @@
+{
+  "years": 5,
+  "l1_slot_seconds": 12,
+  "fee_cap_wei": "2000000000",
+  "builder_subsidy_eth": "0.01",
+  "builder_target_wei": "200000000000000000000000",
+  "poster_target_wei": "600000000000000000000000",
+  "deployer_target_wei": "1000000000000000000000"
+}

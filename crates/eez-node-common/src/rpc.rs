@@ -78,6 +78,8 @@ impl TxEnvConverter<TransactionRequest, EezEvmConfig> for EezTxEnvConverter {
 #[derive(Debug, Default, Clone)]
 pub struct EezEthApiBuilder {
     #[cfg(feature = "l1-startup")]
+    historical_l1: Option<(eez_l1::L1Reader, eez_protocol::l1_history::HeaderRules)>,
+    #[cfg(feature = "l1-startup")]
     state: Option<(
         std::sync::Arc<eez_l1::L1CanonicalHead>,
         std::sync::Arc<eez_deriver::CorrelationStore>,
@@ -94,7 +96,21 @@ impl EezEthApiBuilder {
     ) -> Self {
         Self {
             state: Some((l1_head, correlations)),
+            historical_l1: None,
         }
+    }
+
+    /// Historical replay acquires request-local evidence from the same L1
+    /// source/rules as derivation; it never replaces the live history snapshot.
+    #[cfg(feature = "l1-startup")]
+    #[must_use]
+    pub fn with_historical_l1(
+        mut self,
+        reader: eez_l1::L1Reader,
+        rules: eez_protocol::l1_history::HeaderRules,
+    ) -> Self {
+        self.historical_l1 = Some((reader, rules));
+        self
     }
 
     fn next_block_context(

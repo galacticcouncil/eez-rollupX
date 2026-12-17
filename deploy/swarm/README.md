@@ -410,16 +410,9 @@ overlay and uses Traefik's `websecure`/`myresolver` configuration. It rejects
 hostname collisions and leaves shared routes unchanged. RPC supports JSON-RPC POST
 over HTTPS. Explorer API and WebSocket URLs follow the page origin. The Lark
 profile keeps `trace` for Blockscout and omits HTTP `debug`, so neither Composer
-front registers `eez_executionWitnessByBlockHash`. Composer traces L2 submissions
-in-process using the node's shared tracing quota. The embedded L1 retains its
-private trace endpoint. Localnet retains the witness method
+front registers `eez_executionWitnessByBlockHash`. Localnet retains that method
 for validation. Repeating `expose` checks both public RPCs again. Finish setup
 with [L1 governance](#l1-governance).
-
-Older Composers require HTTP debug for L2 submission routing. Upgrade Composer
-before disabling HTTP debug. Verify an ordinary signed transfer through the
-public L2 RPC and confirm its inclusion and settlement. A head check alone
-cannot detect a routing failure.
 
 Existing stacks retain their installed launcher. An image-only update or a
 restart will not apply the new RPC profile. Reconcile the Composer launcher

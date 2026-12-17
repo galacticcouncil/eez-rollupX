@@ -723,14 +723,6 @@ async fn launch_composer(
             .http_api
             .as_ref()
             .is_some_and(|api| api.contains(&debug));
-    let rpc_settings = eez_node_common::rpc::EezEthApiBuilder::new(
-        Arc::clone(&l1_head),
-        Arc::clone(&correlations),
-    )
-    .with_historical_l1(
-        eez_l1::L1Reader::new(eez_l1::config::L1ReaderConfig::from_env()?),
-        offline_rules.headers,
-    );
     let handle = builder
         .with_types::<eez_node_common::EezNode>()
         .with_components(
@@ -749,17 +741,19 @@ async fn launch_composer(
                     EezPayloadBuilder::default().with_data_guard(data_guard.clone()),
                 )),
         )
-        .with_add_ons(eez_node_common::rpc::eez_add_ons(rpc_settings.clone()))
+        .with_add_ons(eez_node_common::rpc::eez_add_ons(
+            eez_node_common::rpc::EezEthApiBuilder::new(
+                Arc::clone(&l1_head),
+                Arc::clone(&correlations),
+            )
+            .with_historical_l1(
+                eez_l1::L1Reader::new(eez_l1::config::L1ReaderConfig::from_env()?),
+                offline_rules.headers,
+            ),
+        ))
         .launch_with_debug_capabilities()
         .await?;
 
-    // Keep classification independent of the enabled public RPC namespaces.
-    let registry = &handle.node.add_ons_handle.rpc_registry;
-    let l2_trace = eez_node_common::rpc::trace_call_module(
-        registry.eth_api().clone(),
-        rpc_settings,
-        registry.blocking_pool_guard(),
-    );
     let chain_spec: Arc<_> = handle.node.chain_spec();
     let l2_genesis_timestamp = chain_spec.genesis().timestamp;
     let provider = handle.node.provider.clone();
@@ -1152,8 +1146,6 @@ async fn launch_composer(
         let ready = Arc::clone(&xchain_ready);
         let composer_info = Arc::clone(&composer_info);
         let composer_methods = composer_methods.clone();
-        let local_trace =
-            (spec.direction == eez_composer::Direction::Outbound).then(|| l2_trace.clone());
         let quotes = Some(fee_quotes::FeeQuotes::new(
             composer.clone(),
             rollup_config.rollup_id,
@@ -1172,7 +1164,6 @@ async fn launch_composer(
                 ready,
                 composer_info,
                 composer_methods,
-                local_trace,
                 Some(gas_estimator),
                 quotes,
                 hydration_roles,

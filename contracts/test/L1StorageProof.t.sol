@@ -14,7 +14,7 @@ contract L1StorageProofTest is Test {
 
     function setUp() public {
         verifier = new L1StorageProof(
-            type(uint64).max, type(uint64).max, type(uint64).max, type(uint64).max, type(uint64).max
+            type(uint64).max, type(uint64).max, type(uint64).max, type(uint64).max, type(uint64).max, type(uint64).max
         );
         vm.etch(verifier.HISTORY(), type(L1BlockhashContract).runtimeCode);
         vm.store(verifier.HISTORY(), bytes32(uint256(1)), bytes32(uint256(NUMBER)));
@@ -49,6 +49,8 @@ contract L1StorageProofTest is Test {
             fields[19] = RLP.encode(bytes32(uint256(0x77)));
         }
         if (count > 20) fields[20] = RLP.encode(bytes32(uint256(0x88)));
+        if (count > 21) fields[21] = RLP.encode(bytes32(uint256(0x99)));
+        if (count > 22) fields[22] = RLP.encode(uint256(0x1234));
         return RLP.encode(fields);
     }
 
@@ -158,9 +160,9 @@ contract L1StorageProofTest is Test {
     }
 
     function testForkFieldCountsAndUnsupportedLayoutsAreExact() public {
-        verifier = new L1StorageProof(90, 100, 200, 300, 400);
+        verifier = new L1StorageProof(90, 100, 200, 300, 400, 500);
         (, bytes[] memory account, bytes[] memory storagePath) = fixture(45);
-        uint256[4] memory counts = [uint256(16), 17, 20, 21];
+        uint256[5] memory counts = [uint256(16), 17, 20, 21, 23];
         for (uint256 i; i < counts.length; ++i) {
             uint64 timestamp = uint64(i * 100 + 50);
             bytes memory h = header(keccak256(account[0]), NUMBER, timestamp, counts[i]);
@@ -171,10 +173,34 @@ contract L1StorageProofTest is Test {
             vm.expectRevert(L1StorageProof.InvalidHeader.selector);
             verifier.readStorage(NUMBER, ACCOUNT, SLOT, wrong, account, storagePath);
         }
-        bytes memory future = header(keccak256(account[0]), NUMBER, 400, 21);
+        bytes memory future = header(keccak256(account[0]), NUMBER, 500, 23);
         record(future);
         vm.expectRevert(L1StorageProof.InvalidHeader.selector);
         verifier.readStorage(NUMBER, ACCOUNT, SLOT, future, account, storagePath);
+    }
+
+    function testAmsterdamRequiresBothFieldsAtActivation() public {
+        verifier = new L1StorageProof(90, 100, 200, 300, 400, 500);
+        (, bytes[] memory account, bytes[] memory storagePath) = fixture(45);
+        for (uint64 at = 399; at <= 400; ++at) {
+            for (uint256 count = 21; count <= 23; ++count) {
+                bytes memory h = header(keccak256(account[0]), NUMBER, at, count);
+                record(h);
+                if (count == (at == 399 ? 21 : 23)) {
+                    assertEq(verifier.readStorage(NUMBER, ACCOUNT, SLOT, h, account, storagePath), 45);
+                } else {
+                    vm.expectRevert(L1StorageProof.InvalidHeader.selector);
+                    verifier.readStorage(NUMBER, ACCOUNT, SLOT, h, account, storagePath);
+                }
+            }
+        }
+        // The last field is a minimally encoded uint64. A matching stored hash
+        // does not excuse a leading zero.
+        bytes memory malformed = header(keccak256(account[0]), NUMBER, 400, 23);
+        malformed[malformed.length - 2] = 0;
+        record(malformed);
+        vm.expectRevert(L1StorageProof.NonCanonicalEncoding.selector);
+        verifier.readStorage(NUMBER, ACCOUNT, SLOT, malformed, account, storagePath);
     }
 
     function testBranchAndExtensionPathsIncludingInlineChildrenAndProvenEmptyBranch() public {

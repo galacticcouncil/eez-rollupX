@@ -145,11 +145,13 @@ not establish whole-node throughput.
 ## Compatibility and recovery
 
 No protocol pin, deployed ABI, genesis or database format changes are required
-for baseline-compatible deployments. RPC validation version 9 identifies the
+for baseline-compatible deployments. RPC validation version 9 introduced the
 extended acceptance rules and native operations V1 compact static construction.
 V0 remains decodable with its original construction rules. Deployed signing domain
 7 and the registered vkey remain unchanged. Network, registry and proof-system bindings stay mandatory.
 This extension neither revokes existing signatures nor requires key rotation.
+The [version 10 Amsterdam transition](../../crates/eez-control-rpc/VALIDATION_IDENTITY.md)
+separately changes registered keys for profiles that schedule Amsterdam.
 
 Upgrade Composer, signer and followers together before enabling the new behavior.
 Drain/discard old proving sessions and rebuild requests with complete witnesses:

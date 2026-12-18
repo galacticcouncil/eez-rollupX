@@ -86,7 +86,11 @@ pub struct HeaderRules {
     pub cancun_time: Option<u64>,
     /// First timestamp requiring the execution requests hash.
     pub prague_time: Option<u64>,
-    /// First unsupported header layout, if scheduled (e.g. Amsterdam).
+    /// Amsterdam appends the block access list hash and slot number together.
+    /// Omit an unscheduled fork to preserve existing network profile commitments.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amsterdam_time: Option<u64>,
+    /// First unsupported header layout, if scheduled (e.g. Bogota).
     pub unsupported_time: Option<u64>,
 }
 
@@ -95,6 +99,7 @@ impl HeaderRules {
     pub fn validate(&self, header: &Header) -> Result<(), ProfileError> {
         let active = |at: Option<u64>| at.is_some_and(|at| header.timestamp >= at);
         let london = self.london_block.is_some_and(|at| header.number >= at);
+        let amsterdam = active(self.amsterdam_time);
         if active(self.unsupported_time)
             || header.extra_data.len() > 32
             || header.base_fee_per_gas.is_some() != london
@@ -103,8 +108,8 @@ impl HeaderRules {
             || header.excess_blob_gas.is_some() != active(self.cancun_time)
             || header.parent_beacon_block_root.is_some() != active(self.cancun_time)
             || header.requests_hash.is_some() != active(self.prague_time)
-            || header.slot_number.is_some()
-            || header.block_access_list_hash.is_some()
+            || header.slot_number.is_some() != amsterdam
+            || header.block_access_list_hash.is_some() != amsterdam
         {
             return Err(ProfileError(
                 "L1 header does not match configured fork layout",

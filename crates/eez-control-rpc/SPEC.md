@@ -229,7 +229,9 @@ one with exact hash/state continuity. The witness fields are:
 - `keys`: hashed-key preimages;
 - `headers`: unchanged L2 ancestry and the exact execution parent header;
 - `l1_headers_rlp`: separate canonical raw L1 execution headers extending the
-  session's complete ancestry chain.
+  session's complete ancestry chain. Each header follows the
+  [L1 fork rules](../eez-proof-signer/SPEC.md#52-blocks-and-l1-evidence)
+  active at its own block number and timestamp.
 
 The account and state trie are the same global trie; storage tries are separate.
 Witnesses must support deletions hidden by the final endpoint state. L1 evidence

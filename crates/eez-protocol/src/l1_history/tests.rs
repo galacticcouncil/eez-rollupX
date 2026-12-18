@@ -5,6 +5,7 @@ const RULES: HeaderRules = HeaderRules {
     shanghai_time: None,
     cancun_time: None,
     prague_time: None,
+    amsterdam_time: None,
     unsupported_time: None,
 };
 
@@ -272,7 +273,8 @@ fn header_layout_changes_are_checked_at_exact_fork_boundaries() {
         shanghai_time: Some(120),
         cancun_time: Some(132),
         prague_time: Some(144),
-        unsupported_time: Some(156),
+        amsterdam_time: Some(156),
+        unsupported_time: Some(168),
     };
     let mut header = Header {
         number: 99,
@@ -298,7 +300,20 @@ fn header_layout_changes_are_checked_at_exact_fork_boundaries() {
     assert!(rules.validate(&header).is_err());
     header.requests_hash = Some(B256::ZERO);
     rules.validate(&header).unwrap();
+    header.timestamp = 155;
+    header.block_access_list_hash = Some(B256::ZERO);
+    header.slot_number = Some(42);
+    assert!(rules.validate(&header).is_err());
     header.timestamp = 156;
+    rules.validate(&header).unwrap();
+    header.slot_number = None;
+    assert!(rules.validate(&header).is_err());
+    header.block_access_list_hash = None;
+    assert!(rules.validate(&header).is_err());
+    header.slot_number = Some(42);
+    assert!(rules.validate(&header).is_err());
+    header.block_access_list_hash = Some(B256::ZERO);
+    header.timestamp = 168;
     assert!(rules.validate(&header).is_err());
 }
 

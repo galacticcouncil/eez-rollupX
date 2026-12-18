@@ -25,7 +25,7 @@ selection checks are preserved in isolated `hydration-governance`; the optional
 permit API is not an evm2 hook. No shipping binary depends on this crate.
 
 Rehearsal release IDs 0/1 do not renumber `config.hydration.rulesVersion = 1`,
-native operations V0/V1, history format version 1, RPC validation version 9 or
+native operations V0/V1, history format version 1, RPC validation version 10 or
 signing domain 7. A schedule entry is not authorization to switch those profiles.
 The full chain document, including extra genesis configuration, must be bound by
 reviewed release manifests; genesis header identity alone is insufficient.

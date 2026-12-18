@@ -1,5 +1,9 @@
 # Run a Composer on Ethereum (mainnet, Hoodi or Sepolia)
 
+**Sepolia** requires [RPC validation version 10](../../crates/eez-control-rpc/VALIDATION_IDENTITY.md)
+for Amsterdam headers beginning at block 11,856,337. The [Swarm setup](../../deploy/swarm/README.md#sepolia-l1-sync)
+prepares L1 independently. Live rollup settlement still requires qualification.
+
 **Scope.** Start and check the packaged Composer, proof signer and Lighthouse for
 an L2 whose L1 is a public Ethereum network, using
 [`docker-compose.ethereum-node.yml`](../../docker-compose.ethereum-node.yml) and
@@ -24,7 +28,7 @@ against a synced Ethereum node; no settlement on Ethereum has been observed.
 
 ## Topology
 
-- `eez-node` embeds its own **reth v2.7** as the L1 execution client
+- `eez-node` embeds its own **reth v2.11.0** as the L1 execution client
   (`EEZ_L1_CHAIN=<network>`, reth's built-in chain spec). It does not connect to
   an external execution client. Its datadir is `L1_SNAPSHOT_DIR`.
 - `lighthouse` drives that reth through the engine API on `L1_AUTH_PORT` (shared
@@ -63,7 +67,7 @@ Already accepted deposits are unaffected.
 1. `deployments.env` and the registered `datadir/genesis.json` (mode `644`).
 2. **L1 execution datadir.** Either:
    - a **reth** datadir already synced for the network. Stop the reth that uses
-     it first: the Composer becomes its only writer. Confirm reth v2.7 can open
+     it first. Composer becomes its only writer. Confirm reth v2.11.0 can open
      it, and that it retains the history required for
      [recovery](#recovery-with-a-pruned-l1); or
    - an empty directory. A mainnet sync takes days, and the default (archive)

@@ -410,7 +410,16 @@ Never mount the execution database in Composer while standalone Reth is running.
 If a write is inconclusive, compare `sync.json` with the live resources before
 retrying. Preserve both volumes.
 
+Before deploying L2, qualify a [version 10](../../crates/eez-control-rpc/VALIDATION_IDENTITY.md)
+Composer and signer set and verify the builder accepts Sepolia blob bundles.
+Version 9 rejects headers from block 11,856,337 onward. See the
+[Ethereum node requirements](../../docs/runbooks/ethereum-node.md).
+
 ## Source layout and compatibility
+
+The quorum check expects RPC validation version 10. For an existing version 9
+deployment, use its matching scripts until Composer, signers and followers
+upgrade together. Networks without Amsterdam keep their registered keys.
 
 | Path | Purpose |
 | --- | --- |

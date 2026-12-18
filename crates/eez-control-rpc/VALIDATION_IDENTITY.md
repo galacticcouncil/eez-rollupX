@@ -1,6 +1,6 @@
 # Portable validation identity
 
-Status: normative for validation contract 9, capability profile 2 and v2 proving.
+Status: normative for validation contract 10, capability profile 2 and v2 proving.
 This is a compatibility namespace, never authorization to execute or sign.
 No Rust dependency, Cargo lockfile, source revision, binary hash, transport URL,
 signing key or resource limit participates.
@@ -34,6 +34,19 @@ producers, and retain V1-capable readers after V1 inclusion. No new protocol pin
 genesis or database format is required. A validation identity is not executable
 provenance.
 
+Version 10 accepts [Amsterdam L1 headers](../eez-proof-signer/SPEC.md#52-blocks-and-l1-evidence)
+at the configured transition. The L2 stays on Osaka. The effective L1 document
+adds `headerRules.amsterdamTime` only when scheduled and sets `unsupportedTime`
+to Bogota or null. Profiles without Amsterdam retain their earlier bytes.
+For a profile with Amsterdam scheduled, recompute the network commitment and
+registered verification keys before use. An old registration for that profile
+requires coordinated key replacement. The signing domain remains 7.
+
+Drain old sessions and upgrade Composer, signers and followers together.
+Versions 9 and 10 cannot share a session. No database or L2 genesis format
+changes. After Amsterdam headers enter the required history, version 9 cannot
+replay it. Keep a version 10 reader available for recovery.
+
 ## Encoding
 
 Compute Ethereum **Keccak-256**, not NIST SHA3-256, over one canonical RLP list
@@ -42,7 +55,7 @@ with these ten elements in this exact order:
 | Position | Element | Encoding/value |
 | --- | --- | --- |
 | 0 | domain | UTF-8 bytes of `eez.validation-identity` |
-| 1 | validation-contract version | unsigned integer `9` |
+| 1 | validation-contract version | unsigned integer `10` |
 | 2 | rollup ID | locally configured nonzero u64 |
 | 3 | L2 chain ID | u64 from the locally loaded L2 chain document |
 | 4 | system address | exactly 20 raw bytes |
@@ -143,7 +156,7 @@ not admit a genesis configuration. Hash and load the same document snapshot.
 
 ## Versioning and operations
 
-Validation-contract version 9 covers the RLP tuple above, canonical JSON rules
+Validation-contract version 10 covers the RLP tuple above, canonical JSON rules
 and the complete offline validation contract:
 the fixed Osaka L2 profile, version-bound V0/V1 operations, versionless cross-chain 0x45 and optional history 0x46/version-1 transactions
 (execution-group source identities belong only to cross-chain

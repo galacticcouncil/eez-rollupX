@@ -469,6 +469,15 @@ produced bridge-only header remains required. Finalize verifies exact terminatio
 at the chosen anchor and membership of every recorded origin in that ancestry.
 A later eligible header does not invalidate an earlier recorded omission.
 
+Use the local L1 schedule for each header, even within a segment spanning a
+fork. Before Amsterdam, reject both new fields. Starting at the activation
+timestamp, require a 32-byte block access list hash and a canonical unsigned
+64-bit slot number after the requests hash. Both fields participate in the
+header hash. This authenticates the header through the anchor without replaying
+L1 execution. Reject headers and live posting targets from Bogota onward,
+including a target whose parent predates Bogota. See the [version 10 upgrade
+boundary](../eez-control-rpc/VALIDATION_IDENTITY.md#portable-validation-identity).
+
 There is no separate provenance claim, canonical-state RPC, seed-history cache or
 registration-to-tip scan. Execution facts remain separate from conditional
 settlement authority. Core verifies the registered-key signature, then checks
@@ -1064,9 +1073,10 @@ frame or enclosing rollback scope discards its complete descendant effects.
 
 ### Fresh-network profile boundary
 
-The baseline manager/genesis profile remains required. This extension preserves
-its signing domain 7 and registered verification key; it requires no contract,
-genesis or datadir replacement. RPC validation version 9 and capability profile 2
+The baseline manager/genesis profile remains required. The lookup extension
+preserves signing domain 7 and the registered verification key for a fixed L1
+profile. See [§5.2](#52-blocks-and-l1-evidence) for the separate Amsterdam
+transition. RPC validation version 10 and capability profile 2
 identify the extended runtime contract before proving. Upgrade Composer, signer
 and followers together and discard old sessions; older lookup requests may need
 additional manager witnesses. Preserve the version-selected static row

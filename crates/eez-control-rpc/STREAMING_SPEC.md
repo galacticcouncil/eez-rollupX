@@ -173,6 +173,9 @@ conflicting endpoint, missing intermediate block, wrong parent link, duplicate
 number, non-increasing timestamp, noncanonical RLP or wrong fork layout rejects.
 Every produced intermediate header is required, including headers used only to
 bridge to the proof anchor. Skipped L1 slots have no invented headers.
+The [fork layout](../eez-proof-signer/SPEC.md#52-blocks-and-l1-evidence)
+changes at Amsterdam within the same raw RLP field. RPC validation version 10
+is required for this profile.
 
 Block execution checks the history proxy, authenticated implementation/state,
 schedule and selected source. Empty storage inherits the genesis-configured origin.

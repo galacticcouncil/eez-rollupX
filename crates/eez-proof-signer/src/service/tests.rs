@@ -145,6 +145,7 @@ fn first_unsupported_inclusion_rejects_even_with_a_supported_parent() {
     genesis.config.prague_time = Some(20);
     genesis.config.osaka_time = Some(1_000);
     genesis.config.amsterdam_time = Some(2_000);
+    genesis.config.bogota_time = Some(3_000);
     let state = configured_test_state(
         Address::repeat_byte(0x33),
         Address::repeat_byte(0x44),
@@ -153,8 +154,10 @@ fn first_unsupported_inclusion_rejects_even_with_a_supported_parent() {
         Arc::new(reth_chainspec::ChainSpec::from(genesis)),
     )
     .unwrap();
-    assert_eq!(state.posting_blob_limit(Some(1_999)).unwrap(), 6);
-    for target in [2_000, 2_001] {
+    for target in [1_999, 2_000, 2_001, 2_999] {
+        assert_eq!(state.posting_blob_limit(Some(target)).unwrap(), 6);
+    }
+    for target in [3_000, 3_001] {
         let error = state.posting_blob_limit(Some(target)).unwrap_err();
         assert_eq!(error.code(), Code::InvalidArgument);
         assert_eq!(

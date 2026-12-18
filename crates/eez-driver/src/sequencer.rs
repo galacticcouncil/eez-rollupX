@@ -670,6 +670,7 @@ mod tests {
                         shanghai_time: None,
                         cancun_time: None,
                         prague_time: None,
+                        amsterdam_time: None,
                         unsupported_time: None,
                     },
                     None,

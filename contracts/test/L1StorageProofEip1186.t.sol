@@ -21,7 +21,7 @@ contract L1StorageProofEip1186Test is Test {
         raw = vm.parseJsonBytes(fixture, ".rawHeader");
         account = vm.parseJsonAddress(fixture, ".present.address");
         accountProof = vm.parseJsonBytesArray(fixture, ".present.accountProof");
-        verifier = new L1StorageProof(0, 0, 0, 0, type(uint64).max);
+        verifier = new L1StorageProof(0, 0, 0, 0, type(uint64).max, type(uint64).max);
         vm.etch(verifier.HISTORY(), type(L1BlockhashContract).runtimeCode);
         vm.store(verifier.HISTORY(), bytes32(uint256(1)), bytes32(uint256(number)));
         bytes32 blockHash = vm.parseJsonBytes32(fixture, ".blockHash");

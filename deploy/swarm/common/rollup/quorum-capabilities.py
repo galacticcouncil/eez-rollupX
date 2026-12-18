@@ -51,7 +51,7 @@ def rlp(value):
 
 
 def identity_preimage(rollup_id, chain_id, system, eezl2, digest, profile, registry, manager):
-    return rlp([b'eez.validation-identity', 9, rollup_id, chain_id, system, eezl2, digest, profile, registry, manager])
+    return rlp([b'eez.validation-identity', 10, rollup_id, chain_id, system, eezl2, digest, profile, registry, manager])
 
 
 def keccak(data):

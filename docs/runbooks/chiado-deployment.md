@@ -1068,7 +1068,7 @@ per-observation reconstruction; the authenticated operations byte selects the
 policy. See the [native wire contract](../proposals/native-system-transactions.md#direct-v0-wire-contract).
 
 Upgrade all readers/followers before publishing V1. Coordinate Composer and
-signer cutover: validation identity 9 and operations capability tag 1 reject old
+signer cutover. Validation identity 10 and operations capability tag 1 reject old
 role combinations before proving. This change needs no genesis or datadir
 replacement; the earlier protocol compatibility boundaries still apply. Once V1
 has been included, do not roll readers back to a V0-only binary. In-memory pending

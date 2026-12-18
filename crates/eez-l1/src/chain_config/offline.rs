@@ -73,13 +73,8 @@ pub fn offline_l1_rules(spec: &ChainSpec) -> eyre::Result<OfflineL1Rules> {
         shanghai_time: timestamp(EthereumHardfork::Shanghai)?,
         cancun_time: timestamp(EthereumHardfork::Cancun)?,
         prague_time: timestamp(EthereumHardfork::Prague)?,
-        unsupported_time: [
-            timestamp(EthereumHardfork::Amsterdam)?,
-            timestamp(EthereumHardfork::Bogota)?,
-        ]
-        .into_iter()
-        .flatten()
-        .min(),
+        amsterdam_time: timestamp(EthereumHardfork::Amsterdam)?,
+        unsupported_time: timestamp(EthereumHardfork::Bogota)?,
     };
     let mut forks = std::collections::BTreeMap::new();
     let mut last_block_fork = 0;
@@ -134,6 +129,48 @@ pub fn offline_l1_rules(spec: &ChainSpec) -> eyre::Result<OfflineL1Rules> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sepolia_amsterdam_transition_accepts_exact_linked_headers() {
+        use alloy_primitives::{Bytes, b256};
+        use eez_protocol::l1_history::HeaderChain;
+
+        // Consecutive canonical eth_getBlockByNumber headers, re-encoded as RLP
+        // and checked against the block hashes returned by Sepolia.
+        let before =
+            Bytes::from_static(include_bytes!("../../tests/fixtures/sepolia/11856336.rlp"));
+        let after = Bytes::from_static(include_bytes!("../../tests/fixtures/sepolia/11856337.rlp"));
+        let rules = offline_l1_rules(&reth_chainspec::SEPOLIA).unwrap();
+        let mut chain = HeaderChain::default();
+        chain.append(&[before, after], &rules.headers, 2).unwrap();
+        assert_eq!(
+            chain.headers()[0].hash(),
+            b256!("862fbae116b7dca00b550ad371540de5ec8f627065bead949809ee6228b8f3eb")
+        );
+        assert_eq!(
+            chain.endpoint().unwrap().hash(),
+            b256!("a03f956aeb69d3fa234d9894c4309f4bb089cca9b6440cb45066c9ba39222588")
+        );
+    }
+
+    #[test]
+    fn unscheduled_amsterdam_preserves_existing_header_commitment() {
+        let spec = ChainSpec::from_genesis(alloy_genesis::Genesis::default());
+        let rules = offline_l1_rules(&spec).unwrap();
+        let document: serde_json::Value = serde_json::from_slice(&rules.canonical_json).unwrap();
+        let legacy = serde_json::json!({
+            "londonBlock": rules.headers.london_block,
+            "shanghaiTime": rules.headers.shanghai_time,
+            "cancunTime": rules.headers.cancun_time,
+            "pragueTime": rules.headers.prague_time,
+            "unsupportedTime": null
+        });
+        assert_eq!(document["headerRules"], legacy);
+        assert_eq!(
+            serde_json::from_value::<HeaderRules>(legacy).unwrap(),
+            rules.headers
+        );
+    }
 
     #[tokio::test]
     async fn canonical_and_embedded_identity_matrix() {

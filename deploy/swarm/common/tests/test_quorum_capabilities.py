@@ -12,7 +12,7 @@ caps=importlib.util.module_from_spec(spec);spec.loader.exec_module(caps)
 class CapabilitiesTest(unittest.TestCase):
     def test_exact_portable_json_and_rlp_vectors(self):
         vectors=json.loads((COMMON.parents[2]/'crates/eez-control-rpc/conformance/validation-identity.json').read_text())
-        self.assertEqual(vectors['validation_version'],9)
+        self.assertEqual(vectors['validation_version'],10)
         for item in vectors['canonical_json']:
             self.assertEqual(caps.canonical(item['input']).hex(),item['canonical_utf8_hex'][2:])
         for item in vectors['invalid_json']:

@@ -30,6 +30,7 @@ contract L1StorageProof {
     uint64 public immutable shanghaiTime;
     uint64 public immutable cancunTime;
     uint64 public immutable pragueTime;
+    uint64 public immutable amsterdamTime;
     uint64 public immutable unsupportedTime;
 
     error InvalidHeader();
@@ -37,15 +38,17 @@ contract L1StorageProof {
     error ProofLimit();
     error NonCanonicalEncoding();
 
-    constructor(uint64 london, uint64 shanghai, uint64 cancun, uint64 prague, uint64 unsupported) {
+    constructor(uint64 london, uint64 shanghai, uint64 cancun, uint64 prague, uint64 amsterdam, uint64 unsupported) {
         if (
             shanghai > cancun || cancun > prague || prague > unsupported
+                || (amsterdam != type(uint64).max && (prague > amsterdam || amsterdam > unsupported))
                 || (london == type(uint64).max && shanghai != type(uint64).max)
         ) revert InvalidHeader();
         londonBlock = london;
         shanghaiTime = shanghai;
         cancunTime = cancun;
         pragueTime = prague;
+        amsterdamTime = amsterdam;
         unsupportedTime = unsupported;
     }
 
@@ -93,12 +96,13 @@ contract L1StorageProof {
 
     function _stateRoot(uint64 number, bytes memory raw) private view returns (bytes32) {
         Memory.Slice[] memory h = raw.decodeList();
-        if (h.length < 15 || h.length > 21 || _scalar(h[8], 8) != number) revert InvalidHeader();
+        if (h.length < 15 || h.length > 23 || _scalar(h[8], 8) != number) revert InvalidHeader();
         uint256 timestamp = _scalar(h[11], 8);
         if (_active(unsupportedTime, timestamp)) revert InvalidHeader();
         if (_active(shanghaiTime, timestamp) && !_active(londonBlock, number)) revert InvalidHeader();
         uint256 count = 15 + (_active(londonBlock, number) ? 1 : 0) + (_active(shanghaiTime, timestamp) ? 1 : 0)
-            + (_active(cancunTime, timestamp) ? 3 : 0) + (_active(pragueTime, timestamp) ? 1 : 0);
+            + (_active(cancunTime, timestamp) ? 3 : 0) + (_active(pragueTime, timestamp) ? 1 : 0)
+            + (_active(amsterdamTime, timestamp) ? 2 : 0);
         if (h.length != count) revert InvalidHeader();
         // Prefix fields keep the same meaning across all supported forks.
         _word(h[0]);
@@ -122,7 +126,11 @@ contract L1StorageProof {
             _scalar(h[i++], 8);
             _word(h[i++]);
         }
-        if (_active(pragueTime, timestamp)) _word(h[i]);
+        if (_active(pragueTime, timestamp)) _word(h[i++]);
+        if (_active(amsterdamTime, timestamp)) {
+            _word(h[i++]); // blockAccessListHash
+            _scalar(h[i], 8); // slotNumber
+        }
         return root;
     }
 

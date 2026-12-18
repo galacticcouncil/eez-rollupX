@@ -32,6 +32,15 @@ A failing element reverts the entire call. The implementation has no constructor
 or initializer, makes no external calls and emits no logs. Schedule, record count
 and L1 authentication are enforced by the execution protocol below.
 
+### Application storage proofs
+
+Deploy [L1StorageProof](src/L1StorageProof.sol) separately with the London block
+and Shanghai, Cancun, Prague, Amsterdam and first unsupported timestamps, in
+that order. Use `type(uint64).max` for unscheduled transitions. The verifier
+requires the access list hash and slot number only from Amsterdam, and rejects
+the first unsupported layout. Existing five-argument deployments need a new
+verifier address to read Amsterdam headers. The history predeploy is unchanged.
+
 ## Proxy and authority
 
 The public address is `0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee0077` and contains

@@ -536,7 +536,7 @@ EEZ outer blob stream remains version `00` and its protocol pin is unchanged.
 
 Upgrade readers and signers before V1 producers. Old readers reject V1, so
 rollback after V1 inclusion requires V1-capable binaries. No database/genesis
-migration is needed. RPC validation identity is version 9; capabilities report
+migration is needed. RPC validation identity is version 10. Capabilities report
 operations tag 1. This is distinct from the unchanged on-chain signing domain 7.
 
 Column body (shown with the historical V0 prefix):

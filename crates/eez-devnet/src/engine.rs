@@ -126,6 +126,7 @@ impl Engine {
             shanghai_time: header.withdrawals_root.map(|_| 0),
             cancun_time: header.blob_gas_used.map(|_| 0),
             prague_time: header.requests_hash.map(|_| 0),
+            amsterdam_time: header.block_access_list_hash.map(|_| 0),
             unsupported_time: None,
         };
         let mut chain = HeaderChain::default();

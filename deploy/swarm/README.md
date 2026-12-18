@@ -401,7 +401,9 @@ python3 scripts/sepolia-swarmpit.py check
 ```
 
 `status` lists task states. `check` runs a disposable job on the private overlay.
-Exit 20 means both clients have peers and are still syncing. Exit 0 requires
+Exit 20 means both clients have peers and are still syncing. When Reth reports
+a pipeline checkpoint, the command prints the stage and height rounded down
+to 500,000 blocks. This measures progress within that stage. Exit 0 requires
 a recent head, finality past the pruning boundary and a non-optimistic beacon.
 Inspect any other failure in Swarmpit before retrying.
 

@@ -35,6 +35,16 @@ def check():
         return 15
     if int(beacon["head_slot"]) == 0:
         return 16
+    # Swarmpit can expose the task exit status even when logs are unavailable.
+    # Reth's currentBlock can stay at zero until the first pipeline pass.
+    # Each stage has 30 half-million-block bands below shell exit code 126.
+    if isinstance(progress, dict):
+        heights = {stage["name"]: int(stage["block"], 16)
+                   for stage in progress.get("stages", [])}
+        for index, name in enumerate(("Headers", "Bodies", "Execution")):
+            height = heights.get(name, 0)
+            if height and (height < 12_300_000 or name == "Execution"):
+                return 32 + index * 30 + min(height // 500_000, 29)
     if progress is not False or beacon["is_syncing"] or beacon["is_optimistic"]:
         return 20
     head = rpc("eth_getBlockByNumber", ["latest", False])

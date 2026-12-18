@@ -164,7 +164,8 @@ def check(api):
             match = re.fullmatch(r"task: non-zero exit \(([0-9]+)\)", task["status"].get("error") or "")
             require(match is not None, "probe failed to start, inspect retained task")
             code = int(match[1])
-            require(code in (13, 14, 15, 16, 20, 21, 22), f"probe failed with exit {code}, inspect retained task")
+            require(code in (13, 14, 15, 16, 20, 21, 22) or 32 <= code <= 121,
+                    f"probe failed with exit {code}, inspect retained task")
         saved = api.get(path + "/file")
         require(yaml.safe_load(saved["spec"]["compose"]) == spec, "probe specification changed")
         api.request("DELETE", path)
@@ -195,6 +196,11 @@ def main():
         bootstrap(api, args.node_id, HOME / "eez-sepolia")
     if args.command == "check":
         code = check(api)
+        if 32 <= code <= 121:
+            stage, band = divmod(code - 32, 30)
+            label = ("headers", "bodies", "execution")[stage]
+            print(f"Syncing, {label} checkpoint at least {band * 500_000:,}")
+            sys.exit(20)
         print({0: "Sepolia synced", 13: "No execution peers", 14: "No beacon peers",
                15: "Beacon cannot reach execution client", 16: "No beacon head",
                20: "Both clients have peers, sync in progress", 21: "Execution head stale or missing",

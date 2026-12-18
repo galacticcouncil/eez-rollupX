@@ -129,7 +129,13 @@ class CheckTest(unittest.TestCase):
         self.beacon['is_optimistic'] = True
         self.assertEqual(probe.check(), 20)
         self.beacon['is_optimistic'] = False
-        self.methods['eth_syncing'] = {'currentBlock': '0x1'}
+        stages = []
+        self.methods['eth_syncing'] = {'currentBlock': '0x0', 'stages': stages}
         self.assertEqual(probe.check(), 20)
+        for name, code in [('Headers', 45), ('Bodies', 75), ('Execution', 105)]:
+            stages.append({'name': name, 'block': hex(6_500_000)})
+            self.assertEqual(probe.check(), code)
+            stages[-1]['block'] = hex(12_359_707)
+        self.assertEqual(probe.check(), 116)
         self.beacon['el_offline'] = True
         self.assertEqual(probe.check(), 15)

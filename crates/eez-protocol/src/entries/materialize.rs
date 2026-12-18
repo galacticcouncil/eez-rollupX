@@ -413,7 +413,7 @@ fn finalize_trace(
     }
     let mut next_row = 0usize;
     let mut seen_rows = vec![false; entry.expectedL1ToL2Calls.len()];
-    let mut reverted_hashes = vec![None; entry.expectedL1ToL2Calls.len()];
+    let mut nested_hashes = vec![None; entry.expectedL1ToL2Calls.len()];
     let mut nested_frames: Vec<(usize, EntryRollingHash, usize)> = Vec::new();
     let mut region_state: Vec<(EntryRollingHash, usize)> = Vec::new();
     for event in &trace.events {
@@ -460,11 +460,21 @@ fn finalize_trace(
                 next_row = *row_index + 1;
             }
             TraceEvent::NestedEnd => {
-                nested_frames.pop().ok_or_else(|| {
+                let (index, _, _) = nested_frames.pop().ok_or_else(|| {
                     crate::ProtocolError::from(ProtocolErrorKind::InvalidEncoding(
                         "nested end has no open frame".into(),
                     ))
                 })?;
+                let row = &mut entry.expectedL1ToL2Calls[index];
+                let checkpoint = rolling_hash.current();
+                if nested_hashes[index].is_some_and(|previous| previous != checkpoint) {
+                    return Err(ProtocolErrorKind::InvalidEncoding(
+                        "reused nested row has a different execution commitment".into(),
+                    )
+                    .into());
+                }
+                nested_hashes[index] = Some(checkpoint);
+                row.rollingHash = checkpoint;
                 rolling_hash.nested_end();
             }
             TraceEvent::NestedRevert { row_index } => {
@@ -495,14 +505,14 @@ fn finalize_trace(
                     .into());
                 }
                 let hash = rolling_hash.current();
-                if reverted_hashes[*row_index].is_some_and(|previous| previous != hash) {
+                if nested_hashes[*row_index].is_some_and(|previous| previous != hash) {
                     return Err(ProtocolErrorKind::InvalidEncoding(format!(
                         "reused reverted row {row_index} has a different execution commitment"
                     ))
                     .into());
                 }
-                reverted_hashes[*row_index] = Some(hash);
-                row.revertedOrStaticRollingHash = hash;
+                nested_hashes[*row_index] = Some(hash);
+                row.rollingHash = hash;
                 rolling_hash = saved_hash;
                 next_row = saved_cursor;
             }
@@ -1141,8 +1151,7 @@ impl<'a> Materializer<'a> {
                     table.l2_static_entries[index].rollingHash = hash.current()
                 }
                 StaticFrame::Row { entry, row, .. } => {
-                    table.entries[entry].expectedL1ToL2Calls[row].revertedOrStaticRollingHash =
-                        hash.current()
+                    table.entries[entry].expectedL1ToL2Calls[row].rollingHash = hash.current()
                 }
             }
         }
@@ -1189,7 +1198,7 @@ impl<'a> Materializer<'a> {
                 });
                 !pending
                     && row.expectedL1toL2Hash == key
-                    && row.revertedOrStaticRollingHash == hash.current()
+                    && row.rollingHash == hash.current()
                     && row.success == call.outcome.is_success()
                     && row.returnData.as_ref()
                         == call.outcome.return_data().expect("resolved outcome")
@@ -1510,7 +1519,7 @@ impl<'a> Materializer<'a> {
         entry.expectedL1ToL2Calls.push(ExpectedL1ToL2CallSol {
             expectedL1toL2Hash: key,
             l2ToL1Calls: Vec::new(),
-            revertedOrStaticRollingHash: B256::ZERO,
+            rollingHash: B256::ZERO,
             success: call.outcome.is_success(),
             returnData: Bytes::copy_from_slice(
                 call.outcome
@@ -1627,7 +1636,7 @@ mod tests {
     use alloy_sol_types::SolValue;
 
     use super::*;
-    use crate::abi::{EtherDeltaSol, RootUpdateSol};
+    use crate::abi::{EtherBalanceSol, RootUpdateSol};
 
     fn action(
         index: usize,
@@ -1714,10 +1723,7 @@ mod tests {
                 .iter()
                 .find(|row| row.returnData.as_ref() == [2])
                 .unwrap();
-            assert_ne!(
-                rows[0].revertedOrStaticRollingHash,
-                different.revertedOrStaticRollingHash
-            );
+            assert_ne!(rows[0].rollingHash, different.rollingHash);
             assert_eq!(rows[0].expectedL1toL2Hash, rows[1].expectedL1toL2Hash);
             assert_eq!(
                 batches[&origin].batch.entries[0].expectedL1ToL2Calls.len(),
@@ -1729,7 +1735,7 @@ mod tests {
                 rollupId: l2.0,
                 currentRoot: B256::with_last_byte(0x51),
                 newRoot: B256::with_last_byte(0x52),
-                etherDelta: EtherDeltaSol::ZERO,
+                newEtherBalance: EtherBalanceSol::ZERO,
             });
             finalize_l1_entry_traces(&mut l1.batch, &l1.entry_traces).expect("finalize L1");
             let direction = if origin.is_mainnet() {
@@ -1758,7 +1764,7 @@ mod tests {
                         "callback has no matching row"
                     }
                     1 => {
-                        rows[0].revertedOrStaticRollingHash = B256::with_last_byte(0xff);
+                        rows[0].rollingHash = B256::with_last_byte(0xff);
                         "callback results differ from the row rolling hash"
                     }
                     2 => {
@@ -1808,7 +1814,7 @@ mod tests {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(0x11),
             newRoot: B256::with_last_byte(0x11),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut l1.batch, &l1.entry_traces)
             .expect("finalize failed inbound root");
@@ -1904,7 +1910,7 @@ mod tests {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(0x51),
             newRoot: B256::with_last_byte(0x52),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut l1.batch, &l1.entry_traces)
             .expect("finalize state-dependent L1 trace");
@@ -1984,7 +1990,7 @@ mod tests {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(0x61),
             newRoot: B256::with_last_byte(0x62),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut l1.batch, &l1.entry_traces)
             .expect("finalize grouped L1 host");
@@ -2119,7 +2125,7 @@ mod tests {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(0x71),
             newRoot: B256::with_last_byte(0x72),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut l1.batch, &l1.entry_traces).expect("finalize rollback host");
         let mut expected =
@@ -2205,7 +2211,7 @@ mod tests {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(0x81),
             newRoot: B256::with_last_byte(0x82),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut host.batch, &host.entry_traces).unwrap();
         let sources: Vec<_> = source
@@ -2279,7 +2285,7 @@ mod tests {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(0x81),
             newRoot: B256::with_last_byte(0x82),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut l1.batch, &l1.entry_traces)
             .expect("finalize rollback retry host");
@@ -2319,7 +2325,7 @@ mod tests {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(0x91),
             newRoot: B256::with_last_byte(0x92),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut l1.batch, &l1.entry_traces)
             .expect("finalize nested rollback retry");
@@ -2371,7 +2377,7 @@ mod tests {
                 rollupId: 1,
                 currentRoot: B256::with_last_byte(1),
                 newRoot: B256::with_last_byte(2),
-                etherDelta: EtherDeltaSol::ZERO,
+                newEtherBalance: EtherBalanceSol::ZERO,
             });
             finalize_l1_entry_traces(&mut source.batch, &source.entry_traces).unwrap();
             assert_eq!(target.batch.entries[0].expectedL1ToL2Calls.len(), 1);
@@ -2531,7 +2537,7 @@ mod tests {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(0x71),
             newRoot: B256::with_last_byte(0x72),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut l1.batch, &l1.entry_traces)
             .expect("finalize failed nested row");
@@ -2555,7 +2561,7 @@ mod tests {
         );
         let mut reverted = expected.clone();
         reverted.nested_begin(source_call_hash(&calls[2]));
-        assert_eq!(row.revertedOrStaticRollingHash, reverted.current());
+        assert_eq!(row.rollingHash, reverted.current());
         expected.call_end(true, calls[1].outcome.return_data().unwrap());
         assert_eq!(entry.rollingHash, expected.current());
 
@@ -2573,7 +2579,7 @@ mod tests {
         );
 
         let mut tampered = entry.clone();
-        tampered.expectedL1ToL2Calls[0].revertedOrStaticRollingHash = B256::repeat_byte(0xee);
+        tampered.expectedL1ToL2Calls[0].rollingHash = B256::repeat_byte(0xee);
         crate::entries::verify_nested_pair(
             &tampered,
             &l2_output.batch.entries[0],
@@ -2614,7 +2620,7 @@ mod tests {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(0xa1),
             newRoot: B256::with_last_byte(0xa2),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut l1.batch, &l1.entry_traces)
             .expect("finalize L2-origin nested retry");
@@ -2680,7 +2686,7 @@ mod tests {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(0xb1),
             newRoot: B256::with_last_byte(0xb2),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut l1.batch, &l1.entry_traces)
             .expect("finalize failed L2 callback");
@@ -2719,7 +2725,7 @@ mod tests {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(0xd1),
             newRoot: B256::with_last_byte(0xd2),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut l1.batch, &l1.entry_traces)
             .expect("finalize naturally failed L2 root");
@@ -2766,7 +2772,7 @@ mod tests {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(0xc1),
             newRoot: B256::with_last_byte(0xc2),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut l1.batch, &l1.entry_traces)
             .expect("finalize naturally failed outbound callback");
@@ -2848,7 +2854,7 @@ mod tests {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(0xd1),
             newRoot: B256::with_last_byte(0xd2),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut host.batch, &host.entry_traces).expect("finalize host");
         let [static_entry] =
@@ -2909,7 +2915,7 @@ mod tests {
         assert!(row.success);
         assert_eq!(row.returnData.as_ref(), [0x41]);
         assert!(row.l2ToL1Calls.is_empty());
-        assert_eq!(row.revertedOrStaticRollingHash, B256::ZERO);
+        assert_eq!(row.rollingHash, B256::ZERO);
         // The static row does not fold into the host hash.
         rolling.call_end(true, &[0x40]);
         assert_eq!(host.rollingHash, rolling.current());
@@ -2982,7 +2988,7 @@ mod tests {
                 rollupId: l2.0,
                 currentRoot: B256::with_last_byte(0xd1),
                 newRoot: B256::with_last_byte(0xd2),
-                etherDelta: EtherDeltaSol::ZERO,
+                newEtherBalance: EtherBalanceSol::ZERO,
             });
             finalize_l1_entry_traces(&mut host.batch, &host.entry_traces).expect("finalize host");
             let rows = &host.batch.entries[0].expectedL1ToL2Calls;
@@ -3063,7 +3069,7 @@ mod tests {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(0xd1),
             newRoot: B256::with_last_byte(0xd2),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut l1.batch, &l1.entry_traces)
             .expect("finalize L2 static root host");
@@ -3127,7 +3133,7 @@ mod tests {
                 rollupId: 1,
                 currentRoot: B256::with_last_byte(1),
                 newRoot: B256::with_last_byte(2),
-                etherDelta: EtherDeltaSol::ZERO,
+                newEtherBalance: EtherBalanceSol::ZERO,
             });
             finalize_l1_entry_traces(&mut host.batch, &host.entry_traces).unwrap();
             let sources = source
@@ -3174,7 +3180,7 @@ mod tests {
                 rollupId: l2.0,
                 currentRoot: B256::with_last_byte(1),
                 newRoot: B256::with_last_byte(2),
-                etherDelta: EtherDeltaSol::ZERO,
+                newEtherBalance: EtherBalanceSol::ZERO,
             });
             finalize_l1_entry_traces(&mut host.batch, &host.entry_traces)
                 .expect("finalize mixed source");
@@ -3229,13 +3235,13 @@ mod tests {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(0xe1),
             newRoot: B256::with_last_byte(0xe2),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut l1.batch, &l1.entry_traces)
             .expect("finalize nested static callback");
 
         let row = &l2_output.batch.entries[0].expectedL1ToL2Calls[0];
-        assert_eq!(row.revertedOrStaticRollingHash, B256::ZERO);
+        assert_eq!(row.rollingHash, B256::ZERO);
         assert!(row.l2ToL1Calls.is_empty());
         assert!(l1.batch.entries[0].l2ToL1Calls[0].isStatic);
 

@@ -12,7 +12,7 @@ use alloy_sol_types::SolValue as _;
 use eez_control_rpc::v2::prover_client::ProverClient;
 use eez_control_rpc::v2::{BlockWitness, ExecutionWitness, prove_failure};
 use eez_control_rpc::v2::{Proof, SettlementInput as WireSettlement};
-use eez_protocol::abi::{EtherDeltaSol, ExecutionEntrySol, L2ToL1CallSol, RootUpdateSol};
+use eez_protocol::abi::{EtherBalanceSol, ExecutionEntrySol, L2ToL1CallSol, RootUpdateSol};
 use eez_protocol::blob_semantics::SemanticTransaction;
 use eez_protocol::{CallMode, ExecutedAction, ExecutionOutcome, RollupId};
 use reth_primitives_traits::BlockBody as _;
@@ -221,7 +221,6 @@ fn anchor_batch() -> eez_protocol::EvmBatch {
 
 fn anchor_batch_for(rollup_id: u64) -> eez_protocol::EvmBatch {
     let mut batch = eez_protocol::EvmBatch {
-        blockNumber: u64::MAX,
         expectedRootPerRollup: vec![eez_protocol::abi::ExpectedRootPerRollupSol {
             rollupId: rollup_id,
             root: B256::repeat_byte(0x04),
@@ -233,7 +232,7 @@ fn anchor_batch_for(rollup_id: u64) -> eez_protocol::EvmBatch {
             rollupId: rollup_id,
             currentRoot: B256::ZERO,
             newRoot: B256::ZERO,
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         }],
         proxyEntryHash: B256::ZERO,
         destinationRollupId: rollup_id,
@@ -247,6 +246,7 @@ fn anchor_batch_for(rollup_id: u64) -> eez_protocol::EvmBatch {
     batch.proofSystems = vec![test_proof_system()];
     batch.rollupIdsWithProofSystems = vec![eez_protocol::abi::RollupIdWithProofSystemsSol {
         rollupId: rollup_id,
+        builderData: eez_protocol::abi::RollupIdWithProofSystemsSol::builder_data(u64::MAX),
         proofSystemIndexes: vec![0],
     }];
     eez_protocol::entries::finalize_l1_rolling_hashes(&mut batch).unwrap();
@@ -329,7 +329,7 @@ fn outbound_case_with_callback_value(
     let block_hash = B256::repeat_byte(0x05);
     let mut batch = outbound_batch(parent_hash, parent_hash, block_hash);
     batch.entries[1].l2ToL1Calls[0].value = value;
-    batch.entries[1].rootUpdates[0].etherDelta = -EtherDeltaSol::from(value);
+    batch.entries[0].rootUpdates[0].newEtherBalance = EtherBalanceSol::from(value);
     eez_protocol::entries::finalize_l1_rolling_hashes(&mut batch).unwrap();
     let call = &batch.entries[1].l2ToL1Calls[0];
     let call_hash = eez_protocol::l2_outbound_call_hash(
@@ -426,7 +426,7 @@ fn mixed_outbound_inbound_case() -> (eez_protocol::EvmBatch, Vec<u8>, B256) {
     batch.entries[1].rootUpdates[0].newRoot = outbound_prefix_hash;
     inbound_entry.rootUpdates[0].currentRoot = outbound_prefix_hash;
     inbound_entry.rootUpdates[0].newRoot = final_block_hash;
-    inbound_entry.rootUpdates[0].etherDelta = EtherDeltaSol::from(value);
+    inbound_entry.rootUpdates[0].newEtherBalance = EtherBalanceSol::from(value);
     inbound_entry.proxyEntryHash = inbound_call_hash;
     inbound_entry.returnData = return_data;
     batch.entries.push(inbound_entry);
@@ -670,7 +670,7 @@ fn recompute_window_public_inputs_for_state(state: &ServiceState, window: &[Wind
             target_timestamp: posting.target_timestamp,
         },
         None => eez_protocol::l1_history::EvidenceAnchor::Historical {
-            number: batch.blockNumber,
+            number: batch.anchor_selector().unwrap(),
             hash: endpoint.hash_slow(),
         },
     };

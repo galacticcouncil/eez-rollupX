@@ -10,7 +10,7 @@ use std::{fs, path::PathBuf};
 use alloy_primitives::{Address, B256, Bytes, U256, hex, keccak256};
 use alloy_sol_types::{SolValue, sol};
 use eez_protocol::abi::{
-    EtherDeltaSol, ExecutionEntrySol, ExpectedRootPerRollupSol, RootUpdateSol,
+    EtherBalanceSol, ExecutionEntrySol, ExpectedRootPerRollupSol, RootUpdateSol,
     StaticExecutionEntrySol,
 };
 use eez_protocol::public_inputs::{
@@ -149,7 +149,7 @@ fn execution_entry_encoding_matches_pinned_solidity() {
             rollupId: 1,
             currentRoot: B256::from(U256::from(0x1111)),
             newRoot: B256::from(U256::from(0x2222)),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         }],
         proxyEntryHash: B256::from(U256::from(0x3333)),
         l2ToL1Calls: Vec::new(),

@@ -118,7 +118,7 @@ its Solidity implementation/tests and the applicable fork contract:
   finalize a copy; continuing execution and FIFO observations use the unfinalized
   prefix. Never let checkpoint projection conceal an invalid terminal state root. Never clean between a load and its signed user
   or inside callbacks. Keep speculative group cursors with rollback state and
-  RPC validation-contract-10 semantics consistent across all execution paths;
+  RPC validation-contract-11 semantics consistent across all execution paths;
   the deployed signing domain remains 7.
   Preserve history, execution and ownership invariants and keep owning runtime
   specifications, identities and fixtures consistent.
@@ -204,7 +204,7 @@ its Solidity implementation/tests and the applicable fork contract:
   Keep the [validation identity](crates/eez-control-rpc/VALIDATION_IDENTITY.md)
   language-neutral. One `VALIDATION_VERSION` covers identity encoding, canonical
   JSON and validation semantics; there are no separately selectable runtime versions.
-  RPC validation version 10 is distinct from the unchanged on-chain signing domain 7;
+  RPC validation version 11 is distinct from the unchanged on-chain signing domain 7;
   follow the validation identity specification for coordinated upgrades.
   Use the pinned Core `Rollup` unchanged. Its registered vkey binds the single
   `NetworkProfile` under `EEZ_ROLLUPX_NETWORK_PROFILE_V1`; see the identity
@@ -254,7 +254,7 @@ its Solidity implementation/tests and the applicable fork contract:
   Cargo's `eez-control-rpc` build generates `$OUT_DIR/prove.v2.rs` using `protoc`; the
   [include module](crates/eez-control-rpc/src/generated.rs) loads it. Regenerate
   with `cargo +1.96.0 check --locked -p eez-control-rpc`; do not hand-edit the output.
-- The core pin tracks published `feature/e2e_edge_cases`. Deploy the unchanged
+- The core pin is the published `v0.1.0` release. Deploy the unchanged
   [Core Rollup manager](eez-core-protocol/src/rollupContract/Rollup.sol) with its
   original four-argument initializer. The registered key binds the network profile;
   Core supplies only the anchor timestamp/hash context. Follow the
@@ -265,7 +265,7 @@ its Solidity implementation/tests and the applicable fork contract:
   then run
   `bash scripts/update-eezl2-genesis.sh --check`. The script updates the production
   base `genesis.json` (predeploys only, with EEZL2 as an `EEZProxy`, its
-  implementation and ProxyAdmin, plus the initialized FeeVault transparent proxy,
+  implementation, bytecode provider and ProxyAdmin, plus the initialized FeeVault transparent proxy,
   locked implementation and dedicated ProxyAdmin, at fixed addresses; it fails if
   that file allocates ETH), the
   development base `genesis.dev.json` (public test accounts; Kurtosis and Chiado
@@ -326,7 +326,8 @@ exit as full coverage.
 
 ### Source-based process tests
 
-For local core tests, retain these explicit exclusions and report them as
+For local Core tests use the pinned submodule’s CI Foundry 1.8.3. Foundry 1.7.1
+fails its isolated gas and blob tests. Keep 1.7.1 for fork builds. Retain these explicit exclusions and report them as
 exclusions, not coverage:
 
 ```bash

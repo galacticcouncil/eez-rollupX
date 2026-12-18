@@ -53,10 +53,10 @@ template:
         run}
     protocol_out:
       external: true
-      name: __NAMESPACE__-protocol-84a5b520-out
+      name: __NAMESPACE__-protocol-353a45e9-out
     protocol_cache:
       external: true
-      name: __NAMESPACE__-protocol-84a5b520-cache
+      name: __NAMESPACE__-protocol-353a45e9-cache
   networks:
     l1:
       external: true

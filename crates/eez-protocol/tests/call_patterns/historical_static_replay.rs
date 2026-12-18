@@ -2,7 +2,7 @@ use alloy_consensus::{SignableTransaction, TxEnvelope, TxLegacy};
 use alloy_eips::Encodable2718;
 use alloy_primitives::{Address, B256, Bytes, Signature, TxKind, U256};
 use alloy_sol_types::SolValue;
-use eez_protocol::abi::{EtherDeltaSol, ExecutionEntrySol, RootUpdateSol};
+use eez_protocol::abi::{EtherBalanceSol, ExecutionEntrySol, RootUpdateSol};
 use eez_protocol::blob_semantics::{ReconstructionActions, SemanticTransaction};
 use eez_protocol::entries::{finalize_l1_entry_traces, verify_outbound_source_group};
 use eez_protocol::system_tx::OutboundSourceEntry;
@@ -32,7 +32,7 @@ fn update(marker: u8) -> RootUpdateSol {
         rollupId: 1,
         currentRoot: B256::with_last_byte(marker),
         newRoot: B256::with_last_byte(marker + 1),
-        etherDelta: EtherDeltaSol::ZERO,
+        newEtherBalance: EtherBalanceSol::ZERO,
     }
 }
 #[test]

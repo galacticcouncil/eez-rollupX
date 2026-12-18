@@ -8,14 +8,24 @@ use reth_trie_common::{HashBuilder, Nibbles, proof::ProofRetainer};
 use std::sync::Arc;
 
 pub(crate) fn l1_spec() -> Arc<reth_chainspec::ChainSpec> {
-    let mut genesis: alloy_genesis::Genesis = serde_json::from_slice(
+    l1_spec_for("native-offline-bidirectional")
+}
+
+fn load_genesis(directory: &str, file: &str) -> alloy_genesis::Genesis {
+    serde_json::from_slice(
         &std::fs::read(
             super::manifest_dir()
-                .join("tests/fixtures/native-offline-bidirectional/l1-genesis.json"),
+                .join("tests/fixtures")
+                .join(directory)
+                .join(file),
         )
         .unwrap(),
     )
-    .unwrap();
+    .unwrap()
+}
+
+pub(crate) fn l1_spec_for(directory: &str) -> Arc<reth_chainspec::ChainSpec> {
+    let mut genesis = load_genesis(directory, "l1-genesis.json");
     genesis.timestamp = 68;
     Arc::new(reth_chainspec::ChainSpec::from(genesis))
 }
@@ -32,15 +42,12 @@ pub(crate) fn l1_headers() -> Vec<Vec<u8>> {
 }
 
 pub(crate) fn genesis() -> alloy_genesis::Genesis {
-    let mut genesis: alloy_genesis::Genesis = serde_json::from_slice(
-        &std::fs::read(
-            super::manifest_dir()
-                .join("tests/fixtures/native-offline-bidirectional/l2-genesis.json"),
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    let l1 = l1_spec();
+    genesis_for("native-offline-bidirectional")
+}
+
+pub(crate) fn genesis_for(directory: &str) -> alloy_genesis::Genesis {
+    let mut genesis = load_genesis(directory, "l2-genesis.json");
+    let l1 = l1_spec_for(directory);
     let reference = l1.genesis_header();
     genesis.timestamp = 80;
     genesis.config.extra_fields.insert("rollupX".into(), serde_json::json!({

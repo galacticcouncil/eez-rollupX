@@ -126,6 +126,7 @@ fn production_base_genesis_allocates_no_eth_and_keeps_required_predeploys() {
     let mut expected = vec![
         EEZL2_ADDRESS,
         EEZL2_GENESIS_IMPLEMENTATION_ADDRESS,
+        EEZL2_GENESIS_IMPLEMENTATION_ADDRESS.create(1),
         proxy_admin,
         alloy_eips::eip2935::HISTORY_STORAGE_ADDRESS,
         eez_protocol::l1_history::HISTORY_ADDRESS,

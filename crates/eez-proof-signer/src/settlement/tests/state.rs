@@ -131,18 +131,13 @@ fn accepts_only_a_canonical_anchor_for_an_empty_settling_block() {
 }
 
 #[test]
-fn canonical_anchor_requires_a_zero_ether_delta() {
+fn canonical_anchor_accepts_the_registry_balance() {
     let root = B256::ZERO;
     let settling = settling_with_effect_candidates(Vec::new());
-    for claimed in [EtherDeltaSol::ONE, -EtherDeltaSol::ONE] {
+    for claimed in [EtherBalanceSol::ONE, EtherBalanceSol::MAX] {
         let mut batch = state_chain(&[root, root]);
-        batch.entries[0].rootUpdates[0].etherDelta = claimed;
-        assert_eq!(
-            verify_effect_prefix(&batch, root, &[], &settling).err(),
-            Some(EffectPrefixError::NonZeroAnchorEtherDelta {
-                claimed: I256::from(claimed),
-            })
-        );
+        batch.entries[0].rootUpdates[0].newEtherBalance = claimed;
+        verify_effect_prefix(&batch, root, &[], &settling).unwrap();
     }
 }
 
@@ -284,6 +279,11 @@ fn failed_lookup_is_a_noop_without_an_effect_or_checkpoint() {
     let facts = verify_effect_prefix(&batch, pre_settling, &[], &settling).unwrap();
 
     assert_eq!((facts.inbound_count(), facts.outbound_count()), (0, 0));
+    batch.entries[1].rootUpdates[0].newEtherBalance = EtherBalanceSol::ONE;
+    assert_eq!(
+        verify_effect_prefix(&batch, pre_settling, &[], &settling).err(),
+        Some(EffectPrefixError::LookupBalanceMismatch { entry_index: 1 })
+    );
 }
 
 #[test]
@@ -364,16 +364,15 @@ fn duplicate_roots_cannot_hide_reordered_effect_kinds() {
         &[ClaimedEntryShape::Outbound, ClaimedEntryShape::Inbound],
     );
     // The duplicated checkpoint is intentional in this adversarial fixture.
-    // A nonzero delta keeps the second entry effect-shaped rather than the
-    // exact zero-value lookup-only shape.
-    valid.entries[2].rootUpdates[0].etherDelta = EtherDeltaSol::ONE;
+    // A callback distinguishes this applying entry from a no-op lookup.
+    valid.entries[2].l2ToL1Calls.push(l2_to_l1_call());
     assert!(verify_effect_prefix(&valid, pre_settling, &checkpoints, &settling).is_ok());
 
     let mut reordered = effect_batch(
         &[anchor, pre_settling, duplicate, duplicate],
         &[ClaimedEntryShape::Inbound, ClaimedEntryShape::Outbound],
     );
-    reordered.entries[1].rootUpdates[0].etherDelta = EtherDeltaSol::ONE;
+    reordered.entries[1].rootUpdates[0].newEtherBalance = EtherBalanceSol::ONE;
     assert_eq!(
         verify_effect_prefix(&reordered, pre_settling, &checkpoints, &settling,).err(),
         Some(EffectPrefixError::EffectKindMismatch {

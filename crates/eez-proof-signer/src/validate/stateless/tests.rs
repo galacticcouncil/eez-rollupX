@@ -1474,9 +1474,18 @@ fn execution_must_produce_the_state_root_committed_by_the_header() {
 #[test]
 fn corrupt_witness_data_is_rejected_by_stateless() {
     let mut input = fixture_input();
-    let mut node = input.witness.state[0].to_vec();
+    // Witnesses may contain unused nodes. Corrupt the required root by
+    // commitment rather than relying on the capture's trie traversal order.
+    let parent: Header = alloy_rlp::decode_exact(input.witness.headers.last().unwrap()).unwrap();
+    let root = input
+        .witness
+        .state
+        .iter_mut()
+        .find(|raw| alloy_primitives::keccak256(raw.as_ref()) == parent.state_root)
+        .unwrap();
+    let mut node = root.to_vec();
     node[0] ^= 0x01;
-    input.witness.state[0] = node.into();
+    *root = node.into();
     assert!(matches!(
         Backend::new(fixture_genesis(), TEST_SYSTEM_ADDRESS).validate(&[input]),
         Err(ValidationError::Rejected(_))

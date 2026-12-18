@@ -77,7 +77,7 @@ impl OfflineDeployment {
                 .map_err(|e| e.0)?,
         );
         let end = history.endpoint().map_err(|e| e.0)?;
-        let (anchor, eligibility_timestamp) = match (batch.blockNumber, posting) {
+        let (anchor, eligibility_timestamp) = match (batch.anchor_selector()?, posting) {
             (u64::MAX, Some(posting)) => {
                 posting.validate().map_err(|_| "invalid posting context")?;
                 if alloy_primitives::U256::from(posting.chain_id) != self.profile.l1ChainId {

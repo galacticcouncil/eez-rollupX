@@ -254,7 +254,7 @@ fn value_projection_entry(
         rollupId: rollup.0,
         currentRoot: B256::ZERO,
         newRoot: B256::ZERO,
-        etherDelta: crate::abi::EtherDeltaSol::ZERO,
+        newEtherBalance: crate::abi::EtherBalanceSol::ZERO,
     }];
     let mut batch = EvmBatch {
         entries: vec![entry],
@@ -632,7 +632,7 @@ mod tests {
 
     use super::*;
     use crate::ExecutionOutcome;
-    use crate::abi::{EtherDeltaSol, RootUpdateSol};
+    use crate::abi::{EtherBalanceSol, RootUpdateSol};
 
     fn record(target: RollupId, source: RollupId) -> ExecutedAction {
         ExecutedAction {
@@ -658,7 +658,7 @@ mod tests {
             rollupId: rollup_id,
             currentRoot: current_root,
             newRoot: B256::with_last_byte(0xff),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         }
     }
 

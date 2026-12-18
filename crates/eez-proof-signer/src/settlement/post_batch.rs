@@ -316,10 +316,10 @@ fn validate_public_input_structure(
         )));
     }
 
-    if batch.blockNumber == 0 {
+    let selector = batch.anchor_selector().map_err(invalid_structure)?;
+    if selector == 0 {
         return Err(invalid_structure(format!(
-            "blockNumber must identify actual-parent or a historical anchor, got {}",
-            batch.blockNumber
+            "builderData must identify actual-parent or a historical anchor, got {selector}"
         )));
     }
     if batch.bindMsgSenderInPublicInput {

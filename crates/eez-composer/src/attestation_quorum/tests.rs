@@ -174,7 +174,6 @@ fn registered(provers: &[Arc<ScriptedAttester>], threshold: usize) -> QuorumRegi
 
 fn context() -> ProvingContext {
     let mut batch = EvmBatch {
-        blockNumber: u64::MAX,
         ..Default::default()
     };
     batch.expectedRootPerRollup = vec![eez_protocol::abi::ExpectedRootPerRollupSol {

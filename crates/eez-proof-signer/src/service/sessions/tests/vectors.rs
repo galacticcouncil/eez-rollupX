@@ -1212,7 +1212,8 @@ fn make_case(name: &str) -> Value {
                         Code::InvalidArgument
                     }
                     2 => {
-                        batch.blockNumber = 0;
+                        batch.rollupIdsWithProofSystems[0].builderData =
+                            alloy_primitives::B256::ZERO;
                         Code::FailedPrecondition
                     }
                     3 => {

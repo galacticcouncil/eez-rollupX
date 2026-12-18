@@ -233,7 +233,7 @@ fn strict_inbound_observation_rejects_unbound_envelope_fields() {
         .push(ExpectedOutgoingCrossChainCallSol {
             expectedOutgoingHash: B256::repeat_byte(0x31),
             incomingCalls: vec![nested],
-            revertedOrStaticRollingHash: B256::ZERO,
+            rollingHash: B256::ZERO,
             success: true,
             returnData: Bytes::new(),
         });

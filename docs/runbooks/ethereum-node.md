@@ -1,7 +1,8 @@
 # Run a Composer on Ethereum (mainnet, Hoodi or Sepolia)
 
-**Sepolia** requires [RPC validation version 10](../../crates/eez-control-rpc/VALIDATION_IDENTITY.md)
-for Amsterdam headers beginning at block 11,856,337. The [Swarm setup](../../deploy/swarm/README.md#sepolia-l1-sync)
+**Sepolia** requires Amsterdam header support from block 11,856,337. Use
+[RPC validation version 11](../../crates/eez-control-rpc/VALIDATION_IDENTITY.md)
+with Core v0.1.0. The [Swarm setup](../../deploy/swarm/README.md#sepolia-l1-sync)
 prepares L1 independently. Live rollup settlement still requires qualification.
 
 **Scope.** Start and check the packaged Composer, proof signer and Lighthouse for

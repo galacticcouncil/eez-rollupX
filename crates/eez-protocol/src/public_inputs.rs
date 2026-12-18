@@ -173,7 +173,7 @@ pub enum PublicInputsError {
     /// The batch selector must agree with its checked evidence mode.
     #[error("batch selector {block_number} differs from the Core Rollup context")]
     UnsupportedBlockNumber {
-        /// Unsupported `batch.blockNumber` value.
+        /// Unsupported `builderData` selector value.
         block_number: u64,
     },
     /// Sender-bound public inputs require the actual transaction sender.
@@ -269,9 +269,12 @@ pub fn public_inputs_hashes_with_keys(
     if keys.len() != batch.proofSystems.len() {
         return Err(PublicInputsError::InvalidL1Context);
     }
-    if batch.blockNumber != context.selector() {
+    let selector = batch
+        .anchor_selector()
+        .map_err(|_| PublicInputsError::InvalidL1Context)?;
+    if selector != context.selector() {
         return Err(PublicInputsError::UnsupportedBlockNumber {
-            block_number: batch.blockNumber,
+            block_number: selector,
         });
     }
     if batch.bindMsgSenderInPublicInput {
@@ -521,7 +524,6 @@ mod tests {
     fn carrier_batch() -> crate::abi::EvmBatch {
         use crate::abi::RollupIdWithProofSystemsSol;
         let mut batch = crate::abi::EvmBatch {
-            blockNumber: u64::MAX,
             expectedRootPerRollup: vec![crate::abi::ExpectedRootPerRollupSol {
                 rollupId: 1,
                 root: B256::repeat_byte(0x33),
@@ -531,6 +533,7 @@ mod tests {
         };
         batch.rollupIdsWithProofSystems = vec![RollupIdWithProofSystemsSol {
             rollupId: 1,
+            builderData: crate::abi::RollupIdWithProofSystemsSol::builder_data(u64::MAX),
             proofSystemIndexes: vec![0],
         }];
         batch
@@ -599,7 +602,8 @@ mod tests {
             public_inputs_hashes(&batch, vkey, historical),
             Err(PublicInputsError::UnsupportedBlockNumber { .. })
         ));
-        batch.blockNumber = 99;
+        batch.rollupIdsWithProofSystems[0].builderData =
+            crate::abi::RollupIdWithProofSystemsSol::builder_data(99);
         assert_ne!(
             actual,
             public_inputs_hashes(&batch, vkey, historical).unwrap()[0]
@@ -684,7 +688,8 @@ mod tests {
         let vkey = B256::repeat_byte(0x42);
 
         let mut batch = carrier_batch();
-        batch.blockNumber = 7;
+        batch.rollupIdsWithProofSystems[0].builderData =
+            crate::abi::RollupIdWithProofSystemsSol::builder_data(7);
         assert!(matches!(
             public_inputs_hashes(&batch, vkey, context()),
             Err(PublicInputsError::UnsupportedBlockNumber { block_number: 7 })

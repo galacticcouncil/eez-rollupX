@@ -25,20 +25,16 @@ const PROXY: Code = Code {
     hash: b256!("2711c709cbaba3ef6ca5c08eb27c4f009b3479c1489e1098e3928ec7b924c6a4"),
 };
 const REGISTRY: Code = Code {
-    length: 23889,
-    immutables: &[2282, 3071, 10421],
-    // CrossChainProxy initcode embeds an IPFS metadata hash whose source paths
-    // vary by build directory. Mask only that 32-byte hash, not its CBOR framing
-    // or executable instructions. Real setup still uses the deployed initcode
-    // and its actual CREATE2 addresses; recognition never rewrites execution.
-    metadata_hashes: &[23750],
-    hash: b256!("4002bf893eb71b85237faebb323218a4c9a1e33b77535639241e00feace3b650"),
+    length: 22703,
+    immutables: &[3233, 3371, 4962, 11453, 20117],
+    metadata_hashes: &[],
+    hash: b256!("876aba727c5b794b8b050f335c32bf554ff16261c83f8a8f66c9c956c6053c38"),
 };
 const ROLLUP: Code = Code {
-    length: 3295,
-    immutables: &[1015, 1751, 2266],
+    length: 3300,
+    immutables: &[1015, 1751, 2197],
     metadata_hashes: &[],
-    hash: b256!("9c9892a76f48f4bba2350419d252b709ef599d4128c32927980cdc72d9915a0b"),
+    hash: b256!("d1c9c955a6eb489d26212697d9673fa6b157d946a0610cc25b1d90c503ef579b"),
 };
 // contracts/src/ECDSAProofSystem.sol, used by the Chiado and Kurtosis networks.
 const VERIFIER: Code = Code {
@@ -56,12 +52,12 @@ const PROTOCOL_VERIFIER: Code = Code {
     metadata_hashes: &[],
     hash: b256!("1d1d49bdc9b5871658c0c181abdded35d730b14fb9fdd4b802e32ce792eb02e4"),
 };
-// contracts/src/EEZPostBatcher.sol at fork ab6e44c, same compiler profile.
+// contracts/src/EEZPostBatcher.sol with Core v0.1.0, same compiler profile.
 const POST_BATCHER: Code = Code {
-    length: 4828,
-    immutables: &[157, 222, 1031, 3141],
+    length: 4811,
+    immutables: &[90, 159, 1031, 3126],
     metadata_hashes: &[],
-    hash: b256!("b9ede5d6a14473b896fe72b193f500250998ab99c9d3e65ad2c7153df35b61d1"),
+    hash: b256!("7787a8954904e34b51ace93eccc3ab67860d139205b6286007805351e0868192"),
 };
 
 fn supports_ecdsa(code: &[u8]) -> bool {

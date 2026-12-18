@@ -1,6 +1,6 @@
 //! A restored source cursor reuses one complete callback program.
 use alloy_primitives::{Address, B256, Bytes, U256};
-use eez_protocol::abi::{EtherDeltaSol, RootUpdateSol};
+use eez_protocol::abi::{EtherBalanceSol, RootUpdateSol};
 use eez_protocol::entries::{finalize_l1_entry_traces, verify_outbound_source_group};
 use eez_protocol::system_tx::OutboundSourceEntry;
 use eez_protocol::{CallMode, ExecutedAction, ExecutionOutcome, RollupId, materialize_actions};
@@ -52,7 +52,7 @@ fn verify_retry(natural_failure: bool, retry: bool) {
         rollupId: 1,
         currentRoot: B256::with_last_byte(1),
         newRoot: B256::with_last_byte(2),
-        etherDelta: EtherDeltaSol::ZERO,
+        newEtherBalance: EtherBalanceSol::ZERO,
     });
     finalize_l1_entry_traces(&mut host.batch, &host.entry_traces).unwrap();
     let sources = composition
@@ -116,7 +116,7 @@ fn naturally_failed_root_retry_accepts_one_reused_callback_program_control() {
         rollupId: 1,
         currentRoot: B256::with_last_byte(1),
         newRoot: B256::with_last_byte(2),
-        etherDelta: EtherDeltaSol::ZERO,
+        newEtherBalance: EtherBalanceSol::ZERO,
     });
     finalize_l1_entry_traces(&mut host.batch, &host.entry_traces).unwrap();
     assert_eq!(host.batch.entries[0].l2ToL1Calls.len(), 2);
@@ -174,7 +174,7 @@ fn verify_actions(calls: Vec<ExecutedAction>) {
         rollupId: 1,
         currentRoot: B256::with_last_byte(1),
         newRoot: B256::with_last_byte(2),
-        etherDelta: EtherDeltaSol::ZERO,
+        newEtherBalance: EtherBalanceSol::ZERO,
     });
     finalize_l1_entry_traces(&mut host.batch, &host.entry_traces).unwrap();
     let sources = c

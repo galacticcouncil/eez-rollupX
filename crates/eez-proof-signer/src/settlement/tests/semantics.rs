@@ -371,7 +371,7 @@ fn native_lookup_semantics_bind_results_without_an_l2_effect() {
             rollupId: 1,
             currentRoot: root,
             newRoot: root,
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         }];
         eez_protocol::entries::finalize_l1_entry_traces(
             &mut materialized.source.batch,
@@ -485,7 +485,7 @@ fn failed_lookup_binds_complete_callback_table_before_replay() {
         rollupId: 1,
         currentRoot: root,
         newRoot: root,
-        etherDelta: EtherDeltaSol::ZERO,
+        newEtherBalance: EtherBalanceSol::ZERO,
     }];
     eez_protocol::entries::finalize_l1_entry_traces(
         &mut materialized.source.batch,

@@ -7,7 +7,7 @@
 use alloy_primitives::{Address, B256, Bytes};
 use alloy_sol_types::{SolCall, SolValue};
 use eez_protocol::abi::{
-    EtherDeltaSol, ExecutionEntrySol, ExpectedRootPerRollupSol, RollupIdWithProofSystemsSol,
+    EtherBalanceSol, ExecutionEntrySol, ExpectedRootPerRollupSol, RollupIdWithProofSystemsSol,
     RootUpdateSol, StaticExecutionEntrySol, postAndVerifyBatchCall,
 };
 use std::sync::LazyLock;
@@ -33,7 +33,7 @@ pub(in super::super) fn base(maximum_blobs: usize) -> u64 {
             entries: vec![ExecutionEntrySol {
                 rootUpdates: vec![RootUpdateSol {
                     rollupId: 0,
-                    etherDelta: EtherDeltaSol::ZERO,
+                    newEtherBalance: EtherBalanceSol::ZERO,
                     currentRoot: B256::ZERO,
                     newRoot: B256::ZERO,
                 }],
@@ -42,6 +42,7 @@ pub(in super::super) fn base(maximum_blobs: usize) -> u64 {
             proofSystems: vec![Address::ZERO],
             rollupIdsWithProofSystems: vec![RollupIdWithProofSystemsSol {
                 rollupId: 0,
+                builderData: eez_protocol::abi::RollupIdWithProofSystemsSol::builder_data(u64::MAX),
                 proofSystemIndexes: vec![0],
             }],
             proofs: vec![Bytes::from(vec![0; MAX_PROOF_BYTES])],
@@ -69,7 +70,7 @@ pub(in super::super) fn mutable(entry: &ExecutionEntrySol) -> u64 {
     for row in &entry.expectedL1ToL2Calls {
         gas = gas
             .saturating_add(hash_growth(row.expectedL1toL2Hash))
-            .saturating_add(hash_growth(row.revertedOrStaticRollingHash));
+            .saturating_add(hash_growth(row.rollingHash));
     }
     gas
 }
@@ -102,7 +103,7 @@ mod tests {
     fn root() -> RootUpdateSol {
         RootUpdateSol {
             rollupId: u64::MAX,
-            etherDelta: EtherDeltaSol::MINUS_ONE,
+            newEtherBalance: EtherBalanceSol::MAX,
             currentRoot: B256::repeat_byte(0xff),
             newRoot: B256::repeat_byte(0xff),
         }
@@ -125,7 +126,7 @@ mod tests {
                 .map(|index| ExpectedL1ToL2CallSol {
                     expectedL1toL2Hash: B256::repeat_byte(fill),
                     l2ToL1Calls: vec![],
-                    revertedOrStaticRollingHash: B256::repeat_byte(fill),
+                    rollingHash: B256::repeat_byte(fill),
                     success: index % 2 == 0,
                     returnData: Bytes::from(vec![fill; bytes % 67]),
                 })
@@ -142,7 +143,7 @@ mod tests {
         entry.rollingHash = B256::repeat_byte(0xff);
         for row in &mut entry.expectedL1ToL2Calls {
             row.expectedL1toL2Hash = B256::repeat_byte(0xff);
-            row.revertedOrStaticRollingHash = B256::repeat_byte(0xff);
+            row.rollingHash = B256::repeat_byte(0xff);
         }
         entry
     }
@@ -172,11 +173,11 @@ mod tests {
             proofSystems: vec![Address::repeat_byte(0xff)],
             rollupIdsWithProofSystems: vec![RollupIdWithProofSystemsSol {
                 rollupId: u64::MAX,
+                builderData: eez_protocol::abi::RollupIdWithProofSystemsSol::builder_data(u64::MAX),
                 proofSystemIndexes: vec![0],
             }],
             blobIndices: (0..blobs).map(U256::from).collect(),
             proofs: vec![Bytes::from(vec![0xff; MAX_PROOF_BYTES])],
-            blockNumber: u64::MAX,
             bindMsgSenderInPublicInput: true,
             ..Default::default()
         };

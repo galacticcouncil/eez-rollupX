@@ -9,7 +9,7 @@ use alloy_sol_types::{SolCall as _, SolValue as _};
 use eez_primitives::{BlockBody, EezTxEnvelope as TransactionSigned};
 use eez_protocol::EvmBatch;
 use eez_protocol::abi::{
-    EtherDeltaSol, ExecutionEntrySol, ExpectedL1ToL2CallSol, ExpectedRootPerRollupSol,
+    EtherBalanceSol, ExecutionEntrySol, ExpectedL1ToL2CallSol, ExpectedRootPerRollupSol,
     L2ToL1CallSol, RollupIdWithProofSystemsSol, RootUpdateSol, StaticExecutionEntrySol,
 };
 use eez_protocol::entries::{
@@ -131,7 +131,6 @@ fn verify_da_payload<'a>(
         semantics,
         &crate::testkit::proof_context(
             &eez_protocol::EvmBatch {
-                blockNumber: u64::MAX,
                 ..Default::default()
             },
             crate::testkit::l1_target(),
@@ -196,7 +195,6 @@ fn expected_rollup_id() -> NonZeroU64 {
 
 fn carrier_batch() -> CanonicalPostBatch {
     let batch = EvmBatch {
-        blockNumber: u64::MAX,
         expectedRootPerRollup: vec![ExpectedRootPerRollupSol {
             rollupId: 1,
             root: B256::repeat_byte(0x42),
@@ -211,6 +209,7 @@ fn carrier_batch() -> CanonicalPostBatch {
 fn rollup_row(rollup_id: u64) -> RollupIdWithProofSystemsSol {
     RollupIdWithProofSystemsSol {
         rollupId: rollup_id,
+        builderData: eez_protocol::abi::RollupIdWithProofSystemsSol::builder_data(u64::MAX),
         proofSystemIndexes: vec![0],
     }
 }
@@ -221,7 +220,7 @@ fn state_entry(rollup_id: u64, current: B256, new: B256) -> ExecutionEntrySol {
             rollupId: rollup_id,
             currentRoot: current,
             newRoot: new,
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         }],
         proxyEntryHash: B256::ZERO,
         destinationRollupId: rollup_id,
@@ -235,7 +234,6 @@ fn state_entry(rollup_id: u64, current: B256, new: B256) -> ExecutionEntrySol {
 
 fn state_chain(roots: &[B256]) -> CanonicalPostBatch {
     let batch = EvmBatch {
-        blockNumber: u64::MAX,
         entries: roots
             .windows(2)
             .map(|pair| state_entry(1, pair[0], pair[1]))
@@ -252,7 +250,6 @@ fn effect_batch(roots: &[B256], kinds: &[ClaimedEntryShape]) -> CanonicalPostBat
         match kind {
             ClaimedEntryShape::Outbound => {
                 let call = l2_to_l1_call();
-                entry.rootUpdates[0].etherDelta = -EtherDeltaSol::from(call.value);
                 let call_hash = common_cross_chain_call_hash(CallHashInput {
                     call_mode: CallMode::Mutable,
                     source_address: call.sourceAddress,
@@ -444,10 +441,12 @@ fn bindable_inbound_batch(settling: &SettlingBlockObservations) -> CanonicalPost
     let kinds = vec![ClaimedEntryShape::Inbound; observations.len()];
     let mut batch = effect_batch(&roots, &kinds);
     batch.immediateEntryCount = U256::from(1);
+    let mut balance = EtherBalanceSol::ZERO;
     for (entry, observation) in batch.entries.iter_mut().skip(1).zip(observations) {
         entry.proxyEntryHash = observation.recomputed_call_hash;
         entry.returnData = observation.return_data.clone();
-        entry.rootUpdates[0].etherDelta = EtherDeltaSol::from(observation.value);
+        balance += EtherBalanceSol::from(observation.value);
+        entry.rootUpdates[0].newEtherBalance = balance;
         let update = &entry.rootUpdates[0];
         entry.rollingHash = EntryRollingHash::seed_for_l1(
             [(update.rollupId, update.currentRoot)],
@@ -580,7 +579,7 @@ fn expected_call() -> ExpectedL1ToL2CallSol {
     ExpectedL1ToL2CallSol {
         expectedL1toL2Hash: B256::ZERO,
         l2ToL1Calls: Vec::new(),
-        revertedOrStaticRollingHash: B256::ZERO,
+        rollingHash: B256::ZERO,
         success: true,
         returnData: Bytes::new(),
     }

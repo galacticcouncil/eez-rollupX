@@ -21,7 +21,7 @@ use eez_control_rpc::v2::{BlockWitness, ExecutionWitness, prover_client::ProverC
 use eez_payload_codec::v0::{self, BlockRun};
 use eez_primitives::Block;
 use eez_protocol::abi::{
-    EtherDeltaSol, ExecutionEntrySol, RollupIdWithProofSystemsSol, RootUpdateSol,
+    EtherBalanceSol, ExecutionEntrySol, RollupIdWithProofSystemsSol, RootUpdateSol,
 };
 use eez_protocol::l1_history::{
     EvidenceAnchor, HeaderChain, HeaderRules, NetworkProfile, ProofContext,
@@ -360,11 +360,6 @@ async fn prove_cold_window(
     )
     .unwrap();
     let mut batch = eez_protocol::EvmBatch {
-        blockNumber: if actual_target.is_some() {
-            u64::MAX
-        } else {
-            head.header.number
-        },
         expectedRootPerRollup: vec![eez_protocol::abi::ExpectedRootPerRollupSol {
             rollupId: context.rollup_id,
             root: parent.hash_slow(),
@@ -372,7 +367,7 @@ async fn prove_cold_window(
         entries: vec![ExecutionEntrySol {
             rootUpdates: vec![RootUpdateSol {
                 rollupId: context.rollup_id,
-                etherDelta: EtherDeltaSol::ZERO,
+                newEtherBalance: EtherBalanceSol::ZERO,
                 currentRoot: parent.hash_slow(),
                 newRoot: terminal.hash_slow(),
             }],
@@ -384,6 +379,13 @@ async fn prove_cold_window(
         proofSystems: vec![context.proof_system],
         rollupIdsWithProofSystems: vec![RollupIdWithProofSystemsSol {
             rollupId: context.rollup_id,
+            builderData: eez_protocol::abi::RollupIdWithProofSystemsSol::builder_data(
+                if actual_target.is_some() {
+                    u64::MAX
+                } else {
+                    head.header.number
+                },
+            ),
             proofSystemIndexes: vec![0],
         }],
         blobIndices: (0..blobs.len()).map(U256::from).collect(),

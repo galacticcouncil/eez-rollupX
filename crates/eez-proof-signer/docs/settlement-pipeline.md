@@ -58,7 +58,7 @@ flowchart LR
    privileged/effect evidence in `preceding_blocks` and derives the
    `settling_block` effect-candidate framing once.
 5. `effect_binding` enforces the leading-anchor and later-effect shapes,
-   including the anchor commitment and zero anchor ether delta, then joins every
+   including the anchor commitment and escrow continuity from the inert anchor, then joins every
    submitted effect, candidate transaction, and locally recomputed checkpoint by ordinal.
    It returns one ordered `BoundEffectSequence`.
 6. `inbound` returns `AuthorizedInboundEffects` only after canonical delivery

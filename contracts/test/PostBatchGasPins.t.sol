@@ -299,7 +299,7 @@ contract PostBatchGasPinsTest is Test {
                 (EEZ eez, ECDSAProofSystem proofSystem) = _deployProtocol();
                 Rung memory shape = Rung(0, 0, false, false, blobCounts[i]);
                 ProofSystemBatchPerVerificationEntries memory batch = _batch(eez, proofSystem, address(0), shape);
-                if (mode == 1) batch.blockNumber = uint64(block.number - 1);
+                if (mode == 1) batch.rollupIdsWithProofSystems[0].builderData = bytes32(block.number - 1);
                 assertEq(batch.entries.length, 1, "one leading anchor");
                 assertEq(batch.entries[0].rollupUpdates.length, 1, "one own-rollup update");
                 assertEq(batch.entries[0].l2ToL1Calls.length, 0, "anchor has no calls");
@@ -314,7 +314,7 @@ contract PostBatchGasPinsTest is Test {
 
                 vm.roll(block.number + 1);
                 batch = _batch(eez, proofSystem, address(0), shape);
-                if (mode == 1) batch.blockNumber = uint64(block.number - 1);
+                if (mode == 1) batch.rollupIdsWithProofSystems[0].builderData = bytes32(block.number - 1);
                 uint256 later = _measure(eez, batch, batch.entries[0].rollupUpdates[0].newRoot);
                 assertLe(later, POSTBATCH_BASE_GAS_PIN, "later cold anchor exceeds the base pin");
                 console.log("anchor mode:", mode);
@@ -366,10 +366,14 @@ contract PostBatchGasPinsTest is Test {
         // These are forwarded execution limits, excluding transaction intrinsic
         // and calldata gas. A pin for one possible creation cannot fund two.
         uint256 tooSmall = POSTBATCH_BASE_GAS_PIN + POSTBATCH_ENTRY_GAS_PIN;
-        (bool underfunded,) = address(eez).call{gas: tooSmall}(postCall);
-        assertFalse(underfunded, "insufficient CREATE2 gas rejects this fixture");
-        (, bytes32 unchangedRoot,) = eez.rollups(ROLLUP_ID);
-        assertEq(unchangedRoot, GENESIS_ROOT, "failed post also rolls back the anchor");
+        uint256 beforePost = vm.snapshotState();
+        vm.expectEmit(true, false, false, true, address(eez));
+        emit EEZ.L2TxSkipped(1, abi.encodeWithSignature("ProxyDeploymentFailed()"));
+        (bool accepted,) = address(eez).call{gas: tooSmall}(postCall);
+        assertTrue(accepted, "Core can skip an entry despite outer success");
+        (, bytes32 partialRoot,) = eez.rollups(ROLLUP_ID);
+        assertEq(partialRoot, batch.entries[0].rollupUpdates[0].newRoot, "only the anchor applied");
+        assertTrue(vm.revertToState(beforePost));
         for (uint256 i = 0; i < touched.length; i++) {
             vm.cool(touched[i]);
         }
@@ -817,6 +821,7 @@ contract PostBatchGasPinsTest is Test {
                 hash = _callBegin(eez, hash, calls[0]);
                 hash = keccak256(abi.encodePacked(hash, uint8(2), true, _nonzeroBytes(64)));
             }
+            entry.expectedL1ToL2Calls[j].rollingHash = hash;
             hash = keccak256(abi.encodePacked(hash, uint8(4)));
         }
         entry.rollingHash = keccak256(abi.encodePacked(hash, uint8(2), true, bytes("")));
@@ -964,7 +969,7 @@ contract PostBatchGasPinsTest is Test {
         for (uint256 i; i < entry.expectedL1ToL2Calls.length; i++) {
             ExpectedL1ToL2Call memory row = entry.expectedL1ToL2Calls[i];
             row.success = !reverted;
-            row.revertedOrStaticRollingHash = keccak256(abi.encode(i, reverted));
+            row.rollingHash = keccak256(abi.encode(i, reverted));
             for (uint256 j; j < row.l2ToL1Calls.length; j++) {
                 row.l2ToL1Calls[j].isStatic = !reverted;
                 row.l2ToL1Calls[j].revertNextNCalls = reverted ? 1 : 0;
@@ -1107,7 +1112,7 @@ contract PostBatchGasPinsTest is Test {
             uint256 slot = rows + i * 5;
             _word(words, slot, row.expectedL1toL2Hash);
             _callWords(words, slot + 1, row.l2ToL1Calls);
-            _word(words, slot + 2, row.revertedOrStaticRollingHash);
+            _word(words, slot + 2, row.rollingHash);
             _word(words, slot + 3, bytes32(uint256(row.success ? 1 : 0)));
             _bytesWords(words, slot + 4, row.returnData);
         }
@@ -1779,7 +1784,9 @@ contract PostBatchGasPinsTest is Test {
         proofSystems[0] = address(proofSystem);
         RollupIdWithProofSystems[] memory rollupIds = new RollupIdWithProofSystems[](1);
         uint64[] memory indexes = new uint64[](1);
-        rollupIds[0] = RollupIdWithProofSystems({rollupId: ROLLUP_ID, proofSystemIndexes: indexes});
+        rollupIds[0] = RollupIdWithProofSystems({
+            rollupId: ROLLUP_ID, proofSystemIndexes: indexes, builderData: bytes32(uint256(type(uint64).max))
+        });
         bytes[] memory proofs = new bytes[](1);
 
         bytes32[] memory blobHashes = new bytes32[](shape.blobs);
@@ -1803,7 +1810,6 @@ contract PostBatchGasPinsTest is Test {
             blobIndices: blobIndices,
             callData: "",
             proofs: proofs,
-            blockNumber: type(uint64).max,
             bindMsgSenderInPublicInput: false
         });
     }
@@ -1821,7 +1827,8 @@ contract PostBatchGasPinsTest is Test {
         returns (ExecutionEntry memory)
     {
         RollupUpdate[] memory updates = new RollupUpdate[](1);
-        updates[0] = RollupUpdate({rollupId: ROLLUP_ID, currentRoot: currentState, newRoot: newState, etherDelta: 0});
+        updates[0] =
+            RollupUpdate({rollupId: ROLLUP_ID, currentRoot: currentState, newRoot: newState, newEtherBalance: 0});
         return ExecutionEntry({
             rollupUpdates: updates,
             proxyEntryHash: bytes32(0),
@@ -1908,7 +1915,9 @@ contract PostBatchGasPinsTest is Test {
 
         bytes32[] memory customDataHashes = new bytes32[](1);
         (address manager,,) = eez.rollups(ROLLUP_ID);
-        customDataHashes[0] = keccak256(abi.encode(ROLLUP_ID, Rollup(manager).getCustomData(batch.blockNumber)));
+        customDataHashes[0] = keccak256(
+            abi.encode(ROLLUP_ID, Rollup(manager).getCustomData(batch.rollupIdsWithProofSystems[0].builderData))
+        );
         bytes32[] memory blobHashes = new bytes32[](batch.blobIndices.length);
         for (uint256 i = 0; i < blobHashes.length; i++) {
             blobHashes[i] = blobhash(batch.blobIndices[i]);

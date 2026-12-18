@@ -484,7 +484,7 @@ mod tests {
         failed.expectedL1ToL2Calls.push(ExpectedL1ToL2CallSol {
             expectedL1toL2Hash: B256::with_last_byte(1),
             l2ToL1Calls: Vec::new(),
-            revertedOrStaticRollingHash: B256::with_last_byte(2),
+            rollingHash: B256::with_last_byte(2),
             success: false,
             returnData: Bytes::new(),
         });
@@ -527,7 +527,7 @@ mod tests {
         settlement.expectedL1ToL2Calls = vec![crate::abi::ExpectedL1ToL2CallSol {
             expectedL1toL2Hash: B256::repeat_byte(0x41),
             l2ToL1Calls: Vec::new(),
-            revertedOrStaticRollingHash: B256::repeat_byte(0x42),
+            rollingHash: B256::repeat_byte(0x42),
             success: false,
             returnData: Bytes::from_static(&[0xde, 0xad]),
         }];

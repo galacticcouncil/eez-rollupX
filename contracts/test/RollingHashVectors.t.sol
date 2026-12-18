@@ -70,15 +70,15 @@ contract RollingHashVectorsTest is Test {
     function testRollingHashVectors() external {
         RollupUpdate[] memory updates = new RollupUpdate[](2);
         // The entry seed binds rollupId + currentRoot, but deliberately not
-        // newRoot or etherDelta. The latter fields remain bound by entryHash.
+        // newRoot or newEtherBalance. The latter fields remain bound by entryHash.
         updates[0] = RollupUpdate({
-            rollupId: 1, currentRoot: bytes32(uint256(0x11)), newRoot: bytes32(uint256(0xAA)), etherDelta: 1
+            rollupId: 1, currentRoot: bytes32(uint256(0x11)), newRoot: bytes32(uint256(0xAA)), newEtherBalance: 1
         });
         updates[1] = RollupUpdate({
             rollupId: type(uint64).max,
             currentRoot: bytes32(uint256(0x22)),
             newRoot: bytes32(uint256(0xBB)),
-            etherDelta: -1
+            newEtherBalance: type(uint192).max
         });
 
         bytes32 proxyEntryHash = bytes32(uint256(0x33));

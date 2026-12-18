@@ -16,7 +16,7 @@ sol! {
 
     interface HistoricalAnchorContext {
         error BlockHashUnavailable(uint64 blockNumber);
-        function getCustomData(uint64 selector) external view returns (bytes);
+        function getCustomData(bytes32 selector) external view returns (bytes);
     }
 }
 
@@ -492,7 +492,9 @@ async fn catch_up(
                     Address::ZERO,
                     world.dep.rollup_manager_address,
                     HistoricalAnchorContext::getCustomDataCall {
-                        selector: terminal_source.number,
+                        selector: alloy_primitives::B256::from(alloy_primitives::U256::from(
+                            terminal_source.number,
+                        )),
                     }
                     .abi_encode(),
                 )
@@ -570,7 +572,7 @@ async fn catch_up(
                 cold.log_tail(60)
             )
         });
-        assert_eq!(batch.blockNumber == u64::MAX, actual_parent);
+        assert_eq!(batch.anchor_selector().unwrap() == u64::MAX, actual_parent);
         assert_eq!(cold.streaming_attestations().unwrap(), 1);
         let terminal = &blocks.last().unwrap().header;
         // Cross a complete slot to exercise slow preparation against the held parent.

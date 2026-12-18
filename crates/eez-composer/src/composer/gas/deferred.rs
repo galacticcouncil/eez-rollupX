@@ -144,10 +144,7 @@ impl Slot {
         rollup: u64,
     ) -> Result<u64, EstimateReason> {
         if entry.rootUpdates.len() > 1
-            || entry
-                .rootUpdates
-                .iter()
-                .any(|r| r.rollupId != rollup || !r.etherDelta.is_zero())
+            || entry.rootUpdates.iter().any(|r| r.rollupId != rollup)
             || entry.proxyEntryHash.is_zero()
             || entry.destinationRollupId != rollup
         {
@@ -272,7 +269,7 @@ mod tests {
                 rollupId: 1,
                 currentRoot: B256::repeat_byte(1),
                 newRoot: B256::repeat_byte(2),
-                etherDelta: eez_protocol::abi::EtherDeltaSol::ZERO,
+                newEtherBalance: eez_protocol::abi::EtherBalanceSol::ZERO,
             }],
             proxyEntryHash: B256::repeat_byte(3),
             destinationRollupId: 1,
@@ -433,12 +430,12 @@ mod tests {
             success: false,
             returnData: Bytes::from(vec![0xa5; 256]),
             expectedL1toL2Hash: B256::ZERO,
-            revertedOrStaticRollingHash: B256::ZERO,
+            rollingHash: B256::ZERO,
             l2ToL1Calls: Vec::new(),
         });
         let before = slot.gas(&e, 1).unwrap();
         e.expectedL1ToL2Calls[0].expectedL1toL2Hash = B256::repeat_byte(9);
-        e.expectedL1ToL2Calls[0].revertedOrStaticRollingHash = B256::repeat_byte(8);
+        e.expectedL1ToL2Calls[0].rollingHash = B256::repeat_byte(8);
         assert_eq!(slot.gas(&e, 1).unwrap(), before);
         e.expectedL1ToL2Calls[0].returnData = Bytes::from(vec![0xa5; 257]);
         assert!(slot.gas(&e, 1).is_err());
@@ -489,7 +486,7 @@ mod tests {
             expectedL1toL2Hash: B256::repeat_byte(8),
             returnData: Bytes::from(vec![0xff; 64]),
             l2ToL1Calls: vec![e.l2ToL1Calls[0].clone(); 3],
-            revertedOrStaticRollingHash: B256::ZERO,
+            rollingHash: B256::ZERO,
         }];
         assert!(slot.gas(&e, 1).is_ok());
         e.expectedL1ToL2Calls[0]

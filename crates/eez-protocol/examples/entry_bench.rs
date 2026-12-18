@@ -6,7 +6,7 @@
 use alloy_primitives::{Address, B256, Bytes, U256};
 use eez_protocol::{
     CallMode, ExecutedAction, ExecutionOutcome, RollupId,
-    abi::{EtherDeltaSol, RootUpdateSol},
+    abi::{EtherBalanceSol, RootUpdateSol},
     entries::{finalize_l1_entry_traces, project_outbound_value, verify_outbound_source_group},
     materialize_actions,
     system_tx::OutboundSourceEntry,
@@ -73,7 +73,7 @@ fn main() {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(1),
             newRoot: B256::with_last_byte(2),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut target.batch, &target.entry_traces).unwrap();
         let sources: Vec<_> = composition

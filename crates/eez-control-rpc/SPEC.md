@@ -108,7 +108,7 @@ field order and integer widths.
 | `blobIndices` | `[0, 1, ..., blob_count - 1]`, selecting all supplied blobs in order. |
 | `callData` | Empty; DA is transported in native blobs. |
 | `proofs` | Empty in the proving request. |
-| `blockNumber` | `uint64.max` for actual-parent mode or explicit nonzero historical B. |
+| `rollupIdsWithProofSystems[0].builderData` (zero-extended uint64) | `uint64.max` for actual-parent mode or explicit nonzero historical B. |
 | `bindMsgSenderInPublicInput` | `false`. |
 
 Every mutable entry MUST contain exactly one `rootUpdates` item for the expected
@@ -145,7 +145,7 @@ shapes and effect binding are defined in
 `Finalize.settlement.posting_context` is required only in actual-parent mode.
 Its L1 chain ID, exact child timestamp, parent number and nonzero parent hash
 retain their current meanings. The complete witness chain must end at that
-parent. `batch.blockNumber == uint64.max` binds the actual inclusion parent and
+parent. `batch.rollupIdsWithProofSystems[0].builderData == uint64.max` binds the actual inclusion parent and
 timestamp through `Rollup.getCustomData`. Live cross-chain work must end
 at the matching target; late inclusion rejects.
 

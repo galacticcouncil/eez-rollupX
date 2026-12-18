@@ -69,7 +69,7 @@ fn nested_outbound_fixture_with_callback_value(
 
     let mut batch = effect_batch(&[B256::ZERO; 3], &[ClaimedEntryShape::Outbound]);
     let mut update = batch.entries[1].rootUpdates.clone();
-    update[0].etherDelta = EtherDeltaSol::from(callback_value);
+    update[0].newEtherBalance = EtherBalanceSol::from(callback_value);
     let mut l1_rolling = EntryRollingHash::seed_for_l1([(1, B256::ZERO)], B256::ZERO);
     l1_rolling.call_begin(common_hash(&calls[0], RollupId::MAINNET));
     let row0_key = nested_position_key(common_hash(&calls[1], RollupId(1)), l1_rolling.current());
@@ -77,8 +77,10 @@ fn nested_outbound_fixture_with_callback_value(
     l1_rolling.call_begin(common_hash(&calls[2], RollupId::MAINNET));
     let row1_key = nested_position_key(common_hash(&calls[3], RollupId(1)), l1_rolling.current());
     l1_rolling.nested_begin(common_hash(&calls[3], RollupId(1)));
+    let l1_checkpoint_1 = l1_rolling.current();
     l1_rolling.nested_end();
     l1_rolling.call_end(true, &returns[2]);
+    let l1_checkpoint_0 = l1_rolling.current();
     l1_rolling.nested_end();
     l1_rolling.call_end(true, &returns[0]);
     batch.entries[1] = ExecutionEntrySol {
@@ -89,14 +91,14 @@ fn nested_outbound_fixture_with_callback_value(
             ExpectedL1ToL2CallSol {
                 expectedL1toL2Hash: row0_key,
                 l2ToL1Calls: vec![calls[2].clone()],
-                revertedOrStaticRollingHash: B256::ZERO,
+                rollingHash: l1_checkpoint_0,
                 success: true,
                 returnData: returns[1].clone(),
             },
             ExpectedL1ToL2CallSol {
                 expectedL1toL2Hash: row1_key,
                 l2ToL1Calls: Vec::new(),
-                revertedOrStaticRollingHash: B256::ZERO,
+                rollingHash: l1_checkpoint_1,
                 success: true,
                 returnData: returns[3].clone(),
             },
@@ -113,6 +115,7 @@ fn nested_outbound_fixture_with_callback_value(
     l2_rolling.nested_begin(l2_outbound_hashes[1]);
     l2_rolling.call_begin(common_hash(&calls[3], RollupId(1)));
     l2_rolling.call_end(true, &returns[3]);
+    let l2_checkpoint_0 = l2_rolling.current();
     l2_rolling.nested_end();
     l2_rolling.call_end(true, &returns[1]);
     let source_entry = ExecutionEntrySol {
@@ -121,7 +124,7 @@ fn nested_outbound_fixture_with_callback_value(
         expectedL1ToL2Calls: vec![ExpectedL1ToL2CallSol {
             expectedL1toL2Hash: l2_row_key,
             l2ToL1Calls: vec![calls[3].clone()],
-            revertedOrStaticRollingHash: B256::ZERO,
+            rollingHash: l2_checkpoint_0,
             success: true,
             returnData: returns[2].clone(),
         }],
@@ -211,7 +214,7 @@ fn static_candidate_reuse_fixture() -> (CanonicalPostBatch, ExecutionEntrySol, B
     let root_hash = hash(&root);
     let mut batch = effect_batch(&[B256::ZERO; 3], &[ClaimedEntryShape::Outbound]);
     let host = &mut batch.entries[1];
-    host.rootUpdates[0].etherDelta = EtherDeltaSol::ZERO;
+    host.rootUpdates[0].newEtherBalance = EtherBalanceSol::ZERO;
     host.l2ToL1Calls = vec![root];
     host.expectedL1ToL2Calls.clear();
     let mut l1_hash = EntryRollingHash::seed_for_l1([(1, B256::ZERO)], B256::ZERO);
@@ -222,7 +225,7 @@ fn static_candidate_reuse_fixture() -> (CanonicalPostBatch, ExecutionEntrySol, B
         host.expectedL1ToL2Calls.push(ExpectedL1ToL2CallSol {
             expectedL1toL2Hash: nested_position_key(hash(&quote), l1_hash.current()),
             l2ToL1Calls: vec![rate.clone()],
-            revertedOrStaticRollingHash: callbacks.current(),
+            rollingHash: callbacks.current(),
             success: true,
             returnData: Bytes::from(vec![value]),
         });
@@ -241,7 +244,7 @@ fn static_candidate_reuse_fixture() -> (CanonicalPostBatch, ExecutionEntrySol, B
         source.expectedL1ToL2Calls.push(ExpectedL1ToL2CallSol {
             expectedL1toL2Hash: nested_position_key(hash(&rate), l2_hash.current()),
             l2ToL1Calls: vec![],
-            revertedOrStaticRollingHash: B256::ZERO,
+            rollingHash: B256::ZERO,
             success: true,
             returnData: Bytes::from(vec![value]),
         });
@@ -282,7 +285,7 @@ fn outbound_authorizer_checks_reused_static_candidates_before_authorizing() {
                 "callback has no matching row"
             }
             1 => {
-                row.revertedOrStaticRollingHash = B256::with_last_byte(0xff);
+                row.rollingHash = B256::with_last_byte(0xff);
                 "callback results differ from the row rolling hash"
             }
             _ => {
@@ -354,7 +357,7 @@ fn outbound_load_funds_exactly_its_committed_callback_value() {
 
     // L1 must credit the callback value to the rollup it funds on L2.
     let mut uncredited = batch;
-    uncredited.entries[1].rootUpdates[0].etherDelta = EtherDeltaSol::ZERO;
+    uncredited.entries[1].rootUpdates[0].newEtherBalance = EtherBalanceSol::ZERO;
     assert_eq!(
         verify(&uncredited),
         Some(OutboundEffectError::EtherDeltaMismatch {
@@ -733,7 +736,7 @@ fn one_settlement_host_authorizes_two_flat_source_roots() {
         .l2ToL1Calls
         .iter()
         .fold(U256::ZERO, |total, call| total + call.value);
-    batch.entries[1].rootUpdates[0].etherDelta = -EtherDeltaSol::from(total_value);
+    batch.entries[0].rootUpdates[0].newEtherBalance = EtherBalanceSol::from(total_value);
     refresh_outbound_rolling_hash(&mut batch.entries[1]);
 
     let sources = batch.entries[1]
@@ -814,10 +817,10 @@ fn outbound_bindings_require_a_preceding_load_and_outbound_first_order() {
     );
 
     let mut mixed_batch = effect_batch(
-        &[B256::ZERO; 4],
+        &[B256::ZERO, B256::ZERO, B256::with_last_byte(1), B256::ZERO],
         &[ClaimedEntryShape::Inbound, ClaimedEntryShape::Outbound],
     );
-    mixed_batch.entries[1].rootUpdates[0].etherDelta = EtherDeltaSol::ONE;
+    mixed_batch.entries[1].rootUpdates[0].newEtherBalance = EtherBalanceSol::ONE;
     let mut inbound_first = settling_with_flat_effects(vec![true, true, false]);
     inbound_first
         .outbound_event_candidates_mut_for_test()
@@ -919,8 +922,11 @@ fn outbound_events_reject_missing_extra_multiple_and_malformed_observations() {
         })
     );
 
-    let mut inbound_batch = effect_batch(&[B256::ZERO; 3], &[ClaimedEntryShape::Inbound]);
-    inbound_batch.entries[1].rootUpdates[0].etherDelta = EtherDeltaSol::ONE;
+    let mut inbound_batch = effect_batch(
+        &[B256::ZERO, B256::ZERO, B256::with_last_byte(1)],
+        &[ClaimedEntryShape::Inbound],
+    );
+    inbound_batch.entries[1].rootUpdates[0].newEtherBalance = EtherBalanceSol::ONE;
     let mut inbound = settling_with_flat_effects(vec![true]);
     inbound
         .outbound_event_candidates_mut_for_test()
@@ -968,7 +974,7 @@ fn naturally_reverted_root_retries_share_one_loaded_source_slot() {
         rolling.call_end(false, &failed_return);
     }
     batch.entries[1].rollingHash = rolling.current();
-    batch.entries[1].rootUpdates[0].etherDelta = EtherDeltaSol::ZERO;
+    batch.entries[1].rootUpdates[0].newEtherBalance = EtherBalanceSol::ZERO;
     let source = flat_outbound_sidecar_for_call(&root, false, failed_return);
     let mut settling = settling_with_system_flags(vec![true, false]);
     settling
@@ -1017,7 +1023,7 @@ fn naturally_reverted_outbound_root_is_authorized_without_an_impossible_event() 
     }));
     rolling.call_end(false, &failed_return);
     batch.entries[1].rollingHash = rolling.current();
-    batch.entries[1].rootUpdates[0].etherDelta = EtherDeltaSol::ZERO;
+    batch.entries[1].rootUpdates[0].newEtherBalance = EtherBalanceSol::ZERO;
 
     let failed_source = flat_outbound_sidecar_for_call(&root, false, failed_return);
     let mut settling = settling_with_system_flags(vec![true, false]);
@@ -1218,7 +1224,7 @@ fn outbound_effects_require_a_successful_outcome_and_exact_value_accounting() {
     ));
 
     let mut wrong_delta = valid.clone();
-    wrong_delta.entries[1].rootUpdates[0].etherDelta = EtherDeltaSol::ONE;
+    wrong_delta.entries[1].rootUpdates[0].newEtherBalance = EtherBalanceSol::ONE;
     assert_eq!(
         verify(&wrong_delta),
         Some(OutboundEffectError::EtherDeltaMismatch {
@@ -1228,18 +1234,14 @@ fn outbound_effects_require_a_successful_outcome_and_exact_value_accounting() {
         })
     );
 
-    for value in [U256::from(1), U256::from(1) << 191] {
+    for value in [U256::from(1), U256::from(EtherBalanceSol::MAX)] {
         let mut value_bearing = valid.clone();
         value_bearing.entries[1].l2ToL1Calls[0].value = value;
-        value_bearing.entries[1].rootUpdates[0].etherDelta = if value == U256::from(1) << 191 {
-            EtherDeltaSol::MIN
-        } else {
-            -EtherDeltaSol::from(value)
-        };
+        value_bearing.entries[0].rootUpdates[0].newEtherBalance = EtherBalanceSol::from(value);
         refresh_outbound_rolling_hash(&mut value_bearing.entries[1]);
         assert_eq!(verify(&value_bearing), None);
 
-        value_bearing.entries[1].rootUpdates[0].etherDelta += EtherDeltaSol::ONE;
+        value_bearing.entries[1].rootUpdates[0].newEtherBalance += EtherBalanceSol::ONE;
         assert_eq!(
             verify(&value_bearing),
             Some(OutboundEffectError::EtherDeltaMismatch {
@@ -1250,7 +1252,7 @@ fn outbound_effects_require_a_successful_outcome_and_exact_value_accounting() {
         );
     }
 
-    for value in [(U256::from(1) << 191) + U256::from(1), U256::MAX] {
+    for value in [U256::from(1) << 192, U256::MAX] {
         let mut out_of_range = valid.clone();
         out_of_range.entries[1].l2ToL1Calls[0].value = value;
         refresh_outbound_rolling_hash(&mut out_of_range.entries[1]);
@@ -1306,7 +1308,7 @@ fn mixed_outbound_fixture_with_results(
     let template = batch.entries[1].l2ToL1Calls[0].clone();
     let host = &mut batch.entries[1];
     host.l2ToL1Calls.clear();
-    host.rootUpdates[0].etherDelta = EtherDeltaSol::ZERO;
+    host.rootUpdates[0].newEtherBalance = EtherBalanceSol::ZERO;
     let mut rolling = EntryRollingHash::seed_for_l1([(1, B256::ZERO)], B256::ZERO);
     let mut mutable = Vec::new();
     let mut statics = Vec::new();

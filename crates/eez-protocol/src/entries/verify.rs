@@ -637,7 +637,7 @@ fn resolve_static_callbacks(
             )?;
             callback_results.append(lookup.success, &lookup.returnData);
         }
-        if callback_results.current() != row.revertedOrStaticRollingHash {
+        if callback_results.current() != row.rollingHash {
             return Err(ProtocolErrorKind::InvalidEncoding(
                 "static row callback commitment does not match its source results".into(),
             )
@@ -912,7 +912,7 @@ impl StaticRowResolver<'_> {
                 height = height.max(child.height + 1);
                 children.push(child.row);
             }
-            if results.current() == row.revertedOrStaticRollingHash {
+            if results.current() == row.rollingHash {
                 self.children.insert((side, index), children);
                 let resolved = ResolvedStaticRow { row: index, height };
                 self.resolutions
@@ -1060,7 +1060,7 @@ impl<'a> ChainState<'a> {
         if self
             .static_results
             .insert(
-                (row.expectedL1toL2Hash, row.revertedOrStaticRollingHash),
+                (row.expectedL1toL2Hash, row.rollingHash),
                 (row.success, &row.returnData),
             )
             .is_some_and(|first| first != (row.success, &row.returnData))
@@ -1114,15 +1114,15 @@ impl<'a> ChainState<'a> {
         })?;
         let row = &self.entry.expectedL1ToL2Calls[row_index];
         if success {
-            if row.revertedOrStaticRollingHash != B256::ZERO {
+            if row.rollingHash != self.rolling.current() {
                 return Err(ProtocolErrorKind::InvalidEncoding(
-                    "successful mutable row carries a reverted/static rolling hash".into(),
+                    "successful mutable row checkpoint mismatch".into(),
                 )
                 .into());
             }
             self.rolling.nested_end();
         } else {
-            if self.rolling.current() != row.revertedOrStaticRollingHash {
+            if self.rolling.current() != row.rollingHash {
                 return Err(ProtocolErrorKind::InvalidEncoding(format!(
                     "nested pair {} failed row {row_index} reverted rolling hash mismatch",
                     self.chain,
@@ -1335,7 +1335,7 @@ mod tests {
                 crate::abi::ExpectedL1ToL2CallSol {
                     expectedL1toL2Hash: callback_key(level),
                     l2ToL1Calls: callbacks,
-                    revertedOrStaticRollingHash: results.current(),
+                    rollingHash: results.current(),
                     success: true,
                     returnData: Bytes::from(vec![level]),
                 },
@@ -1370,7 +1370,7 @@ mod tests {
                     expectedL1toL2Hash: callback_key(side),
                     l2ToL1Calls: vec![static_callback(1 - side)],
                     success: true,
-                    revertedOrStaticRollingHash: B256::ZERO,
+                    rollingHash: B256::ZERO,
                     returnData: Bytes::new(),
                 },
             );
@@ -1430,7 +1430,7 @@ mod tests {
                 .push(crate::abi::ExpectedL1ToL2CallSol {
                     expectedL1toL2Hash: key(level),
                     l2ToL1Calls: next.into_iter().map(callback).collect(),
-                    revertedOrStaticRollingHash: results.current(),
+                    rollingHash: results.current(),
                     success: true,
                     returnData: Bytes::copy_from_slice(&level.to_be_bytes()),
                 });

@@ -7192,12 +7192,62 @@ where
             .ok_or("validated settlement endpoint is unavailable")?;
         let (posted, pre_block_hash) = (endpoint.number, endpoint.hash);
         let pre_sync_block_hash = ordinary_prefix_hash;
+        let posting = &self.inner.posting;
+        let provider = &posting.chain;
+        let number = provider
+            .headers
+            .best_block_number()
+            .map_err(|error| error.to_string())?;
+        let header = provider
+            .headers
+            .header_by_number(number)
+            .map_err(|error| error.to_string())?
+            .ok_or("L1 header unavailable for target gas budget")?;
+        let BundleTarget::Exact {
+            block: target_block,
+            timestamp,
+        } = bundle_target
+        else {
+            return Err("proof requires an exact L1 target".into());
+        };
+        if header.number.checked_add(1) != Some(target_block) || timestamp <= header.timestamp {
+            return Err("proof target's canonical L1 parent is unavailable".into());
+        }
+        let l1_posting = eez_prover::L1PostingContext {
+            chain_id: ctx.l1_chain_id,
+            parent_number: header.number,
+            parent_hash: header.hash_slow(),
+            target_timestamp: timestamp,
+        }
+        .validate()
+        .map_err(|error| error.to_string())?;
+        // A historical proof may use an older evidence anchor, but the
+        // registry checks escrow at submission, against this posting parent.
+        let available = deadline.map_or(self.inner.emission.timing.l2_block_time(), |d| {
+            d.remaining()
+        });
+        let opening = tokio::time::timeout(
+            available,
+            read_anchored_escrow(
+                &ctx.l1_provider,
+                posting.registry,
+                rollup_id,
+                l1_posting.parent_hash,
+            ),
+        )
+        .await
+        .map_err(|_| {
+            PreparePostBatchError::Prover(crate::attestation_quorum::deadline_error())
+        })??;
+        let mut escrow =
+            eez_protocol::abi::EtherBalanceSol::checked_from_limbs_slice(opening.as_limbs())
+                .ok_or("registry escrow exceeds uint192")?;
         let immediate_entry = eez_protocol::abi::ExecutionEntrySol {
             rootUpdates: vec![eez_protocol::abi::RootUpdateSol {
                 rollupId: rollup_id,
                 currentRoot: pre_block_hash,
                 newRoot: pre_sync_block_hash,
-                etherDelta: eez_protocol::abi::EtherDeltaSol::ZERO,
+                newEtherBalance: escrow,
             }],
             proxyEntryHash: B256::ZERO,
             l2ToL1Calls: Vec::new(),
@@ -7228,22 +7278,6 @@ where
         // rollup's boundary over the whole nested entry. L1 host flat arrays
         // are L2→L1 outflow; the paired L2 sidecar flat arrays are L1→L2
         // inflow. This mirrors TableGenerator's recursive prescan.
-        let net_ether_delta =
-            |inflow: U256, outflow: U256| -> Result<eez_protocol::abi::EtherDeltaSol, String> {
-                let inflow = alloy_primitives::I256::try_from(inflow)
-                    .map_err(|error| format!("entry ether inflow overflows I256: {error}"))?;
-                let outflow = alloy_primitives::I256::try_from(outflow)
-                    .map_err(|error| format!("entry ether outflow overflows I256: {error}"))?;
-                let delta = inflow
-                    .checked_sub(outflow)
-                    .ok_or_else(|| "entry net ether delta overflows I256".to_string())?;
-                if delta < alloy_primitives::I256::from(eez_protocol::abi::EtherDeltaSol::MIN)
-                    || delta > alloy_primitives::I256::from(eez_protocol::abi::EtherDeltaSol::MAX)
-                {
-                    return Err("entry net ether delta overflows protocol int192".to_string());
-                }
-                Ok(eez_protocol::abi::EtherDeltaSol::from(delta))
-            };
         let outbound_settlement_root_counts =
             eez_protocol::system_tx::outbound_settlement_source_counts(
                 outbound_entries,
@@ -7294,8 +7328,7 @@ where
             .iter()
             .map(|composition| composition.source.batch.entries.len())
             .sum::<usize>();
-        let mut effect_ether_deltas =
-            Vec::with_capacity(outbound_entries.len() + inbound_entry_count);
+        let mut closing_balances = Vec::with_capacity(outbound_entries.len() + inbound_entry_count);
         let mut effect_block_hashes = Vec::with_capacity(outbound_entries.len());
         let mut effect_successes = Vec::with_capacity(outbound_entries.len());
         let mut outbound_effect_cursor = 0usize;
@@ -7316,7 +7349,12 @@ where
                 eez_protocol::RollupId(rollup_id),
             )
             .map_err(|error| error.to_string())?;
-            effect_ether_deltas.push(net_ether_delta(value.l1_to_l2_value, value.l2_to_l1_value)?);
+            escrow = eez_protocol::settlement::closing_balance(
+                escrow,
+                value.l1_to_l2_value,
+                value.l2_to_l1_value,
+            )?;
+            closing_balances.push(escrow);
             effect_block_hashes.push(pair_hashes[effect_end - 1]);
             effect_successes.push(settlement.success);
             outbound_effect_cursor = effect_end;
@@ -7366,7 +7404,7 @@ where
                     })?;
                 source_cursor += 1;
                 if !*applies {
-                    effect_ether_deltas.push(eez_protocol::abi::EtherDeltaSol::ZERO);
+                    closing_balances.push(escrow);
                     continue;
                 }
                 let sidecar = sidecars.get(sidecar_cursor).ok_or_else(|| {
@@ -7389,8 +7427,12 @@ where
                     eez_protocol::RollupId(rollup_id),
                 )
                 .map_err(|error| error.to_string())?;
-                effect_ether_deltas
-                    .push(net_ether_delta(value.l1_to_l2_value, value.l2_to_l1_value)?);
+                escrow = eez_protocol::settlement::closing_balance(
+                    escrow,
+                    value.l1_to_l2_value,
+                    value.l2_to_l1_value,
+                )?;
+                closing_balances.push(escrow);
             }
             if source_cursor != composition.source.batch.entries.len()
                 || sidecar_cursor != sidecars.len()
@@ -7424,12 +7466,12 @@ where
         batch.entries[0].rootUpdates[0].newRoot = anchor_new_root;
 
         for (entry_index, new_root) in outbound_carrier_roots.iter().copied().enumerate() {
-            let ether_delta = effect_ether_deltas[entry_index];
+            let closing = closing_balances[entry_index];
             batch.entries[1 + entry_index].rootUpdates = vec![eez_protocol::abi::RootUpdateSol {
                 rollupId: rollup_id,
                 currentRoot: B256::ZERO,
                 newRoot: new_root,
-                etherDelta: ether_delta,
+                newEtherBalance: closing,
             }];
         }
 
@@ -7511,7 +7553,7 @@ where
                     rollupId: rollup_id,
                     currentRoot: B256::ZERO,
                     newRoot: new_root,
-                    etherDelta: effect_ether_deltas[mutable_effect_index + local_index],
+                    newEtherBalance: closing_balances[mutable_effect_index + local_index],
                 }];
             }
 
@@ -7549,13 +7591,13 @@ where
             live_root = plan.endpoint;
         }
 
-        if mutable_effect_index != effect_ether_deltas.len()
+        if mutable_effect_index != closing_balances.len()
             || pair_hash_index != pair_hashes.len()
             || static_batch_index != batch.staticEntries.len()
         {
             return Err(format!(
                 "FIFO settlement consumption mismatch: effects {mutable_effect_index}/{}, pair hashes {pair_hash_index}/{}, statics {static_batch_index}/{}",
-                effect_ether_deltas.len(),
+                closing_balances.len(),
                 pair_hashes.len(),
                 batch.staticEntries.len(),
             )
@@ -7669,7 +7711,6 @@ where
         // Registry-id settlement gate: refuse a batch carrying any non-registry
         // destinationRollupId (e.g. an un-rewritten MAINNET(0) outbound entry).
         ensure_batch_registry_native(&batch, rollup_id)?;
-        batch.blockNumber = u64::MAX;
         batch.expectedRootPerRollup = vec![eez_protocol::abi::ExpectedRootPerRollupSol {
             rollupId: rollup_id,
             root: pre_block_hash,
@@ -7912,35 +7953,6 @@ where
         // Price before witnesses and proving. Only the typed OverBudget result
         // authorizes capacity-driven selection of a smaller historical prefix.
         let mut empty_projection = None;
-        let posting = &self.inner.posting;
-        let provider = &posting.chain;
-        let number = provider
-            .headers
-            .best_block_number()
-            .map_err(|error| error.to_string())?;
-        let header = provider
-            .headers
-            .header_by_number(number)
-            .map_err(|error| error.to_string())?
-            .ok_or("L1 header unavailable for target gas budget")?;
-        let BundleTarget::Exact {
-            block: target_block,
-            timestamp,
-        } = bundle_target
-        else {
-            return Err("proof requires an exact L1 target".into());
-        };
-        if header.number.checked_add(1) != Some(target_block) || timestamp <= header.timestamp {
-            return Err("proof target's canonical L1 parent is unavailable".into());
-        }
-        let l1_posting = eez_prover::L1PostingContext {
-            chain_id: ctx.l1_chain_id,
-            parent_number: header.number,
-            parent_hash: header.hash_slow(),
-            target_timestamp: timestamp,
-        }
-        .validate()
-        .map_err(|error| error.to_string())?;
         // Historical anchoring is a deliberate choice for ordinary catch-up.
         // The submission attempt still targets the actual next L1 block below;
         // neither proof expiry nor a failed live attempt changes that ownership.
@@ -7963,7 +7975,6 @@ where
             header.timestamp,
         )
         .map_err(|error| error.to_string())?;
-        batch.blockNumber = proof_context.selector();
         let workload = crate::prover_retry::Workload {
             groups: semantic_transactions.len(),
             blobs: transaction_blobs.len(),
@@ -8013,6 +8024,8 @@ where
             |(quorum, registration)| quorum.sizing_systems(registration),
         );
         crate::attestation_quorum::assign_proof_systems(&mut batch, rollup_id, systems);
+        batch.rollupIdsWithProofSystems[0].builderData =
+            eez_protocol::abi::RollupIdWithProofSystemsSol::builder_data(proof_context.selector());
         if gas_projection.is_none() && semantic_transactions.is_empty() {
             let hash = alloy_consensus::Sealable::hash_slow(&header);
             empty_projection = provider.provider.state_by_block_hash(hash)
@@ -8256,7 +8269,7 @@ where
             batch: batch.clone(),
             blobs: transaction_blobs.clone(),
             blocks: block_witnesses.into(),
-            l1_posting: (batch.blockNumber == u64::MAX).then_some(l1_posting),
+            l1_posting: (proof_context.selector() == u64::MAX).then_some(l1_posting),
             proof_context,
         };
         if let Some(attempt) = admission {
@@ -10875,7 +10888,7 @@ mod tests {
                 rollupId: 1,
                 currentRoot: B256::repeat_byte(0x33),
                 newRoot: B256::repeat_byte(0x44),
-                etherDelta: eez_protocol::abi::EtherDeltaSol::ZERO,
+                newEtherBalance: eez_protocol::abi::EtherBalanceSol::ZERO,
             }],
             destinationRollupId: 1,
             success: true,

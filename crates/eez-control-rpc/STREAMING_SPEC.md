@@ -174,7 +174,7 @@ number, non-increasing timestamp, noncanonical RLP or wrong fork layout rejects.
 Every produced intermediate header is required, including headers used only to
 bridge to the proof anchor. Skipped L1 slots have no invented headers.
 The [fork layout](../eez-proof-signer/SPEC.md#52-blocks-and-l1-evidence)
-changes at Amsterdam within the same raw RLP field. RPC validation version 10
+changes at Amsterdam within the same raw RLP field. RPC validation version 11
 is required for this profile.
 
 Block execution checks the history proxy, authenticated implementation/state,
@@ -215,7 +215,7 @@ hooks. The settlement blob is not required to contain the prover's full witness.
 
 ### Two anchor modes
 
-`batch.blockNumber` selects the mode. Zero is reserved and rejects.
+`batch.rollupIdsWithProofSystems[0].builderData` selects the mode as a zero-extended uint64. Zero is reserved and rejects.
 
 | Mode | Selector and evidence endpoint | `posting_context` | Execution eligibility |
 | --- | --- | --- | --- |

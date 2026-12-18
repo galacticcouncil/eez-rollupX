@@ -4,8 +4,23 @@
 use alloy_primitives::{Address, B256, Bytes, U256};
 use alloy_sol_types::SolCall as _;
 
-use crate::abi::{EtherDeltaSol, ExecutionEntrySol};
+use crate::abi::{EtherBalanceSol, ExecutionEntrySol};
 use crate::{CallMode, Composition, EntryRollingHash, ExecutedAction, ExecutionOutcome};
+
+/// Core stores each entry's closing balance. Transfers are accumulated in
+/// execution order across the single-rollup batch, including deferred entries.
+pub fn closing_balance(
+    opening: EtherBalanceSol,
+    inflow: U256,
+    outflow: U256,
+) -> Result<EtherBalanceSol, &'static str> {
+    let end = U256::from(opening)
+        .checked_add(inflow)
+        .and_then(|total| total.checked_sub(outflow))
+        .ok_or("settlement escrow underflow or overflow")?;
+    EtherBalanceSol::checked_from_limbs_slice(end.as_limbs())
+        .ok_or("settlement escrow exceeds uint192")
+}
 
 /// Whether an entry is the canonical inert shape used for the leading anchor.
 ///
@@ -24,7 +39,6 @@ pub fn is_root_only_entry(entry: &ExecutionEntrySol, settled_rollup: u64) -> boo
         && entry.returnData.is_empty()
         && entry.destinationRollupId == settled_rollup
         && update.rollupId == settled_rollup
-        && update.etherDelta == EtherDeltaSol::ZERO
         && entry.rollingHash
             == EntryRollingHash::seed_for_l1([(settled_rollup, update.currentRoot)], B256::ZERO)
                 .current()
@@ -49,7 +63,6 @@ pub fn is_lookup_only_inbound_entry(entry: &ExecutionEntrySol, settled_rollup: u
         && entry.destinationRollupId == settled_rollup
         && update.rollupId == settled_rollup
         && update.currentRoot == update.newRoot
-        && update.etherDelta == EtherDeltaSol::ZERO
         && (!entry.success || empty_trace)
         && crate::system_tx::check_entry_shape(entry, "lookup").is_ok()
         && (!empty_trace
@@ -644,7 +657,7 @@ mod tests {
         l1_applied_root_mask, pair_end_positions, settlement_root_carriers,
     };
     use crate::abi::{
-        EtherDeltaSol, ExecutionEntrySol, ExpectedL1ToL2CallSol, RootUpdateSol,
+        EtherBalanceSol, ExecutionEntrySol, ExpectedL1ToL2CallSol, RootUpdateSol,
         StaticExecutionEntrySol,
     };
     use crate::rolling_hash::EntryRollingHash;
@@ -702,6 +715,21 @@ mod tests {
     }
 
     #[test]
+    fn closing_balance_preserves_prefunding_and_checks_both_bounds() {
+        let max = EtherBalanceSol::MAX;
+        let zero = EtherBalanceSol::ZERO;
+        let one = U256::from(1);
+        assert_eq!(super::closing_balance(max, one, one), Ok(max));
+        assert_eq!(
+            super::closing_balance(max, U256::ZERO, U256::from(max)),
+            Ok(zero)
+        );
+        assert!(super::closing_balance(max, one, U256::ZERO).is_err());
+        assert!(super::closing_balance(zero, U256::ZERO, one).is_err());
+        assert!(super::closing_balance(max, U256::MAX, one).is_err());
+    }
+
+    #[test]
     fn system_transaction_identity_requires_native_type_and_fixed_addresses() {
         let system_address = eez_primitives::SYSTEM_ADDRESS;
         let eezl2_address = eez_primitives::EEZL2_ADDRESS;
@@ -745,7 +773,7 @@ mod tests {
                 rollupId: rollup_id,
                 currentRoot: current,
                 newRoot: B256::repeat_byte(0x22),
-                etherDelta: EtherDeltaSol::ZERO,
+                newEtherBalance: EtherBalanceSol::ZERO,
             }],
             destinationRollupId: rollup_id,
             success: true,
@@ -758,9 +786,9 @@ mod tests {
         entry.returnData = vec![1].into();
         assert!(!is_root_only_entry(&entry, rollup_id));
         entry.returnData = Default::default();
-        entry.rootUpdates[0].etherDelta = EtherDeltaSol::ONE;
-        assert!(!is_root_only_entry(&entry, rollup_id));
-        entry.rootUpdates[0].etherDelta = EtherDeltaSol::ZERO;
+        entry.rootUpdates[0].newEtherBalance = EtherBalanceSol::ONE;
+        assert!(is_root_only_entry(&entry, rollup_id));
+        entry.rootUpdates[0].newEtherBalance = EtherBalanceSol::ZERO;
         entry.rollingHash = B256::ZERO;
         assert!(!is_root_only_entry(&entry, rollup_id));
     }
@@ -775,7 +803,7 @@ mod tests {
                 rollupId: rollup_id,
                 currentRoot: root,
                 newRoot: root,
-                etherDelta: EtherDeltaSol::ZERO,
+                newEtherBalance: EtherBalanceSol::ZERO,
             }],
             proxyEntryHash: proxy,
             destinationRollupId: rollup_id,
@@ -792,15 +820,15 @@ mod tests {
         entry.expectedL1ToL2Calls.push(ExpectedL1ToL2CallSol {
             expectedL1toL2Hash: B256::ZERO,
             l2ToL1Calls: Vec::new(),
-            revertedOrStaticRollingHash: B256::ZERO,
+            rollingHash: B256::ZERO,
             success: true,
             returnData: Default::default(),
         });
         // Classification allows callback tables. Semantic binding and replay
         // must independently reject an unbound or forged row.
         assert!(is_lookup_only_inbound_entry(&entry, rollup_id));
-        entry.rootUpdates[0].etherDelta = EtherDeltaSol::ONE;
-        assert!(!is_lookup_only_inbound_entry(&entry, rollup_id));
+        entry.rootUpdates[0].newEtherBalance = EtherBalanceSol::ONE;
+        assert!(is_lookup_only_inbound_entry(&entry, rollup_id));
     }
 
     #[test]

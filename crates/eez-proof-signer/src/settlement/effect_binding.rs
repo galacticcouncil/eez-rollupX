@@ -56,7 +56,7 @@ pub(super) struct BoundEffect<'batch> {
     source_entry_count: usize,
     kind: EffectKind,
     claimed_entry: &'batch ExecutionEntrySol,
-    claimed_root_update: &'batch RootUpdateSol,
+    claimed_ether_delta: I256,
     recomputed_checkpoint: B256,
 }
 
@@ -93,8 +93,8 @@ impl<'batch> BoundEffect<'batch> {
         self.claimed_entry
     }
 
-    pub(super) const fn claimed_root_update(&self) -> &'batch RootUpdateSol {
-        self.claimed_root_update
+    pub(super) const fn claimed_ether_delta(&self) -> I256 {
+        self.claimed_ether_delta
     }
 
     pub(super) const fn recomputed_checkpoint(&self) -> B256 {
@@ -184,8 +184,8 @@ pub(crate) enum EffectPrefixError {
         recomputed_checkpoint: B256,
         claimed_block_hash: B256,
     },
-    #[error("anchor ether delta is {claimed}; expected zero")]
-    NonZeroAnchorEtherDelta { claimed: I256 },
+    #[error("lookup entry {entry_index} changes escrow")]
+    LookupBalanceMismatch { entry_index: usize },
     #[error(
         "settling-block transactions do not form the claimed canonical effect groups: {reason}"
     )]
@@ -350,16 +350,6 @@ pub(crate) fn bind_effects_to_execution<'batch, 'settling>(
 ) -> Result<BoundEffectSequence<'batch, 'settling>, EffectPrefixError> {
     let (leading, anchor_update) = verified_state_chain.leading();
     let settled_rollup = verified_state_chain.expected_rollup();
-    // Preserve the specific value-conservation error for an otherwise
-    // canonical anchor. Root-only checkpoint entries elsewhere in the batch
-    // are still classified with the strict zero-delta predicate below.
-    if anchor_update.etherDelta != Default::default()
-        && is_root_only_entry_except_ether_delta(leading, anchor_update, settled_rollup)
-    {
-        return Err(EffectPrefixError::NonZeroAnchorEtherDelta {
-            claimed: I256::from(anchor_update.etherDelta),
-        });
-    }
     let leading_kind = classify_claimed_entry(leading, anchor_update, settled_rollup);
     if leading_kind != ClaimedEntryShape::Anchor {
         return Err(EffectPrefixError::LeadingEntryNotAnchor {
@@ -368,20 +358,30 @@ pub(crate) fn bind_effects_to_execution<'batch, 'settling>(
     }
 
     let mut claimed_effects = Vec::with_capacity(verified_state_chain.trailing_len());
+    // The inert anchor has no transfers. Core checks its single closing
+    // balance against the registry. Bind each subsequent change independently
+    // to the observed effects. Both uint192 operands fit losslessly in I256.
+    let mut previous = I256::from(anchor_update.newEtherBalance);
     for (entry_index, entry, update) in verified_state_chain.trailing() {
+        let closing = I256::from(update.newEtherBalance);
+        let delta = closing - previous;
+        previous = closing;
         match classify_claimed_entry(entry, update, settled_rollup) {
             ClaimedEntryShape::Anchor => {
                 return Err(EffectPrefixError::LaterAnchor { entry_index });
+            }
+            ClaimedEntryShape::Lookup if delta != I256::ZERO => {
+                return Err(EffectPrefixError::LookupBalanceMismatch { entry_index });
             }
             ClaimedEntryShape::Lookup => {}
             ClaimedEntryShape::Invalid => {
                 return Err(EffectPrefixError::InvalidEntry { entry_index });
             }
             ClaimedEntryShape::Outbound => {
-                claimed_effects.push((entry_index, EffectKind::Outbound, entry, update));
+                claimed_effects.push((entry_index, EffectKind::Outbound, entry, update, delta));
             }
             ClaimedEntryShape::Inbound => {
-                claimed_effects.push((entry_index, EffectKind::Inbound, entry, update));
+                claimed_effects.push((entry_index, EffectKind::Inbound, entry, update, delta));
             }
         }
     }
@@ -389,13 +389,13 @@ pub(crate) fn bind_effects_to_execution<'batch, 'settling>(
     let claimed = claimed_effects.len();
     let outbound_count = claimed_effects
         .iter()
-        .filter(|(_, kind, _, _)| *kind == EffectKind::Outbound)
+        .filter(|(_, kind, _, _, _)| *kind == EffectKind::Outbound)
         .count();
     let inbound_count = claimed - outbound_count;
     let outbound_entries = claimed_effects
         .iter()
-        .filter(|(_, kind, _, _)| *kind == EffectKind::Outbound)
-        .map(|(_, _, entry, _)| *entry)
+        .filter(|(_, kind, _, _, _)| *kind == EffectKind::Outbound)
+        .map(|(_, _, entry, _, _)| *entry)
         .collect::<Vec<_>>();
     let effect_positions = derive_effect_positions(
         settling_observations,
@@ -403,14 +403,6 @@ pub(crate) fn bind_effects_to_execution<'batch, 'settling>(
         inbound_count,
         &outbound_entries,
     )?;
-    // A canonical anchor carries no cross-chain value. Check this only after
-    // the leading Composer entry has actually been classified as an anchor.
-    let anchor_ether_delta = I256::from(anchor_update.etherDelta);
-    if anchor_ether_delta != I256::ZERO {
-        return Err(EffectPrefixError::NonZeroAnchorEtherDelta {
-            claimed: anchor_ether_delta,
-        });
-    }
     // With no effects the batch never represents a distinct pre-settling
     // commitment; the chain gate binds the anchor's `newRoot` directly to the
     // final block hash.
@@ -470,7 +462,7 @@ pub(crate) fn bind_effects_to_execution<'batch, 'settling>(
                 .iter()
                 .zip(&claimed_effects)
                 .take(outbound_count)
-                .map(|(checkpoint, (_, _, entry, _))| (checkpoint.block_hash, entry.success)),
+                .map(|(checkpoint, (_, _, entry, _, _))| (checkpoint.block_hash, entry.success)),
         );
     if anchor_update.newRoot != expected_anchor_root {
         return Err(EffectPrefixError::AnchorRootMismatch {
@@ -482,7 +474,7 @@ pub(crate) fn bind_effects_to_execution<'batch, 'settling>(
     let mut bound_effects = Vec::with_capacity(claimed);
     // Candidate positions and checkpoints were joined above. Bind direction
     // and the independently derived carrier block hash in that same order.
-    for (effect_index, (entry_index, kind, entry, update)) in
+    for (effect_index, (entry_index, kind, entry, update, claimed_ether_delta)) in
         claimed_effects.into_iter().enumerate()
     {
         let position = effect_positions[effect_index];
@@ -529,7 +521,7 @@ pub(crate) fn bind_effects_to_execution<'batch, 'settling>(
             source_entry_count: position.source_entry_count,
             kind,
             claimed_entry: entry,
-            claimed_root_update: update,
+            claimed_ether_delta,
             recomputed_checkpoint: matched_checkpoints[effect_index].block_hash,
         });
     }
@@ -573,15 +565,4 @@ fn classify_claimed_entry(
     } else {
         ClaimedEntryShape::Invalid
     }
-}
-
-fn is_root_only_entry_except_ether_delta(
-    entry: &ExecutionEntrySol,
-    update: &RootUpdateSol,
-    settled_rollup: u64,
-) -> bool {
-    let mut normalized = entry.clone();
-    normalized.rootUpdates[0].etherDelta = Default::default();
-    debug_assert_eq!(normalized.rootUpdates[0].currentRoot, update.currentRoot);
-    eez_protocol::settlement::is_root_only_entry(&normalized, settled_rollup)
 }

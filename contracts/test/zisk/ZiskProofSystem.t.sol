@@ -41,7 +41,7 @@ contract MockRollupManager is IRollupContract {
         }
     }
 
-    function getCustomData(uint64) external pure returns (bytes memory) {
+    function getCustomData(bytes32) external pure returns (bytes memory) {
         return "";
     }
 }

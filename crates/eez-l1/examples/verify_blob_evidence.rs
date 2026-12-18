@@ -408,7 +408,7 @@ mod tests {
                 rollupId: 1,
                 currentRoot: pre,
                 newRoot: post,
-                etherDelta: eez_protocol::abi::EtherDeltaSol::ZERO,
+                newEtherBalance: eez_protocol::abi::EtherBalanceSol::ZERO,
             }],
             destinationRollupId: 1,
             success: true,

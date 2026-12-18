@@ -2147,15 +2147,28 @@ where
             .prepared_history()
             .ok_or_else(|| DeriverError::l2_provider("missing prepared follower history"))?;
         let chain = prepared.chain();
-        let number = if posted.batch.blockNumber == u64::MAX {
+        let selector = posted
+            .batch
+            .anchor_selector()
+            .map_err(DeriverError::l2_provider)?;
+        if selector == 0
+            || self.inner.system_tx_cfg.as_ref().is_some_and(|cfg| {
+                posted.batch.rollupIdsWithProofSystems[0].rollupId != cfg.this_rollup_id
+            })
+        {
+            return Err(DeriverError::l2_provider(
+                "invalid settlement rollup or L1 selector",
+            ));
+        }
+        let number = if selector == u64::MAX {
             l1_block_number
                 .checked_sub(1)
                 .ok_or_else(|| DeriverError::l2_provider("settlement in L1 genesis"))?
         } else {
-            posted.batch.blockNumber
+            selector
         };
         let endpoint = chain.at(number).map_err(DeriverError::l2_provider)?;
-        let historical = posted.batch.blockNumber != u64::MAX;
+        let historical = selector != u64::MAX;
         let anchor = if historical {
             EvidenceAnchor::Historical {
                 number,

@@ -620,6 +620,10 @@ pub(crate) fn assign_proof_systems(
 ) {
     batch.rollupIdsWithProofSystems = vec![RollupIdWithProofSystemsSol {
         rollupId: rollup_id,
+        builderData: batch.rollupIdsWithProofSystems.first().map_or_else(
+            || RollupIdWithProofSystemsSol::builder_data(u64::MAX),
+            |row| row.builderData,
+        ),
         proofSystemIndexes: (0..proof_systems.len() as u64).collect(),
     }];
     batch.proofSystems = proof_systems;

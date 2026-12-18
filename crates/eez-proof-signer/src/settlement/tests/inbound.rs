@@ -68,6 +68,7 @@ pub(super) fn nested_inbound_fixture() -> (CanonicalPostBatch, Vec<u8>) {
     l1_rolling.nested_begin(common_hash(&calls[2], RollupId(1)));
     l1_rolling.call_begin(common_hash(&calls[3], RollupId::MAINNET));
     l1_rolling.call_end(true, &returns[3]);
+    let l1_checkpoint_0 = l1_rolling.current();
     l1_rolling.nested_end();
     l1_rolling.call_end(true, &returns[1]);
     batch.entries[1] = ExecutionEntrySol {
@@ -77,7 +78,7 @@ pub(super) fn nested_inbound_fixture() -> (CanonicalPostBatch, Vec<u8>) {
         expectedL1ToL2Calls: vec![ExpectedL1ToL2CallSol {
             expectedL1toL2Hash: l1_row_key,
             l2ToL1Calls: vec![calls[3].clone()],
-            revertedOrStaticRollingHash: B256::ZERO,
+            rollingHash: l1_checkpoint_0,
             success: true,
             returnData: returns[2].clone(),
         }],
@@ -94,8 +95,10 @@ pub(super) fn nested_inbound_fixture() -> (CanonicalPostBatch, Vec<u8>) {
     l2_rolling.call_begin(common_hash(&calls[2], RollupId(1)));
     let row1_key = nested_position_key(l2_hash(&calls[3]), l2_rolling.current());
     l2_rolling.nested_begin(l2_hash(&calls[3]));
+    let l2_checkpoint_1 = l2_rolling.current();
     l2_rolling.nested_end();
     l2_rolling.call_end(true, &returns[2]);
+    let l2_checkpoint_0 = l2_rolling.current();
     l2_rolling.nested_end();
     l2_rolling.call_end(true, &returns[0]);
     let target_entry = ExecutionEntrySol {
@@ -105,14 +108,14 @@ pub(super) fn nested_inbound_fixture() -> (CanonicalPostBatch, Vec<u8>) {
             ExpectedL1ToL2CallSol {
                 expectedL1toL2Hash: row0_key,
                 l2ToL1Calls: vec![calls[2].clone()],
-                revertedOrStaticRollingHash: B256::ZERO,
+                rollingHash: l2_checkpoint_0,
                 success: true,
                 returnData: returns[1].clone(),
             },
             ExpectedL1ToL2CallSol {
                 expectedL1toL2Hash: row1_key,
                 l2ToL1Calls: Vec::new(),
-                revertedOrStaticRollingHash: B256::ZERO,
+                rollingHash: l2_checkpoint_1,
                 success: true,
                 returnData: returns[3].clone(),
             },
@@ -284,7 +287,7 @@ fn inbound_candidate_requires_the_exact_l2_shape_and_rolling_hash() {
         .push(ExpectedOutgoingCrossChainCallSol {
             expectedOutgoingHash: B256::ZERO,
             incomingCalls: Vec::new(),
-            revertedOrStaticRollingHash: B256::ZERO,
+            rollingHash: B256::ZERO,
             success: true,
             returnData: Bytes::new(),
         });
@@ -397,7 +400,7 @@ fn inbound_effect_entries_handle_mixed_effect_positions_without_authorizing_outb
     let mut settling =
         SettlingBlockObservations::for_test(vec![true, false, true], vec![observation], Vec::new());
     let mut batch = effect_batch(
-        &[B256::ZERO; 4],
+        &[B256::ZERO, B256::ZERO, B256::ZERO, B256::with_last_byte(1)],
         &[ClaimedEntryShape::Outbound, ClaimedEntryShape::Inbound],
     );
     let observation = settling.inbound_candidates()[0]
@@ -407,7 +410,7 @@ fn inbound_effect_entries_handle_mixed_effect_positions_without_authorizing_outb
     let inbound = &mut batch.entries[2];
     inbound.proxyEntryHash = observation.recomputed_call_hash;
     inbound.returnData = observation.return_data.clone();
-    inbound.rootUpdates[0].etherDelta = EtherDeltaSol::from(observation.value);
+    inbound.rootUpdates[0].newEtherBalance = EtherBalanceSol::from(observation.value);
     inbound.rollingHash = eez_protocol::rolling_hash::EntryRollingHash::seed_for_l1(
         [(
             inbound.rootUpdates[0].rollupId,
@@ -566,7 +569,7 @@ fn inbound_effect_entries_require_the_canonical_deferred_shape() {
     );
 
     let mut wrong_delta = valid;
-    wrong_delta.entries[1].rootUpdates[0].etherDelta = EtherDeltaSol::ZERO;
+    wrong_delta.entries[1].rootUpdates[0].newEtherBalance = EtherBalanceSol::ZERO;
     let plan = effect_plan(&wrong_delta, &settling);
     assert_eq!(
         verify_inbound_effect_entries(&plan).err(),
@@ -579,8 +582,8 @@ fn inbound_effect_entries_require_the_canonical_deferred_shape() {
 }
 
 #[test]
-fn inbound_effect_entries_accept_the_int192_maximum_and_reject_the_next_value() {
-    let max_value = (U256::from(1) << 191) - U256::from(1);
+fn inbound_effect_entries_accept_the_uint192_maximum_and_reject_the_next_value() {
+    let max_value = (U256::from(1) << 192) - U256::from(1);
     let max_settling = SettlingBlockObservations::for_test(
         vec![true],
         vec![observed_inbound_candidate(0, max_value, true)],
@@ -590,11 +593,11 @@ fn inbound_effect_entries_accept_the_int192_maximum_and_reject_the_next_value() 
     let max_plan = effect_plan(&max_batch, &max_settling);
     assert!(verify_inbound_effect_entries(&max_plan).is_ok());
     assert_eq!(
-        max_batch.entries[1].rootUpdates[0].etherDelta,
-        EtherDeltaSol::MAX
+        max_batch.entries[1].rootUpdates[0].newEtherBalance,
+        EtherBalanceSol::MAX
     );
 
-    let value = U256::from(1) << 191;
+    let value = U256::from(1) << 192;
     let candidate = observed_inbound_candidate(0, value, true);
     let observation = candidate.inspection.as_ref().unwrap();
     let call_hash = observation.recomputed_call_hash;

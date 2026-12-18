@@ -10,14 +10,14 @@ import sys
 
 
 def verify(raw, members, rollup_id, excluded=None):
-    if not raw.startswith('0xe4a480e4'):
+    if not raw.startswith('0x336e3814'):
         raise ValueError('not the pinned Core postAndVerifyBatch selector')
     data = bytes.fromhex(raw[10:])
     def word(at):
         if at < 0 or at % 32 or at + 32 > len(data): raise ValueError('invalid ABI word')
         return int.from_bytes(data[at:at+32], 'big')
     batch = word(0)
-    if batch != 32 or batch + 12*32 > len(data): raise ValueError('invalid batch tuple')
+    if batch != 32 or batch + 11*32 > len(data): raise ValueError('invalid batch tuple')
     def array(at):
         size = word(at)
         if size > 16 or at + 32 + size*32 > len(data): raise ValueError('invalid quorum array')

@@ -21,10 +21,10 @@
     "historyUpdateOffset": 2,
     "l1Reference": {
       "chainId": 1337,
-      "hash": "0x950a37a53edefcdbc16e69753de5fd07ceb6ab8f60831fdf1c9e2b0b8bcec8d2",
+      "hash": "0x6b5b4c5051811928d01e6a92df7f9b3f7f119828c041fae94dab8556b80f3307",
       "number": 0,
       "prevRandao": "0x0000000000000000000000000000000000000000000000000000000000000000",
-      "timestamp": 1793137686
+      "timestamp": 1797609313
     },
     "syncIntervalBlocks": 5
   },

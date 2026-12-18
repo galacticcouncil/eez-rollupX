@@ -258,7 +258,7 @@ fn frozen_engine_observation_vectors() {
             hex::decode("5a5f5260205ff3").unwrap()
         } else {
             let mut manager =
-                crate::testkit::history::genesis().alloc[&crate::EEZL2_ADDRESS].clone();
+                crate::testkit::history::genesis_for("reth27").alloc[&crate::EEZL2_ADDRESS].clone();
             let mut registration = [0u8; 32];
             registration[11..31].copy_from_slice(source_target.as_slice());
             registration[31] = 1;
@@ -275,7 +275,7 @@ fn frozen_engine_observation_vectors() {
             // Record GAS after returning from a real manager call.
             code
         };
-        let fixture = Fixture::with_capture_scenario(false, Some(code), scenario);
+        let fixture = Fixture::with_genesis("reth27", false, Some(code), scenario);
         let mut claim = history_observation_claim(pin(&fixture), CallMode::Static, Bytes::new());
         if name != "gas" {
             claim.data = eez_protocol::abi::computeCrossChainProxyAddressCall {
@@ -865,9 +865,11 @@ fn sibling_scope_allocation_evidence() {
 #[test]
 fn frozen_mutable_delivery_gas_vector() {
     // Nonempty calldata stores GAS and stops; empty calldata reads the slot.
-    let fixture = Fixture::with_probe_code(
+    let fixture = Fixture::with_genesis(
+        "reth27",
         false,
         Some(hex::decode("36156009575a5f55005b5f545f5260205ff3").unwrap()),
+        Default::default(),
     );
     let root = pin(&fixture);
     let mut write = history_observation_claim(root, CallMode::Static, Bytes::new());

@@ -256,7 +256,7 @@ pub(crate) enum OutboundEffectError {
     },
     #[error("outbound entry {entry_index} uses the reserved system account as its source")]
     ReservedSourceAddress { entry_index: usize },
-    #[error("outbound entry {entry_index} value {value} exceeds the int192 outflow range")]
+    #[error("outbound entry {entry_index} value {value} exceeds the uint192 outflow range")]
     ValueOutOfRange { entry_index: usize, value: U256 },
     #[error(
         "outbound entry {entry_index} has ether delta {actual}; expected released value delta {expected}"
@@ -573,7 +573,7 @@ fn verify_outbound_effect_table(
             .iter()
             .flat_map(|row| row.l2ToL1Calls.iter()),
     ) {
-        let max_outbound_value = U256::from(1) << 191;
+        let max_outbound_value = (U256::from(1) << 192) - U256::from(1);
         if call.sourceRollupId == expected_rollup_id.get() && call.value > max_outbound_value {
             return Err(OutboundEffectError::ValueOutOfRange {
                 entry_index,
@@ -653,9 +653,8 @@ fn authorize_outbound_observations(
         }
     }
 
-    let update = effect.claimed_root_update();
     let expected_delta = verification.ether_delta;
-    let actual = I256::from(update.etherDelta);
+    let actual = effect.claimed_ether_delta();
     if actual != expected_delta {
         return Err(OutboundEffectError::EtherDeltaMismatch {
             entry_index,

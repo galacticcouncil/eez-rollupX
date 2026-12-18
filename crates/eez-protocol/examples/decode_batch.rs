@@ -10,8 +10,8 @@ fn dump_entry(label: &str, e: &ExecutionEntrySol) {
     println!("  rootUpdates.len() = {}", e.rootUpdates.len());
     for (j, d) in e.rootUpdates.iter().enumerate() {
         println!(
-            "    update[{j}] rollupId={} currentRoot={} newRoot={} etherDelta={}",
-            d.rollupId, d.currentRoot, d.newRoot, d.etherDelta
+            "    update[{j}] rollupId={} currentRoot={} newRoot={} newEtherBalance={}",
+            d.rollupId, d.currentRoot, d.newRoot, d.newEtherBalance
         );
     }
     println!("  l2ToL1Calls.len() = {}", e.l2ToL1Calls.len());

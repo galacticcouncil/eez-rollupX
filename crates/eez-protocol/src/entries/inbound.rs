@@ -181,7 +181,7 @@ mod tests {
                     rollupId: 7,
                     currentRoot: B256::ZERO,
                     newRoot: B256::ZERO,
-                    etherDelta: crate::abi::EtherDeltaSol::ZERO,
+                    newEtherBalance: crate::abi::EtherBalanceSol::ZERO,
                 })
             },
             |e| e.destinationRollupId = 0,
@@ -216,7 +216,7 @@ mod tests {
         entry.expectedL1ToL2Calls.push(ExpectedL1ToL2CallSol {
             expectedL1toL2Hash: B256::repeat_byte(6),
             l2ToL1Calls: vec![nested],
-            revertedOrStaticRollingHash: B256::ZERO,
+            rollingHash: B256::ZERO,
             success: true,
             returnData: Bytes::new(),
         });

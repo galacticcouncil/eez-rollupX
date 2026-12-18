@@ -285,7 +285,7 @@ impl SettlementPipelineError {
                 | settlement::EffectPrefixError::AnchorRootMismatch { .. }
                 | settlement::EffectPrefixError::EffectKindMismatch { .. }
                 | settlement::EffectPrefixError::EffectBlockHashMismatch { .. }
-                | settlement::EffectPrefixError::NonZeroAnchorEtherDelta { .. }
+                | settlement::EffectPrefixError::LookupBalanceMismatch { .. }
                 | settlement::EffectPrefixError::InvalidEffectTransactionLayout { .. } => (
                     tonic::Code::FailedPrecondition,
                     "settlement validation rejected",

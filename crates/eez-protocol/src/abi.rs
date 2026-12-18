@@ -5,8 +5,8 @@
 
 use alloy_sol_types::sol;
 
-/// Signed value width used by the protocol's packed `RollupUpdate` ABI.
-pub type EtherDeltaSol = alloy_primitives::Signed<192, 3>;
+/// Unsigned closing balance width used by the protocol's packed `RollupUpdate` ABI.
+pub type EtherBalanceSol = alloy_primitives::Uint<192, 3>;
 
 sol! {
     /// The static resolver cannot create a callback proxy inside a read frame.
@@ -14,12 +14,12 @@ sol! {
 
     /// One rollup state transition carried by an L1 entry.
     ///
-    /// Solidity names this `RollupUpdate`; the field order and `int192` width
+    /// Solidity names this `RollupUpdate`; the field order and `uint192` width
     /// intentionally mirror the pinned protocol ABI.
     #[derive(Debug)]
     struct RootUpdateSol {
         uint64 rollupId;
-        int192 etherDelta;
+        uint192 newEtherBalance;
         bytes32 currentRoot;
         bytes32 newRoot;
     }
@@ -51,7 +51,7 @@ sol! {
     struct ExpectedL1ToL2CallSol {
         bytes32 expectedL1toL2Hash;
         L2ToL1CallSol[] l2ToL1Calls;
-        bytes32 revertedOrStaticRollingHash;
+        bytes32 rollingHash;
         bool success;
         bytes returnData;
     }
@@ -86,6 +86,7 @@ sol! {
     struct RollupIdWithProofSystemsSol {
         uint64 rollupId;
         uint64[] proofSystemIndexes;
+        bytes32 builderData;
     }
 
     /// The single argument to `EEZ.postAndVerifyBatch`.
@@ -101,7 +102,6 @@ sol! {
         uint256[] blobIndices;
         bytes callData;
         bytes[] proofs;
-        uint64 blockNumber;
         bool bindMsgSenderInPublicInput;
     }
 
@@ -147,6 +147,25 @@ sol! {
 /// proof-system metadata, and proofs.
 pub type EvmBatch = ProofSystemBatchPerVerificationEntriesSol;
 
+impl ProofSystemBatchPerVerificationEntriesSol {
+    /// This profile supports a single rollup. Core passes this word to its manager.
+    /// Reject high bits exactly as Rollup.getCustomData does, without truncation.
+    pub fn anchor_selector(&self) -> Result<u64, &'static str> {
+        let [row] = self.rollupIdsWithProofSystems.as_slice() else {
+            return Err("expected exactly one rollup assignment");
+        };
+        u64::try_from(alloy_primitives::U256::from_be_bytes(row.builderData.0))
+            .map_err(|_| "builderData exceeds the rollup's uint64 selector")
+    }
+}
+
+impl RollupIdWithProofSystemsSol {
+    /// A right-aligned uint64 in the per-rollup bytes32 field.
+    pub fn builder_data(selector: u64) -> alloy_primitives::B256 {
+        alloy_primitives::B256::from(alloy_primitives::U256::from(selector))
+    }
+}
+
 /// Events whose ABI differs specifically on `EEZL2`.
 pub mod eez_l2_events {
     use alloy_sol_types::sol;
@@ -188,7 +207,7 @@ sol! {
     struct ExpectedOutgoingCrossChainCallSol {
         bytes32 expectedOutgoingHash;
         CrossChainCallSol[] incomingCalls;
-        bytes32 revertedOrStaticRollingHash;
+        bytes32 rollingHash;
         bool success;
         bytes returnData;
     }
@@ -302,7 +321,7 @@ mod selector_locks {
     fn l1_selectors_match_upstream() {
         assert_eq!(
             postAndVerifyBatchCall::SELECTOR,
-            [0xe4, 0xa4, 0x80, 0xe4],
+            [0x33, 0x6e, 0x38, 0x14],
             "postAndVerifyBatch selector drifted from pinned protocol"
         );
         assert_eq!(

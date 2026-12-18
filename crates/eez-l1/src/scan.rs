@@ -979,7 +979,7 @@ mod tests {
     use alloy_sol_types::{SolCall, SolEvent};
     use alloy_transport::mock::Asserter;
     use eez_protocol::abi::{
-        BatchPosted, EtherDeltaSol, ExecutionEntrySol, L2ExecutionPerformed,
+        BatchPosted, EtherBalanceSol, ExecutionEntrySol, L2ExecutionPerformed,
         ProofSystemBatchPerVerificationEntriesSol, RollupIdWithProofSystemsSol, RootUpdateSol,
         postAndVerifyBatchCall,
     };
@@ -1634,7 +1634,7 @@ mod tests {
             rollupId: rollup_id,
             currentRoot: current_root,
             newRoot: new_root,
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         };
         let lookup = |root, success| {
             let proxy = B256::with_last_byte(0xAB);
@@ -1734,7 +1734,7 @@ mod tests {
             rollupId: rollup_id,
             currentRoot: current_root,
             newRoot: new_root,
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         };
         let batch = ProofSystemBatchPerVerificationEntriesSol {
             entries: vec![
@@ -1868,6 +1868,7 @@ mod tests {
         let batch = ProofSystemBatchPerVerificationEntriesSol {
             rollupIdsWithProofSystems: vec![RollupIdWithProofSystemsSol {
                 rollupId: rollup_id,
+                builderData: eez_protocol::abi::RollupIdWithProofSystemsSol::builder_data(u64::MAX),
                 proofSystemIndexes: vec![],
             }],
             immediateEntryCount: U256::from(salt),
@@ -1878,7 +1879,7 @@ mod tests {
                             rollupId: rollup_id,
                             currentRoot: current,
                             newRoot: new,
-                            etherDelta: EtherDeltaSol::ZERO,
+                            newEtherBalance: EtherBalanceSol::ZERO,
                         }],
                         ..Default::default()
                     }]

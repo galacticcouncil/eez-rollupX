@@ -1,10 +1,16 @@
 # Mixed-call causal evidence
 
-These are canonical calldata and receipt inputs captured read-only on 2026-09-24
+These fixtures derive from calldata and receipt inputs captured read-only on 2026-09-24
 from the existing Chiado events network, after the successful protocol staged run
 `20260923-214411`. They are public chain data, with no wallet keys or RPC credentials.
 
-Protocol: `820e50f749f63165be6a5797d4c5fe52cbbbbe34`.
+For Core v0.1.0, the fixture's L1 calldata was re-encoded with selector
+`0x336e3814` and the original block selector moved into the single rollup's
+`builderData`. The final entry credits 10**15 wei. All earlier entries use zero
+closing balances. These fixtures test call order and receipt attribution only.
+The original on-chain inputs are preserved at fork commit `3ebf651f`.
+
+Capture protocol: `820e50f749f63165be6a5797d4c5fe52cbbbbe34`.
 L2 chain ID: 6291; rollup ID: 1 under registry
 `0x5d6b8fc56e43528c219de7eed257564c05923e08`.
 Both cases settled in L1 transaction

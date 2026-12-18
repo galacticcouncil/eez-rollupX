@@ -305,6 +305,8 @@ while read -r kind address first second; do
 done < <(sed -n 's/^  \(GENESIS_[A-Z]* .*\)$/\1/p' <<<"$forge_output")
 
 impl_key="${EEZL2_IMPLEMENTATION_ADDRESS,,}"
+provider_key="$(cast compute-address --nonce 1 "$impl_key" | sed -n 's/^Computed Address: //p')"
+provider_key="${provider_key,,}"
 proxy_key="${EEZL2_ADDRESS,,}"
 admin_key="${proxy_admin_address,,}"
 fee_impl_key="$FEE_VAULT_IMPLEMENTATION_ADDRESS"
@@ -315,14 +317,14 @@ history_impl_key="$HISTORY_IMPLEMENTATION_ADDRESS"
 history_admin_key="$(cast compute-address --nonce 1 "$HISTORY_ADDRESS" | sed -n 's/^Computed Address: //p')"
 history_admin_key="${history_admin_key,,}"
 [[ "$history_admin_key" =~ ^0x[0-9a-f]{40}$ ]] || { echo "invalid history ProxyAdmin address" >&2; exit 1; }
-if (( ${#account_code[@]} != 9 )) || [[ -z "${account_code[$impl_key]:-}" ||
+if (( ${#account_code[@]} != 10 )) || [[ -z "${account_code[$provider_key]:-}" || -z "${account_code[$impl_key]:-}" ||
     -z "${account_code[$proxy_key]:-}" || -z "${account_code[$admin_key]:-}" || -z "${account_code[$fee_collector]:-}" || -z "${account_code[$fee_impl_key]:-}" || -z "${account_code[$fee_admin_key]:-}" || -z "${account_code[$HISTORY_ADDRESS]:-}" || -z "${account_code[$history_impl_key]:-}" || -z "${account_code[$history_admin_key]:-}" ]]
 then
     printf '%s\n' "$forge_output" >&2
-    echo "expected exactly the EEZL2, FeeVault and history implementations, proxies and ProxyAdmins" >&2
+    echo "expected the proxy bytecode provider and the EEZL2, FeeVault and history implementations, proxies and ProxyAdmins" >&2
     exit 1
 fi
-for nonce_expected in "$impl_key|1" "$proxy_key|2" "$admin_key|1" "$fee_collector|2" "$fee_impl_key|1" "$fee_admin_key|1" "$HISTORY_ADDRESS|2" "$history_impl_key|1" "$history_admin_key|1"; do
+for nonce_expected in "$impl_key|2" "$provider_key|1" "$proxy_key|2" "$admin_key|1" "$fee_collector|2" "$fee_impl_key|1" "$fee_admin_key|1" "$HISTORY_ADDRESS|2" "$history_impl_key|1" "$history_admin_key|1"; do
     IFS='|' read -r account expected <<<"$nonce_expected"
     [[ "${account_nonce[$account]}" == "$expected" ]] || {
         echo "unexpected generated nonce for $account: ${account_nonce[$account]}" >&2
@@ -447,16 +449,18 @@ fi
 
 # Bind the canonical no-argument proxy creation bytecode and CREATE2 formula
 # to an independent fixed vector. The proxy binds its manager from msg.sender.
-proxy_artifact="$build_root/out/CrossChainProxy.sol/CrossChainProxy.json"
-proxy_creation_code="$(jq -er \
-    '.bytecode.object | select(type == "string" and startswith("0x"))' \
-    "$proxy_artifact")"
+provider_artifact="$build_root/out/CrossChainProxyBytecode.sol/CrossChainProxyBytecode.json"
+[[ "${account_code[$provider_key]}" == "$(jq -er '.deployedBytecode.object' "$provider_artifact")" ]] || {
+    echo "generated proxy bytecode provider differs from the canonical artifact" >&2; exit 1;
+}
+provider_word="$(address_word "$provider_key")"
+# Core ships a frozen proxy creation image through the provider. The
+# constructor hash is verified against its returned bytes in the generator.
+proxy_init_code_hash="$(sed -n 's/^  GENESIS_PROXY_INIT //p' <<<"$forge_output")"
 proxy_salt="$(cast keccak "$(
     cast abi-encode --packed "f(uint64,address)" \
         "$PROXY_VECTOR_ORIGINAL_ROLLUP_ID" "$PROXY_VECTOR_ORIGINAL_ADDRESS"
 )")"
-proxy_init_code="$proxy_creation_code"
-proxy_init_code_hash="$(cast keccak "$proxy_init_code")"
 create2_preimage="$(cast concat-hex \
     0xff "$proxy_key" "$proxy_salt" "$proxy_init_code_hash")"
 proxy_digest="$(cast keccak "$create2_preimage")"
@@ -483,8 +487,8 @@ system_word="$(cast abi-encode 'f(address)' "$system_address")"
 use_gas_left_word="$(cast abi-encode 'f(bool)' "$USE_GAS_LEFT")"
 recovery_word="$(cast abi-encode 'f(address)' "$recovery_address")"
 mapfile -t immutable_ids < <(jq -er '.deployedBytecode.immutableReferences | keys[]' "$artifact")
-if (( ${#immutable_ids[@]} != 5 )); then
-    echo "expected exactly five EEZL2 immutable reference sets; found ${#immutable_ids[@]}" >&2
+if (( ${#immutable_ids[@]} != 6 )); then
+    echo "expected exactly six EEZL2 immutable reference sets; found ${#immutable_ids[@]}" >&2
     exit 1
 fi
 
@@ -517,6 +521,7 @@ for immutable_id in "${immutable_ids[@]}"; do
     done
 
     case "${reference_value,,}" in
+        "${provider_word,,}") matched_public_immutables[provider]=1 ;;
         "${rollup_word,,}") matched_public_immutables[rollup]=1 ;;
         "${system_word,,}") matched_public_immutables[system]=1 ;;
         "${use_gas_left_word,,}") matched_public_immutables[use_gas_left]=1 ;;
@@ -535,7 +540,7 @@ for immutable_id in "${immutable_ids[@]}"; do
     esac
 done
 
-for public_immutable in rollup system use_gas_left recovery; do
+for public_immutable in rollup system use_gas_left recovery provider; do
     [[ "${matched_public_immutables[$public_immutable]:-}" == "1" ]] || {
         echo "could not identify EEZL2 $public_immutable immutable references" >&2
         exit 1

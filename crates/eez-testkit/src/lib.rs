@@ -1084,7 +1084,7 @@ sol! {
     #[sol(rpc)]
     interface IRollup {
         function verificationKey(address proofSystem) external view returns (bytes32);
-        function getCustomData(uint64 selector) external view returns (bytes);
+        function getCustomData(bytes32 selector) external view returns (bytes);
     }
     #[sol(rpc)]
     interface IEEZ {
@@ -1245,7 +1245,9 @@ async fn check_rollup_manager<P: Provider>(
         "deployed/Rust network verification key mismatch"
     );
     let actual = manager_contract
-        .getCustomData(u64::MAX)
+        .getCustomData(alloy_primitives::B256::from(alloy_primitives::U256::from(
+            u64::MAX,
+        )))
         .block(at)
         .call()
         .await?;
@@ -2599,20 +2601,24 @@ async fn verify_batch_signatures(
         .await?
         .ok_or_else(|| anyhow!("posted block is unavailable"))?;
     use eez_protocol::l1_history::{EvidenceAnchor, ProofContext};
-    let number = if call.batch.blockNumber == u64::MAX {
+    let selector = call
+        .batch
+        .anchor_selector()
+        .map_err(|err| anyhow::anyhow!(err))?;
+    let number = if selector == u64::MAX {
         containing
             .header
             .number
             .checked_sub(1)
             .context("posted transaction in genesis")?
     } else {
-        call.batch.blockNumber
+        selector
     };
     let anchor = provider
         .get_block_by_number(number.into())
         .await?
         .context("proof anchor absent")?;
-    let mode = if call.batch.blockNumber == u64::MAX {
+    let mode = if selector == u64::MAX {
         EvidenceAnchor::ActualParent {
             number,
             hash: anchor.header.hash,

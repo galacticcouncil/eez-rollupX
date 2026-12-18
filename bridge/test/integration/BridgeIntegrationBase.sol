@@ -55,7 +55,7 @@ abstract contract BridgeIntegrationBase is IntegrationBase {
         vm.roll(block.number + 1);
         bytes32 live = _getRollupState(L2_ROLLUP_ID);
         RollupUpdate[] memory updates = new RollupUpdate[](1);
-        updates[0] = RollupUpdate({rollupId: L2_ROLLUP_ID, currentRoot: live, newRoot: live, etherDelta: 0});
+        updates[0] = RollupUpdate({rollupId: L2_ROLLUP_ID, currentRoot: live, newRoot: live, newEtherBalance: 0});
         ExecutionEntry[] memory entries = new ExecutionEntry[](1);
         entries[0].rollupUpdates = updates;
         entries[0].proxyEntryHash = callHash;
@@ -176,7 +176,10 @@ abstract contract BridgeIntegrationBase is IntegrationBase {
         bytes32 current = _getRollupState(L2_ROLLUP_ID);
         updates = new RollupUpdate[](1);
         updates[0] = RollupUpdate({
-            rollupId: L2_ROLLUP_ID, currentRoot: current, newRoot: keccak256(abi.encode(current, seed)), etherDelta: 0
+            rollupId: L2_ROLLUP_ID,
+            currentRoot: current,
+            newRoot: keccak256(abi.encode(current, seed)),
+            newEtherBalance: 0
         });
     }
 }

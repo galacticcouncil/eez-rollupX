@@ -69,7 +69,7 @@ pub struct ProofPlan {
     /// Length is the rollup count for this batch.
     pub rollup_assignments: Vec<RollupProofAssignment>,
     /// Opaque manager data parallel to `rollup_assignments`. On-chain this is
-    /// returned by `getCustomData(batch.blockNumber)`.
+    /// returned by `getCustomData(assignment.builderData)`.
     pub custom_data: Vec<Bytes>,
     /// Jagged vkey matrix. `vk_matrix[r][j]` is the vkey rollup
     /// `r`'s manager returned for the PS at

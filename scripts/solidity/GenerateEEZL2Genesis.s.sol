@@ -37,9 +37,20 @@ contract GenerateEEZL2Genesis is Script {
         require(proxy.code.length == 0 && implementation.code.length == 0, "Target already has code");
         require(upgradeOwner != address(0), "Zero upgrade owner");
 
-        EEZL2 template = new EEZL2(rollupId, systemAddress, useGasLeft, recoveryAddress);
-        vm.etch(implementation, address(template).code);
+        // The implementation creates its proxy bytecode provider at nonce one.
+        // Execute init code at the final address so its immutable points there.
+        vm.etch(
+            implementation,
+            abi.encodePacked(
+                vm.getCode("EEZL2.sol:EEZL2"), abi.encode(rollupId, systemAddress, useGasLeft, recoveryAddress)
+            )
+        );
         vm.setNonce(implementation, 1);
+        (bool deployed, bytes memory runtime) = implementation.call("");
+        require(deployed, "EEZL2 constructor failed");
+        vm.etch(implementation, runtime);
+        address provider = vm.computeCreateAddress(implementation, 1);
+        require(provider.code.length != 0, "missing proxy bytecode provider");
 
         vm.etch(proxy, abi.encodePacked(vm.getCode("EEZProxy.sol:EEZProxy"), abi.encode(implementation, upgradeOwner)));
         vm.setNonce(proxy, 1);
@@ -58,6 +69,13 @@ contract GenerateEEZL2Genesis is Script {
         require(manager.USE_GAS_LEFT() == useGasLeft, "USE_GAS_LEFT immutable mismatch");
         require(manager.RECOVERY_ADDRESS() == recoveryAddress, "RECOVERY_ADDRESS immutable mismatch");
 
+        require(address(manager.PROXY_INIT_CODE_PROVIDER_CONTRACT()) == provider, "provider mismatch");
+        require(
+            keccak256(manager.PROXY_INIT_CODE_PROVIDER_CONTRACT().getProxyBytecode()) == manager.PROXY_INIT_CODE_HASH(),
+            "init code mismatch"
+        );
+        console.log(string.concat("GENESIS_PROXY_INIT ", vm.toString(manager.PROXY_INIT_CODE_HASH())));
+        _account(provider);
         _account(implementation);
         _account(proxy);
         _account(proxyAdmin);

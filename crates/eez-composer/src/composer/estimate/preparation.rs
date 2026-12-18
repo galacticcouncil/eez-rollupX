@@ -5,7 +5,9 @@ use super::{
 };
 use alloy_sol_types::SolCall;
 use eez_protocol::{
-    abi::{EtherDeltaSol, ExecutionEntrySol, ExpectedRootPerRollupSol, RootUpdateSol, rollupsCall},
+    abi::{
+        EtherBalanceSol, ExecutionEntrySol, ExpectedRootPerRollupSol, RootUpdateSol, rollupsCall,
+    },
     entries::{EntryTrace, InboundSidecar},
     system_tx::{
         OutboundSourceEntry, OutboundSyncEffect, OutboundSyncGroup, SystemTxContext,
@@ -177,6 +179,17 @@ pub(super) fn inbound(
     eez_protocol::settlement::fifo_observation_claims(c, &plan).map_err(unsupported)?;
     let mut batch = c.source.batch.clone();
     let mut traces = c.source.entry_traces.clone();
+    let registry = read_call(
+        e,
+        s,
+        e.l1.manager_address(),
+        rollupsCall {
+            rollupId: e.rollup_id,
+        },
+    )?;
+    let opening = EtherBalanceSol::checked_from_limbs_slice(registry.etherBalance.as_limbs())
+        .ok_or_else(|| unsupported("registry escrow exceeds uint192"))?;
+    let mut escrow = opening;
     let mut live = prefix;
     let mut source_index = 0;
     let mut target_index = 0;
@@ -192,7 +205,7 @@ pub(super) fn inbound(
             .mutable_new_roots
             .get(source_index)
             .ok_or_else(|| unsupported("missing inbound root checkpoint"))?;
-        let delta = if *applies {
+        if *applies {
             let target = sidecars
                 .get(target_index)
                 .ok_or_else(|| unsupported("missing inbound sidecar"))?;
@@ -204,15 +217,18 @@ pub(super) fn inbound(
                 eez_protocol::RollupId(e.rollup_id),
             )
             .map_err(unsupported)?;
-            ether_delta(value.l1_to_l2_value, value.l2_to_l1_value)?
-        } else {
-            EtherDeltaSol::ZERO
-        };
+            escrow = eez_protocol::settlement::closing_balance(
+                escrow,
+                value.l1_to_l2_value,
+                value.l2_to_l1_value,
+            )
+            .map_err(unsupported)?;
+        }
         entry.rootUpdates = vec![RootUpdateSol {
             rollupId: e.rollup_id,
             currentRoot: live,
             newRoot: new_root,
-            etherDelta: delta,
+            newEtherBalance: escrow,
         }];
         live = new_root;
         source_index += 1;
@@ -236,7 +252,7 @@ pub(super) fn inbound(
                 rollupId: e.rollup_id,
                 currentRoot: s.settled_root,
                 newRoot: prefix,
-                etherDelta: EtherDeltaSol::ZERO,
+                newEtherBalance: opening,
             }],
             destinationRollupId: e.rollup_id,
             success: true,
@@ -246,16 +262,7 @@ pub(super) fn inbound(
     traces.insert(0, EntryTrace::default());
     eez_protocol::entries::finalize_l1_entry_traces(&mut batch, &traces).map_err(unsupported)?;
     batch.immediateEntryCount = U256::from(1);
-    batch.blockNumber = u64::MAX;
     batch.blobIndices = (0..blob_hashes.len()).map(U256::from).collect();
-    let registry = read_call(
-        e,
-        s,
-        e.l1.manager_address(),
-        rollupsCall {
-            rollupId: e.rollup_id,
-        },
-    )?;
     let verifiers = match &e.quorum {
         Some(quorum) => {
             let chain = e.l1.chain_provider();
@@ -318,20 +325,6 @@ pub(super) fn inbound(
     let digests = crate::attestation_quorum::member_digests(&batch, &keys, blob_hashes, context)
         .map_err(unsupported)?;
     Ok((batch, digests, txs, live))
-}
-
-fn ether_delta(inflow: U256, outflow: U256) -> Result<EtherDeltaSol, EstimateError> {
-    let inflow = alloy_primitives::I256::try_from(inflow).map_err(unsupported)?;
-    let outflow = alloy_primitives::I256::try_from(outflow).map_err(unsupported)?;
-    let delta = inflow
-        .checked_sub(outflow)
-        .ok_or_else(|| unsupported("ether delta overflow"))?;
-    if delta < alloy_primitives::I256::from(EtherDeltaSol::MIN)
-        || delta > alloy_primitives::I256::from(EtherDeltaSol::MAX)
-    {
-        return Err(unsupported("ether delta exceeds int192"));
-    }
-    Ok(EtherDeltaSol::from(delta))
 }
 
 fn read_call<C: SolCall>(

@@ -477,7 +477,8 @@ fn scenarios(retain_prior_storage: bool, followup: bool) -> Vec<(String, Fixture
             ),
         ),
     ];
-    let frozen = Fixture::with_capture_scenario(
+    let frozen = Fixture::with_genesis(
+        "reth27",
         false,
         Some(hex::decode("5a5f5260205ff3").unwrap()),
         CaptureScenario {

@@ -50,14 +50,14 @@ contract RollupContextTest is Test {
     }
 
     function testCoreContextEncodingsAndHistoricalAvailability() public {
-        assertEq(manager.getCustomData(type(uint64).max), abi.encode(uint256(1000), L1_HASH));
-        assertEq(manager.getCustomData(100), abi.encode(uint256(0), L1_HASH));
+        assertEq(manager.getCustomData(bytes32(uint256(type(uint64).max))), abi.encode(uint256(1000), L1_HASH));
+        assertEq(manager.getCustomData(bytes32(uint256(100))), abi.encode(uint256(0), L1_HASH));
         vm.roll(356);
         vm.setBlockhash(100, L1_HASH);
-        assertEq(manager.getCustomData(100), abi.encode(uint256(0), L1_HASH));
+        assertEq(manager.getCustomData(bytes32(uint256(100))), abi.encode(uint256(0), L1_HASH));
         vm.roll(357);
         vm.expectRevert(abi.encodeWithSelector(Rollup.BlockHashUnavailable.selector, uint64(100)));
-        manager.getCustomData(100);
+        manager.getCustomData(bytes32(uint256(100)));
     }
 
     function testFeeEstimatorFixtureMatchesCoreRuntime() public view {
@@ -90,11 +90,11 @@ contract RollupContextTest is Test {
     }
 
     function testHistoricalContextDoesNotExpireWhenAcceptedRootAdvances() public {
-        bytes memory before = manager.getCustomData(100);
+        bytes memory before = manager.getCustomData(bytes32(uint256(100)));
         ProofSystemBatchPerVerificationEntries memory b = signedBatch(100);
         bytes32 laterRoot = keccak256("later accepted root");
         manager.setRoot(laterRoot);
-        assertEq(manager.getCustomData(100), before);
+        assertEq(manager.getCustomData(bytes32(uint256(100))), before);
         // The optional live-root assertion changes, but the existing proof does not.
         b.expectedRootPerRollup[0].root = laterRoot;
         registry.postAndVerifyBatch(b);
@@ -110,17 +110,16 @@ contract RollupContextTest is Test {
     }
 
     function signedBatch(uint64 selector) private view returns (ProofSystemBatchPerVerificationEntries memory b) {
-        b.blockNumber = selector;
         b.expectedRootPerRollup = new ExpectedRootPerRollup[](1);
         (, bytes32 root,) = registry.rollups(rid);
         b.expectedRootPerRollup[0] = ExpectedRootPerRollup(rid, root);
         b.proofSystems = new address[](1);
         b.proofSystems[0] = address(verifier);
         b.rollupIdsWithProofSystems = new RollupIdWithProofSystems[](1);
-        b.rollupIdsWithProofSystems[0] = RollupIdWithProofSystems(rid, new uint64[](1));
+        b.rollupIdsWithProofSystems[0] = RollupIdWithProofSystems(rid, new uint64[](1), bytes32(uint256(selector)));
         bytes32[] memory empty = new bytes32[](0);
         bytes32[] memory custom = new bytes32[](1);
-        custom[0] = keccak256(abi.encode(rid, manager.getCustomData(selector)));
+        custom[0] = keccak256(abi.encode(rid, manager.getCustomData(bytes32(uint256(selector)))));
         bytes32 shared = keccak256(
             abi.encodePacked(
                 abi.encode(empty),

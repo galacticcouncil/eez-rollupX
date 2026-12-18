@@ -2,7 +2,7 @@
 //! oracle; these fixtures isolate table construction and independent binding.
 
 use alloy_primitives::{Address, B256, Bytes, U256, keccak256};
-use eez_protocol::abi::{EtherDeltaSol, RootUpdateSol};
+use eez_protocol::abi::{EtherBalanceSol, RootUpdateSol};
 use eez_protocol::entries::{finalize_l1_entry_traces, verify_outbound_source_group};
 use eez_protocol::system_tx::OutboundSourceEntry;
 use eez_protocol::{CallMode, ExecutedAction, ExecutionOutcome, RollupId, materialize_actions};
@@ -69,7 +69,7 @@ fn static_failed_callback_preserves_revert_bytes_and_binds_success_bit() {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(1),
             newRoot: B256::with_last_byte(2),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut host.batch, &host.entry_traces).unwrap();
         let source = &composition.source.l2_static_entries[0];
@@ -120,7 +120,7 @@ fn static_pool_callbacks_reuse_within_a_read_and_separate_local_write_contexts()
         rollupId: l2.0,
         currentRoot: B256::with_last_byte(1),
         newRoot: B256::with_last_byte(2),
-        etherDelta: EtherDeltaSol::ZERO,
+        newEtherBalance: EtherBalanceSol::ZERO,
     });
     finalize_l1_entry_traces(&mut target.batch, &target.entry_traces).unwrap();
     let host = &target.batch.entries[0];
@@ -179,7 +179,7 @@ fn nested_rollback_roots_scan_forward_after_restoring_the_source_cursor() {
         rollupId: l2.0,
         currentRoot: B256::with_last_byte(1),
         newRoot: B256::with_last_byte(2),
-        etherDelta: EtherDeltaSol::ZERO,
+        newEtherBalance: EtherBalanceSol::ZERO,
     });
     finalize_l1_entry_traces(&mut host.batch, &host.entry_traces).unwrap();
     let sources = composition
@@ -271,7 +271,7 @@ fn reentrant_lookup_scans_past_rows_after_rollback() {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(1),
             newRoot: B256::with_last_byte(2),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut source.batch, &source.entry_traces).unwrap();
         let target = &composition.targets[0].batch.entries;
@@ -324,7 +324,7 @@ fn static_read_does_not_consume_a_failed_mutable_retry_slot() {
         rollupId: l2.0,
         currentRoot: B256::with_last_byte(1),
         newRoot: B256::with_last_byte(2),
-        etherDelta: EtherDeltaSol::ZERO,
+        newEtherBalance: EtherBalanceSol::ZERO,
     });
     finalize_l1_entry_traces(&mut source.batch, &source.entry_traces).unwrap();
     eez_protocol::entries::verify_nested_group(
@@ -383,7 +383,7 @@ fn failed_inbound_root_retains_source_callbacks_without_canonical_delivery() {
         rollupId: l2.0,
         currentRoot: B256::with_last_byte(7),
         newRoot: B256::with_last_byte(7),
-        etherDelta: EtherDeltaSol::ZERO,
+        newEtherBalance: EtherBalanceSol::ZERO,
     });
     finalize_l1_entry_traces(
         &mut composition.source.batch,
@@ -426,7 +426,7 @@ fn failed_mutable_frame_binds_descendants_before_restoring_its_state() {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(1),
             newRoot: B256::with_last_byte(2),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut source.batch, &source.entry_traces).unwrap();
         let target = &composition.targets[0].batch.entries;
@@ -438,7 +438,7 @@ fn failed_mutable_frame_binds_descendants_before_restoring_its_state() {
         )
         .unwrap();
         let mut forged = target.clone();
-        forged[0].expectedL1ToL2Calls[0].revertedOrStaticRollingHash = B256::ZERO;
+        forged[0].expectedL1ToL2Calls[0].rollingHash = B256::ZERO;
         let error = eez_protocol::entries::verify_nested_group(
             &source.batch.entries[0],
             &forged,
@@ -473,7 +473,7 @@ fn nested_rollback_windows_restore_inner_state_before_continuing_outer_scope() {
         rollupId: l2.0,
         currentRoot: B256::with_last_byte(1),
         newRoot: B256::with_last_byte(2),
-        etherDelta: EtherDeltaSol::ZERO,
+        newEtherBalance: EtherBalanceSol::ZERO,
     });
     finalize_l1_entry_traces(&mut source.batch, &source.entry_traces).unwrap();
     assert_eq!(
@@ -528,7 +528,7 @@ fn nested_rollbacks_preserve_prior_effects_and_allow_later_commits() {
         rollupId: l2.0,
         currentRoot: B256::with_last_byte(1),
         newRoot: B256::with_last_byte(2),
-        etherDelta: EtherDeltaSol::ZERO,
+        newEtherBalance: EtherBalanceSol::ZERO,
     });
     finalize_l1_entry_traces(&mut source.batch, &source.entry_traces).unwrap();
     let result = eez_protocol::entries::verify_nested_group(
@@ -579,7 +579,7 @@ fn rollback_scope_can_start_with_a_static_read_and_restore_its_source_cursor() {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(1),
             newRoot: B256::with_last_byte(2),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut target.batch, &target.entry_traces).unwrap();
         let mut sources = composition
@@ -626,7 +626,7 @@ fn failed_root_retry_keeps_one_complete_source_group() {
         rollupId: l2.0,
         currentRoot: B256::with_last_byte(1),
         newRoot: B256::with_last_byte(2),
-        etherDelta: EtherDeltaSol::ZERO,
+        newEtherBalance: EtherBalanceSol::ZERO,
     });
     finalize_l1_entry_traces(&mut host.batch, &host.entry_traces).unwrap();
     let sources = composition
@@ -665,7 +665,7 @@ fn recursive_static_reads_use_the_innermost_static_frame() {
         rollupId: l2.0,
         currentRoot: B256::with_last_byte(1),
         newRoot: B256::with_last_byte(2),
-        etherDelta: EtherDeltaSol::ZERO,
+        newEtherBalance: EtherBalanceSol::ZERO,
     });
     finalize_l1_entry_traces(&mut target.batch, &target.entry_traces).unwrap();
     // TableGenerator._staticCall keeps a separate frame for each pending read.
@@ -696,7 +696,7 @@ fn recursive_static_reads_use_the_innermost_static_frame() {
         .collect::<Vec<_>>();
     verify_outbound_source_group(host, &sources, l2).expect("independent recursive static binding");
     let mut forged = host.clone();
-    forged.expectedL1ToL2Calls[0].revertedOrStaticRollingHash = B256::ZERO;
+    forged.expectedL1ToL2Calls[0].rollingHash = B256::ZERO;
     let error = verify_outbound_source_group(&forged, &sources, l2)
         .expect_err("a callback cannot omit its own descendant commitment");
     assert!(
@@ -789,7 +789,7 @@ fn static_callbacks_inside_mutable_hosts_bind_both_row_stacks() {
             rollupId: l2.0,
             currentRoot: B256::with_last_byte(1),
             newRoot: B256::with_last_byte(2),
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         });
         finalize_l1_entry_traces(&mut target.batch, &target.entry_traces).unwrap();
         let sources = [OutboundSourceEntry::Mutable(
@@ -798,7 +798,7 @@ fn static_callbacks_inside_mutable_hosts_bind_both_row_stacks() {
         let host = &target.batch.entries[0];
         verify_outbound_source_group(host, &sources, l2).expect("nested static row commitments");
         let mut forged = host.clone();
-        forged.expectedL1ToL2Calls[0].revertedOrStaticRollingHash = B256::with_last_byte(0x99);
+        forged.expectedL1ToL2Calls[0].rollingHash = B256::with_last_byte(0x99);
         let error = verify_outbound_source_group(&forged, &sources, l2)
             .expect_err("a caught static failure still binds all callbacks");
         assert!(
@@ -831,7 +831,7 @@ fn static_candidates_distinguish_local_state_by_callback_commitment() {
         rollupId: l2.0,
         currentRoot: B256::with_last_byte(1),
         newRoot: B256::with_last_byte(2),
-        etherDelta: EtherDeltaSol::ZERO,
+        newEtherBalance: EtherBalanceSol::ZERO,
     });
     finalize_l1_entry_traces(&mut target.batch, &target.entry_traces).unwrap();
     let mut sources = composition
@@ -871,7 +871,7 @@ fn static_reads_without_callbacks_cannot_distinguish_gas_sensitive_outputs() {
         rollupId: l2.0,
         currentRoot: B256::with_last_byte(1),
         newRoot: B256::with_last_byte(2),
-        etherDelta: EtherDeltaSol::ZERO,
+        newEtherBalance: EtherBalanceSol::ZERO,
     });
     finalize_l1_entry_traces(&mut target.batch, &target.entry_traces).unwrap();
     let mut sources = composition

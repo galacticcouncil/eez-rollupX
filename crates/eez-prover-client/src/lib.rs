@@ -615,10 +615,12 @@ mod tests {
             from_block: 1,
             to_block: 1,
             batch: eez_protocol::EvmBatch {
-                blockNumber: u64::MAX,
                 proofSystems: vec![address!("0000000000000000000000000000000000000055")],
                 rollupIdsWithProofSystems: vec![RollupIdWithProofSystemsSol {
                     rollupId: 1,
+                    builderData: eez_protocol::abi::RollupIdWithProofSystemsSol::builder_data(
+                        u64::MAX,
+                    ),
                     proofSystemIndexes: vec![0],
                 }],
                 entries: vec![ExecutionEntrySol::default()],

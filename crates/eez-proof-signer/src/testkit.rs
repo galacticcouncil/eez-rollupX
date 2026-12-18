@@ -101,7 +101,9 @@ pub(crate) fn proof_context(
     ProofContext::new(
         alloy_primitives::U256::from(1),
         pin.map_or(1, |pin| pin.rollupId),
-        if batch.blockNumber == u64::MAX {
+        if batch.rollupIdsWithProofSystems.is_empty()
+            || batch.anchor_selector().unwrap() == u64::MAX
+        {
             EvidenceAnchor::ActualParent {
                 number: posting.parent_number,
                 hash: posting.parent_hash,
@@ -109,7 +111,7 @@ pub(crate) fn proof_context(
             }
         } else {
             EvidenceAnchor::Historical {
-                number: batch.blockNumber,
+                number: batch.anchor_selector().unwrap(),
                 hash: posting.parent_hash,
             }
         },
@@ -123,7 +125,11 @@ pub(crate) fn proof_context(
 pub(crate) fn native_source_context() -> eez_protocol::native_source::LiveSourceContext {
     proof_context(
         &eez_protocol::EvmBatch {
-            blockNumber: u64::MAX,
+            rollupIdsWithProofSystems: vec![eez_protocol::abi::RollupIdWithProofSystemsSol {
+                rollupId: 1,
+                proofSystemIndexes: vec![0],
+                builderData: eez_protocol::abi::RollupIdWithProofSystemsSol::builder_data(u64::MAX),
+            }],
             ..Default::default()
         },
         l1_target(),

@@ -25,7 +25,8 @@ fn create_prior_storage_block_vectors() {
     ];
     init.extend(runtime);
     for balance in [0u64, 1] {
-        let fixture = Fixture::with_capture_scenario(
+        let fixture = Fixture::with_genesis(
+            "reth27",
             true,
             None,
             CaptureScenario {

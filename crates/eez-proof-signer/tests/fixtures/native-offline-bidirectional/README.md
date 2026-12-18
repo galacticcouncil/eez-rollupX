@@ -17,28 +17,8 @@ Keccak. The local genesis documents and public Anvil deployment identities are
 required for cold independent replay. No RPC endpoint, operator secret or cache is
 part of this fixture.
 
-Source details and the executed command are recorded in
-[the implementation audit](../../../../../docs/audits/2026-10-27-upgradeable-l1-history/README.md).
-
-This capture includes the fixed FeeVault predeploy, its initial owner/recipient,
-the single `Profile` commitment and the original validation-contract version 6. The sole
-prover service remains `prove.v2.Prover`; its protobuf messages are unchanged.
-
-The history predeploy is an initially empty EEZProxy with a separate ProxyAdmin.
-Native history updates carry explicit `(number, blockHash)` pairs. The public
-store remains zero until its first system import.
-
-## Core Rollup proof-policy adaptation
-
-The recorded request, execution witnesses, L1/L2 genesis and transaction bytes
-are retained unchanged. `identity.json` now records the version-7 network-bound
-verification key; `response.json` contains the digest and ECDSA signature
-recomputed from those inputs using Core's `(timestamp, blockHash)` context.
-These updated signatures are derived fixture expectations, not new deployed-network
-captures. The signer replay tests must accept them after complete independent
-execution; regeneration alone does not establish that validation.
-
-Regenerate only through the explicit
-`service::tests::derivation::captured::regenerate_native_fixture_commitments`
-utility. It also emits local Core-verifier oracle inputs under
-`artifacts/rollup-core-fixture-oracle/` for an independent Solidity comparison.
+Captured on 2026-12-18 against Core v0.1.0 at validation version 11.
+The recorded inputs and signature come from the same native process run.
+The offline signer replays the witnesses and recomputes the public input.
+Use the [conformance procedure](../../../../eez-control-rpc/conformance/README.md)
+to rebuild the dependent transcripts after a new capture.

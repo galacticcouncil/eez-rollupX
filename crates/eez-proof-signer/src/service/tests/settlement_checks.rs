@@ -235,7 +235,7 @@ fn a_noncanonical_anchor_is_rejected_by_the_effect_prefix_gate() {
 fn a_nonzero_anchor_ether_delta_is_rejected() {
     let server = SettlementChecks::new(one_accepting_validator());
     let mut batch = anchor_batch();
-    batch.entries[0].rootUpdates[0].etherDelta = EtherDeltaSol::ONE;
+    batch.entries[0].rootUpdates[0].newEtherBalance = EtherBalanceSol::ONE;
     let mut window = happy_window();
     replace_post_batch(&mut window, public_input_post_batch_for(batch));
 

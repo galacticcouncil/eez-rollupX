@@ -182,7 +182,7 @@ fn da_payload_binds_outbound_sidecars_users_and_system_loads() {
     let mut batch = effect_batch(&[B256::ZERO; 3], &[ClaimedEntryShape::Outbound]);
     let value = U256::from(7);
     batch.entries[1].l2ToL1Calls[0].value = value;
-    batch.entries[1].rootUpdates[0].etherDelta = -EtherDeltaSol::from(value);
+    batch.entries[0].rootUpdates[0].newEtherBalance = EtherBalanceSol::from(value);
     refresh_l1_rolling_hash(&mut batch.entries[1]);
     let mut settling = settling_with_outbound_pairs(&batch);
     settling
@@ -491,7 +491,7 @@ fn da_payload_binds_the_complete_mixed_sync_sequence_and_action_order() {
         Vec::new(),
     );
     let mut batch = effect_batch(
-        &[B256::ZERO; 4],
+        &[B256::ZERO, B256::ZERO, B256::ZERO, B256::with_last_byte(1)],
         &[ClaimedEntryShape::Outbound, ClaimedEntryShape::Inbound],
     );
     let inbound_observation = settling.inbound_candidates()[0]
@@ -500,7 +500,8 @@ fn da_payload_binds_the_complete_mixed_sync_sequence_and_action_order() {
         .unwrap();
     batch.entries[2].proxyEntryHash = inbound_observation.recomputed_call_hash;
     batch.entries[2].returnData = inbound_observation.return_data.clone();
-    batch.entries[2].rootUpdates[0].etherDelta = EtherDeltaSol::from(inbound_observation.value);
+    batch.entries[2].rootUpdates[0].newEtherBalance =
+        EtherBalanceSol::from(inbound_observation.value);
     refresh_l1_rolling_hash(&mut batch.entries[2]);
     settling
         .outbound_event_candidates_mut_for_test()

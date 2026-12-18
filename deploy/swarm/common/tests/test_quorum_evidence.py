@@ -15,17 +15,17 @@ def word(value): return value.to_bytes(32, 'big')
 
 
 def fixture(indexes=(0, 1), proof_size=65):
-    # One tuple with a 12-word head; three independently constructed ABI tails.
+    # One tuple with a 11-word head; three independently constructed ABI tails.
     systems = word(2) + word(101) + word(102)
-    rollup = word(1) + word(64) + word(len(indexes)) + b''.join(word(i) for i in indexes)
+    rollup = word(1) + word(96) + word(2**64 - 1) + word(len(indexes)) + b''.join(word(i) for i in indexes)
     assignments = word(1) + word(32) + rollup
     proof = word(proof_size) + bytes(96)
     proofs = word(2) + word(64) + word(64 + len(proof)) + proof + proof
-    head = [0] * 12
-    head[5] = 384
+    head = [0] * 11
+    head[5] = 352
     head[6] = head[5] + len(systems)
     head[9] = head[6] + len(assignments)
-    return '0xe4a480e4' + (word(32) + b''.join(word(value) for value in head) + systems + assignments + proofs).hex()
+    return '0x336e3814' + (word(32) + b''.join(word(value) for value in head) + systems + assignments + proofs).hex()
 
 
 MEMBERS = [{'proof_system': '0x' + format(100+i, '040x'), 'attester': '0x' + format(i, '040x')} for i in (1, 2, 3)]

@@ -266,9 +266,23 @@ impl Fixture {
         probe_code: Option<Vec<u8>>,
         scenario: CaptureScenario,
     ) -> Self {
-        let mut genesis = history::genesis();
+        Self::with_genesis(
+            "native-offline-bidirectional",
+            native_suffix,
+            probe_code,
+            scenario,
+        )
+    }
+
+    pub(crate) fn with_genesis(
+        directory: &str,
+        native_suffix: bool,
+        probe_code: Option<Vec<u8>>,
+        scenario: CaptureScenario,
+    ) -> Self {
+        let mut genesis = history::genesis_for(directory);
         genesis.config.extra_fields.get_mut("rollupX").unwrap()["historyUpdateOffset"] = 5.into();
-        let first = history::l1_spec().genesis_header().clone();
+        let first = history::l1_spec_for(directory).genesis_header().clone();
         let second = Header {
             number: 1,
             parent_hash: first.hash_slow(),

@@ -1,5 +1,5 @@
 use super::*;
-use crate::abi::{EtherDeltaSol, RootUpdateSol};
+use crate::abi::{EtherBalanceSol, RootUpdateSol};
 use crate::{CallMode, EntryRollingHash, ExecutedAction, ExecutionOutcome};
 use alloy_consensus::{SignableTransaction, TxLegacy};
 use alloy_primitives::{Address, B256, Bytes, Signature, TxKind, U256};
@@ -300,7 +300,7 @@ fn rejects_foreign_origins_destinations_order_and_noncanonical_origin_bytes() {
 fn update(marker: u8) -> RootUpdateSol {
     RootUpdateSol {
         rollupId: 1,
-        etherDelta: EtherDeltaSol::ZERO,
+        newEtherBalance: EtherBalanceSol::ZERO,
         currentRoot: B256::with_last_byte(marker),
         newRoot: B256::with_last_byte(marker + 1),
     }

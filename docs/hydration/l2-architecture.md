@@ -498,6 +498,12 @@ does not identify the active deployment.
 
 ## Source baseline
 
+Fresh Core v0.1.0 deployments use a new EEZL2 implementation and a separate
+contract that supplies the proxy creation bytecode. The registry checks a closing
+ETH balance on each update. The signer checks the change between consecutive
+balances against observed transfers. See the [version 11 deployment boundary](../../crates/eez-control-rpc/VALIDATION_IDENTITY.md#core-v010).
+
+
 This guide was introduced at fork revision
 `1431c93e1a896d01efed72bdf0908476f3aaa6fa`. Runtime wiring and explanatory text
 were checked against `b0e7c541cca05179eef275b66d77773d8d36c2d0` on 2026-11-30,

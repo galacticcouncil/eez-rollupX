@@ -4,11 +4,11 @@
 //! and `PostingRuntime::finalize` on the complete signed bundle.
 
 use alloy_consensus::{Transaction, TxEip4844, TxLegacy, transaction::Recovered};
-use alloy_primitives::{Address, B256, Bytes, I256, TxKind, U256, b256};
+use alloy_primitives::{Address, B256, Bytes, TxKind, U256, b256};
 use alloy_sol_types::{SolCall, SolEvent};
 use eez_protocol::{
     EvmBatch,
-    abi::{EtherDeltaSol, ExecutionEntrySol, RootUpdateSol, postAndVerifyBatchCall, rollupsCall},
+    abi::{EtherBalanceSol, ExecutionEntrySol, RootUpdateSol, postAndVerifyBatchCall, rollupsCall},
     blob_semantics::SemanticTransaction,
     entries::EntryTrace,
     system_tx::OutboundSyncGroup,
@@ -136,6 +136,7 @@ impl<'a> Estimator<'a> {
 /// Validated deployment and account reads at the estimator's pinned L1 state.
 /// No simulated state, blob reservation or execution outcome belongs here.
 struct SnapshotPreparation {
+    escrow: EtherBalanceSol,
     members: Vec<(Address, B256)>,
     poster_nonce: u64,
     poster_balance: U256,
@@ -220,6 +221,7 @@ fn placeholder(index: usize) -> Result<B256, FeeQuoteError> {
 }
 
 fn batch(
+    mut escrow: EtherBalanceSol,
     proof_systems: Vec<Address>,
     input: &SettlementInput<'_>,
 ) -> Result<EvmBatch, FeeQuoteError> {
@@ -253,7 +255,7 @@ fn batch(
             rollupId: input.rollup_id,
             currentRoot: input.settled_root,
             newRoot: anchor,
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: escrow,
         }],
         destinationRollupId: input.rollup_id,
         success: true,
@@ -280,24 +282,15 @@ fn batch(
         )
         .map_err(unavailable)?;
         let (inflow, outflow) = (value.l1_to_l2_value, value.l2_to_l1_value);
-        let delta = I256::try_from(inflow)
-            .ok()
-            .and_then(|inflow| {
-                I256::try_from(outflow)
-                    .ok()
-                    .and_then(|outflow| inflow.checked_sub(outflow))
-            })
-            .filter(|delta| {
-                *delta >= I256::from(EtherDeltaSol::MIN) && *delta <= I256::from(EtherDeltaSol::MAX)
-            })
-            .ok_or(FeeQuoteError::Unsupported("settlement value overflow"))?;
+        escrow = eez_protocol::settlement::closing_balance(escrow, inflow, outflow)
+            .map_err(FeeQuoteError::Unsupported)?;
         let mut entry = entry.clone();
         entry.destinationRollupId = input.rollup_id;
         entry.rootUpdates = vec![RootUpdateSol {
             rollupId: input.rollup_id,
             currentRoot: live,
             newRoot: new_root,
-            etherDelta: EtherDeltaSol::from(delta),
+            newEtherBalance: escrow,
         }];
         result.entries.push(entry);
         live = new_root;
@@ -307,7 +300,6 @@ fn batch(
     traces.extend_from_slice(input.traces);
     eez_protocol::entries::finalize_l1_entry_traces(&mut result, &traces).map_err(unavailable)?;
     result.immediateEntryCount = U256::from(result.entries.len());
-    result.blockNumber = u64::MAX;
     result.expectedRootPerRollup = vec![eez_protocol::abi::ExpectedRootPerRollupSol {
         rollupId: input.rollup_id,
         root: input.settled_root,
@@ -469,6 +461,9 @@ fn prepare_snapshot(
         .map_err(unavailable)?
         .unwrap_or_default();
     Ok(SnapshotPreparation {
+        escrow: EtherBalanceSol::checked_from_limbs_slice(registry.etherBalance.as_limbs()).ok_or(
+            FeeQuoteError::Unsupported("registry escrow exceeds uint192"),
+        )?,
         members: proof_systems.into_iter().zip(keys).collect(),
         poster_nonce: account.nonce,
         poster_balance: account.balance,
@@ -482,6 +477,7 @@ fn prepare(
     input: &SettlementInput<'_>,
 ) -> Result<(PreparedReplay, crate::PosterBalanceError), FeeQuoteError> {
     let batch = batch(
+        snapshot.escrow,
         snapshot.members.iter().map(|(system, _)| *system).collect(),
         input,
     )?;
@@ -864,6 +860,7 @@ mod tests {
 
     fn snapshot_fixture(nonce: u64) -> SnapshotPreparation {
         SnapshotPreparation {
+            escrow: EtherBalanceSol::ZERO,
             members: vec![(Address::repeat_byte(2), B256::repeat_byte(7))],
             poster_nonce: nonce,
             poster_balance: U256::from(100),

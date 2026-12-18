@@ -63,10 +63,10 @@ contract PublicInputsHashVectorsTest is Test {
         MockProofSystem proofSystem = new MockProofSystem();
         uint64 rollupId = _registerRollup(eez, _singleton(proofSystem), _singleton(bytes32(uint256(0x42))));
         ProofSystemBatchPerVerificationEntries memory batch = _emptyBatch();
-        batch.blockNumber = type(uint64).max;
         batch.proofSystems = _addresses(_singleton(proofSystem));
         batch.proofs = _proofs(1);
         batch.rollupIdsWithProofSystems = _assignments1(rollupId, 0);
+        batch.rollupIdsWithProofSystems[0].builderData = bytes32(uint256(type(uint64).max));
         bytes[] memory data = new bytes[](1);
         data[0] = abi.encode(uint256(1_700_000_000), bytes32(uint256(0xab)));
         bytes32 shared = _shared(batch, data, address(0));
@@ -83,7 +83,7 @@ contract PublicInputsHashVectorsTest is Test {
         vm.expectRevert(EEZ.InvalidProof.selector);
         eez.postAndVerifyBatch(batch);
         vm.setBlockhash(99, bytes32(uint256(0xab)));
-        batch.blockNumber = 0;
+        batch.rollupIdsWithProofSystems[0].builderData = bytes32(0);
         vm.expectRevert(EEZ.InvalidProof.selector);
         eez.postAndVerifyBatch(batch);
     }
@@ -103,9 +103,9 @@ contract PublicInputsHashVectorsTest is Test {
         Rollup rollup = RollupDeployment.deploy(address(eez), address(this), 1, proofSystems, vkeys);
         uint64 rollupId = eez.registerRollup(address(rollup), bytes32(uint256(0x1111)));
         ProofSystemBatchPerVerificationEntries memory batch = _emptyBatch();
-        batch.blockNumber = type(uint64).max;
         batch.proofSystems = proofSystems;
         batch.rollupIdsWithProofSystems = _assignments1(rollupId, 0);
+        batch.rollupIdsWithProofSystems[0].builderData = bytes32(uint256(type(uint64).max));
         batch.proofs = new bytes[](1);
         bytes[] memory context = new bytes[](1);
         context[0] = abi.encode(uint256(1_700_000_000), parentHash);
@@ -251,7 +251,7 @@ contract PublicInputsHashVectorsTest is Test {
         batch.proofSystems = _addresses(_singleton(proofSystem));
         batch.proofs = _proofs(1);
         batch.rollupIdsWithProofSystems = _assignments1(rollupId, 0);
-        batch.blockNumber = 50;
+        batch.rollupIdsWithProofSystems[0].builderData = bytes32(uint256(50));
         batch.bindMsgSenderInPublicInput = true;
 
         bytes32[] memory blobHashes = _singleton(ALL_DIMENSIONS_BLOB_HASH);
@@ -416,14 +416,13 @@ contract PublicInputsHashVectorsTest is Test {
         batch.entries = new ExecutionEntry[](0);
         batch.staticEntries = new StaticExecutionEntry[](0);
         batch.blobIndices = new uint256[](0);
-        batch.blockNumber = 0;
         batch.bindMsgSenderInPublicInput = false;
     }
 
     function _entry(uint64 rollupId, bytes32 currentRoot) private pure returns (ExecutionEntry memory entry) {
         entry.rollupUpdates = new RollupUpdate[](1);
         entry.rollupUpdates[0] = RollupUpdate({
-            rollupId: rollupId, etherDelta: 0, currentRoot: currentRoot, newRoot: bytes32(uint256(0x2222))
+            rollupId: rollupId, newEtherBalance: 0, currentRoot: currentRoot, newRoot: bytes32(uint256(0x2222))
         });
         entry.proxyEntryHash = bytes32(uint256(0x3333));
         entry.l2ToL1Calls = new L2ToL1Call[](0);
@@ -467,7 +466,7 @@ contract PublicInputsHashVectorsTest is Test {
     {
         entry.rollupUpdates = new RollupUpdate[](1);
         entry.rollupUpdates[0] =
-            RollupUpdate({rollupId: rollupId, etherDelta: 0, currentRoot: currentRoot, newRoot: newRoot});
+            RollupUpdate({rollupId: rollupId, newEtherBalance: 0, currentRoot: currentRoot, newRoot: newRoot});
         entry.proxyEntryHash = proxyEntryHash;
         entry.l2ToL1Calls = new L2ToL1Call[](0);
         entry.expectedL1ToL2Calls = new ExpectedL1ToL2Call[](0);
@@ -543,7 +542,9 @@ contract PublicInputsHashVectorsTest is Test {
         returns (RollupIdWithProofSystems[] memory assignments)
     {
         assignments = new RollupIdWithProofSystems[](1);
-        assignments[0] = RollupIdWithProofSystems({rollupId: rollupId, proofSystemIndexes: _singleton(psIndex)});
+        assignments[0] = RollupIdWithProofSystems({
+            rollupId: rollupId, proofSystemIndexes: _singleton(psIndex), builderData: bytes32(0)
+        });
     }
 
     function _assignments2(
@@ -558,11 +559,13 @@ contract PublicInputsHashVectorsTest is Test {
         uint64[] memory indexes1 = new uint64[](2);
         indexes1[0] = 0;
         indexes1[1] = 2;
-        assignments[0] = RollupIdWithProofSystems({rollupId: rollup1, proofSystemIndexes: indexes1});
+        assignments[0] =
+            RollupIdWithProofSystems({rollupId: rollup1, proofSystemIndexes: indexes1, builderData: bytes32(0)});
         uint64[] memory indexes2 = new uint64[](2);
         indexes2[0] = 1;
         indexes2[1] = 2;
-        assignments[1] = RollupIdWithProofSystems({rollupId: rollup2, proofSystemIndexes: indexes2});
+        assignments[1] =
+            RollupIdWithProofSystems({rollupId: rollup2, proofSystemIndexes: indexes2, builderData: bytes32(0)});
     }
 
     function _singleton(MockProofSystem value) private pure returns (MockProofSystem[] memory values) {

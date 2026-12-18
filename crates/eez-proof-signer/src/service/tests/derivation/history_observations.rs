@@ -62,7 +62,7 @@ fn observation_request_actions(
             rollupId: 1,
             currentRoot: root,
             newRoot: root,
-            etherDelta: EtherDeltaSol::ZERO,
+            newEtherBalance: EtherBalanceSol::ZERO,
         }];
     }
     for entry in &mut source.batch.staticEntries {

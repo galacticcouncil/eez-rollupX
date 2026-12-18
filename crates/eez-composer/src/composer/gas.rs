@@ -424,15 +424,14 @@ impl Projection {
                 || entry
                     .rootUpdates
                     .iter()
-                    .any(|r| r.rollupId != self.rollup_id || !r.etherDelta.is_zero())
+                    .any(|r| r.rollupId != self.rollup_id)
                 || entry.expectedL1ToL2Calls.len() > 4
                 || calls.len() > 4
                 || entry.returnData.len() > 256
-                || entry.expectedL1ToL2Calls.iter().any(|r| {
-                    !r.success
-                        || !r.revertedOrStaticRollingHash.is_zero()
-                        || r.returnData.len() > 64
-                })
+                || entry
+                    .expectedL1ToL2Calls
+                    .iter()
+                    .any(|r| !r.success || r.returnData.len() > 64)
                 || arrays.iter().any(|array| {
                     array.iter().enumerate().any(|(i, c)| {
                         c.sourceRollupId != self.rollup_id
@@ -538,7 +537,7 @@ impl Projection {
             || entry
                 .rootUpdates
                 .iter()
-                .any(|u| u.rollupId != self.rollup_id || !u.etherDelta.is_zero())
+                .any(|u| u.rollupId != self.rollup_id)
             || !entry.proxyEntryHash.is_zero()
             || !entry.success
             || !entry.returnData.is_empty()
@@ -547,11 +546,10 @@ impl Projection {
             || !(1..=MAX_IMMEDIATE_CALLS).contains(&count)
             || entry.expectedL1ToL2Calls.len() > MAX_IMMEDIATE_ROWS
             || (count == 1 && entry.expectedL1ToL2Calls.is_empty())
-            || entry.expectedL1ToL2Calls.iter().any(|row| {
-                !row.success
-                    || !row.revertedOrStaticRollingHash.is_zero()
-                    || row.returnData.len() > MAX_SIMPLE_RESULT_BYTES
-            })
+            || entry
+                .expectedL1ToL2Calls
+                .iter()
+                .any(|row| !row.success || row.returnData.len() > MAX_SIMPLE_RESULT_BYTES)
             || calls.into_iter().any(|call| {
                 call.sourceRollupId != self.rollup_id
                     || call.data.len() > 256
@@ -645,6 +643,7 @@ impl Projection {
         shape.rollingHash = B256::ZERO;
         for row in &mut shape.expectedL1ToL2Calls {
             row.expectedL1toL2Hash = B256::ZERO;
+            row.rollingHash = B256::ZERO;
         }
         keccak256(shape.abi_encode())
     }
@@ -682,7 +681,6 @@ impl Projection {
         self.common_shape(entry)
             && entry.proxyEntryHash.is_zero()
             && entry.returnData.is_empty()
-            && entry.rootUpdates.iter().all(|u| u.etherDelta.is_zero())
             && matches!(entry.l2ToL1Calls.as_slice(), [call]
                 if call.sourceRollupId == self.rollup_id && call.data.len() <= 256
                 && call.value.is_zero() && call.gas == 0 && !call.isStatic
@@ -807,7 +805,7 @@ impl Projection {
                 && entry.l2ToL1Calls.is_empty()
                 && entry.expectedL1ToL2Calls.is_empty()
                 && matches!(entry.rootUpdates.as_slice(), [update]
-                    if update.rollupId == self.rollup_id && update.etherDelta.is_zero())
+                    if update.rollupId == self.rollup_id)
         });
         if !anchor
             || batch.immediateEntryCount.is_zero()
@@ -921,7 +919,7 @@ mod tests {
     use super::*;
     use alloy_primitives::Bytes;
     use eez_protocol::abi::{
-        EtherDeltaSol, L2ToL1CallSol, RollupIdWithProofSystemsSol, RootUpdateSol,
+        EtherBalanceSol, L2ToL1CallSol, RollupIdWithProofSystemsSol, RootUpdateSol,
     };
 
     fn model(cleanup: u64) -> Projection {
@@ -942,7 +940,7 @@ mod tests {
         ExecutionEntrySol {
             rootUpdates: vec![RootUpdateSol {
                 rollupId: 1,
-                etherDelta: EtherDeltaSol::ZERO,
+                newEtherBalance: EtherBalanceSol::ZERO,
                 currentRoot: B256::repeat_byte(1),
                 newRoot: B256::repeat_byte(2),
             }],
@@ -1003,12 +1001,12 @@ mod tests {
                 rollupId: 1,
                 root: B256::repeat_byte(1),
             }],
-            blockNumber: u64::MAX,
             entries,
             immediateEntryCount: U256::from(immediates),
             proofSystems: vec![Address::repeat_byte(4)],
             rollupIdsWithProofSystems: vec![RollupIdWithProofSystemsSol {
                 rollupId: 1,
+                builderData: eez_protocol::abi::RollupIdWithProofSystemsSol::builder_data(u64::MAX),
                 proofSystemIndexes: vec![0],
             }],
             ..Default::default()
@@ -1263,7 +1261,7 @@ mod tests {
             |e| e.l2ToL1Calls[0].isStatic = true,
             |e| e.l2ToL1Calls[0].value = U256::from(1),
             |e| e.returnData = Bytes::from(vec![1]),
-            |e| e.rootUpdates[0].etherDelta = EtherDeltaSol::from(alloy_primitives::I256::ONE),
+            |e| e.rootUpdates[0].rollupId += 1,
             |e| e.l2ToL1Calls.push(e.l2ToL1Calls[0].clone()),
         ];
         for change in changes {
@@ -1321,7 +1319,7 @@ mod tests {
             l2ToL1Calls: vec![entry.l2ToL1Calls[0].clone()],
             success: true,
             returnData: Bytes::from(vec![0xff; 64]),
-            revertedOrStaticRollingHash: B256::ZERO,
+            rollingHash: B256::ZERO,
         });
         let actions = vec![root, reentry, callback];
         assert!(p.bounded_immediate_actions(&entry, &actions));
@@ -1755,7 +1753,7 @@ mod tests {
             l2ToL1Calls: vec![call],
             success: true,
             returnData: Bytes::from(vec![0xff; 64]),
-            revertedOrStaticRollingHash: B256::ZERO,
+            rollingHash: B256::ZERO,
         });
         let actions = vec![root, callback, nested, leaf];
         let one = std::slice::from_ref(&entry);

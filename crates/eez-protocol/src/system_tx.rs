@@ -685,7 +685,7 @@ pub fn lower_entry_to_l2(entry: &ExecutionEntrySol) -> L2ExecutionEntrySol {
             .map(|row| ExpectedOutgoingCrossChainCallSol {
                 expectedOutgoingHash: row.expectedL1toL2Hash,
                 incomingCalls: row.l2ToL1Calls.iter().map(lower_call).collect(),
-                revertedOrStaticRollingHash: row.revertedOrStaticRollingHash,
+                rollingHash: row.rollingHash,
                 success: row.success,
                 returnData: row.returnData.clone(),
             })
@@ -747,7 +747,7 @@ pub fn lift_entry_from_l2(
             .map(|row| ExpectedL1ToL2CallSol {
                 expectedL1toL2Hash: row.expectedOutgoingHash,
                 l2ToL1Calls: row.incomingCalls.iter().map(lift_call).collect(),
-                revertedOrStaticRollingHash: row.revertedOrStaticRollingHash,
+                rollingHash: row.rollingHash,
                 success: row.success,
                 returnData: row.returnData.clone(),
             })
@@ -972,6 +972,7 @@ mod tests {
             entries: entries.to_vec(),
             rollupIdsWithProofSystems: vec![RollupIdWithProofSystemsSol {
                 rollupId: 1,
+                builderData: crate::abi::RollupIdWithProofSystemsSol::builder_data(u64::MAX),
                 proofSystemIndexes: vec![0],
             }],
             ..Default::default()
@@ -987,7 +988,7 @@ mod tests {
         entry.expectedL1ToL2Calls = vec![ExpectedL1ToL2CallSol {
             expectedL1toL2Hash: B256::repeat_byte(0x31),
             l2ToL1Calls: vec![nested],
-            revertedOrStaticRollingHash: B256::ZERO,
+            rollingHash: B256::ZERO,
             success: true,
             returnData: Bytes::new(),
         }];
@@ -1095,7 +1096,7 @@ mod tests {
         host.expectedL1ToL2Calls = vec![ExpectedL1ToL2CallSol {
             expectedL1toL2Hash: B256::repeat_byte(0x31),
             l2ToL1Calls: Vec::new(),
-            revertedOrStaticRollingHash: B256::ZERO,
+            rollingHash: B256::ZERO,
             success: true,
             returnData: Bytes::new(),
         }];
@@ -1205,7 +1206,7 @@ mod tests {
         entry.expectedL1ToL2Calls = vec![ExpectedL1ToL2CallSol {
             expectedL1toL2Hash: B256::repeat_byte(0x31),
             l2ToL1Calls: vec![call],
-            revertedOrStaticRollingHash: B256::ZERO,
+            rollingHash: B256::ZERO,
             success: true,
             returnData: Bytes::from_static(&[0x32]),
         }];
@@ -1220,15 +1221,15 @@ mod tests {
             .unwrap();
         entry.expectedL1ToL2Calls[0].success = false;
         check_entry_shape(&entry, "outbound").expect("row kind requires contextual validation");
-        entry.expectedL1ToL2Calls[0].revertedOrStaticRollingHash = B256::repeat_byte(0x33);
+        entry.expectedL1ToL2Calls[0].rollingHash = B256::repeat_byte(0x33);
         check_entry_shape(&entry, "outbound")
             .expect("static failures can carry callback commitments");
         entry.expectedL1ToL2Calls[0].l2ToL1Calls.clear();
         check_entry_shape(&entry, "outbound").unwrap();
         let row = &lower_entry_to_l2(&entry).expectedOutgoingCalls[0];
         assert!(!row.success);
-        assert_eq!(row.revertedOrStaticRollingHash, B256::repeat_byte(0x33));
-        entry.expectedL1ToL2Calls[0].revertedOrStaticRollingHash = B256::ZERO;
+        assert_eq!(row.rollingHash, B256::repeat_byte(0x33));
+        entry.expectedL1ToL2Calls[0].rollingHash = B256::ZERO;
         check_entry_shape(&entry, "outbound").expect("terminal static failures have no callbacks");
     }
 

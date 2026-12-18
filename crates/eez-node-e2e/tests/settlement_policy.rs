@@ -2678,6 +2678,7 @@ async fn foreign_blob_free_post_preserves_live_settlement_and_fresh_replay() {
     let batch = ProofSystemBatchPerVerificationEntriesSol {
         rollupIdsWithProofSystems: vec![RollupIdWithProofSystemsSol {
             rollupId: rollup_id,
+            builderData: eez_protocol::abi::RollupIdWithProofSystemsSol::builder_data(u64::MAX),
             proofSystemIndexes: vec![0],
         }],
         proofSystems: vec![proof_system],

@@ -18,14 +18,17 @@ fn assert_structure_rejected(name: &str, batch: &EvmBatch) {
 #[test]
 fn canonical_calldata_decodes_without_applying_later_semantic_gates() {
     let expected = EvmBatch {
-        blockNumber: 42,
+        rollupIdsWithProofSystems: vec![RollupIdWithProofSystemsSol {
+            builderData: RollupIdWithProofSystemsSol::builder_data(42),
+            ..rollup_row(1)
+        }],
         ..Default::default()
     };
     let calldata = encode_postbatch(&expected);
 
     let decoded = decode_canonical_post_batch(calldata).unwrap();
 
-    assert_eq!(decoded.blockNumber, 42);
+    assert_eq!(decoded.anchor_selector().unwrap(), 42);
     assert!(decoded.entries.is_empty());
 }
 
@@ -304,8 +307,12 @@ fn rejects_every_public_input_structural_violation() {
     cases.push(("immediate static entry count", batch));
 
     let mut batch = valid.clone();
-    batch.blockNumber = 0;
+    batch.rollupIdsWithProofSystems[0].builderData = alloy_primitives::B256::ZERO;
     cases.push(("reserved zero anchor", batch));
+
+    let mut batch = valid.clone();
+    batch.rollupIdsWithProofSystems[0].builderData[0] = 1;
+    cases.push(("nonzero high bits above uint64 selector", batch));
 
     let mut batch = valid;
     batch.bindMsgSenderInPublicInput = true;
@@ -371,7 +378,7 @@ fn manager_destination_checks_all_l1_arrays_against_runtime_proxy() {
                     expectedL1ToL2Calls: vec![ExpectedL1ToL2CallSol {
                         l2ToL1Calls: vec![call],
                         expectedL1toL2Hash: B256::ZERO,
-                        revertedOrStaticRollingHash: B256::ZERO,
+                        rollingHash: B256::ZERO,
                         success: true,
                         returnData: Bytes::new(),
                     }],

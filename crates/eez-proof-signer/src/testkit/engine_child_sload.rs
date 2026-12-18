@@ -38,7 +38,8 @@ fn fixture_with_child(balance: u64, input: Bytes, extra_empty_child: bool) -> Fi
         0xf3,
     ];
     init.extend(runtime);
-    Fixture::with_capture_scenario(
+    Fixture::with_genesis(
+        "reth27",
         true,
         None,
         CaptureScenario {

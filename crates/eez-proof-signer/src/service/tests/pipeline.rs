@@ -292,7 +292,7 @@ fn a_fully_bound_inbound_passes_settlement_and_da_validation() {
             rollupId: 1,
             currentRoot: B256::repeat_byte(0x04),
             newRoot: B256::repeat_byte(0x05),
-            etherDelta: EtherDeltaSol::from(value),
+            newEtherBalance: EtherBalanceSol::from(value),
         }],
         proxyEntryHash: call_hash,
         l2ToL1Calls: Vec::new(),

@@ -32,6 +32,7 @@ impl BlobFixture {
             blobIndices: vec![U256::ZERO],
             rollupIdsWithProofSystems: vec![RollupIdWithProofSystemsSol {
                 rollupId: 1,
+                builderData: eez_protocol::abi::RollupIdWithProofSystemsSol::builder_data(u64::MAX),
                 proofSystemIndexes: vec![],
             }],
             ..Default::default()

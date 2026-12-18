@@ -1,6 +1,6 @@
 {
-  "public_inputs_hash": "572e9b3356ca08e3f5da5b66a91782582ab4b56bacc5e84fe0cf1a3c0bf096b0",
-  "request_bytes": 375974,
-  "request_hash": "0xb2df904b4ff67f46699de1dd39609bd235e0a764f63ed719df1bfbd02e742c71",
-  "signature": "b34000fb91765acb9f24c742986e1c45049abfd60c5637f2e327879eff88157c4c8d6f0aa269027a69ac89324b6a68f407964a9ad8ca7df7a9b2fc78f57e54f81b"
+  "public_inputs_hash": "423be20f0640c6cbd77aeb538643abe4e67cbb0cfc852237b00da32698d9ab4d",
+  "request_bytes": 533984,
+  "request_hash": "0x880b3aee5132e7b12e5744e1bea4466de769848b1b4e152af34c34282c19b806",
+  "signature": "fa2106668a5feebf10d82cb80a1afedc7d8acd6ea09389d528468daf8c12743f231d09efda1d8de791ab594faf372778ca36789c450710b884ecd6d3583d70fa1b"
 }

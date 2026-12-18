@@ -32,7 +32,7 @@ the repository's [agent guidance](../AGENTS.md#hydration-documentation).
 | Fork baseline (`main`) | `81404f15e57c699c398538b54447817774c70c1f` |
 | Hydration overlay | `d4a9e90f8e0dd98a8d871b5ca697da540e0202ea` |
 | Overlay commits | `72336e0634543f944e3086712efd2f17a526137f`, `d4a9e90f8e0dd98a8d871b5ca697da540e0202ea` |
-| Pinned core protocol | `84a5b5207880f192a6a5896cbfe0bac5249db47f` |
+| Pinned core protocol | `v0.1.0` (`353a45e98e82cc1d18183a6c1be0fe3346037d6a`), [validation version 11](../crates/eez-control-rpc/VALIDATION_IDENTITY.md) |
 | Reproducible comparison | `git diff --find-renames 81404f15e57c699c398538b54447817774c70c1f...d4a9e90f8e0dd98a8d871b5ca697da540e0202ea` |
 
 The snapshot identifies the introduction range. After the overlay merges, use

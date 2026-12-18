@@ -130,7 +130,7 @@ contract ProtocolGroupFundingTest is BaseL2 {
         entries[0].expectedOutgoingCalls[0] = ExpectedOutgoingCrossChainCall({
             expectedOutgoingHash: _expectedOutgoingHash(outgoing, atFire),
             incomingCalls: callbacks,
-            revertedOrStaticRollingHash: nestedSuccess ? bytes32(0) : nestedHash,
+            rollingHash: nestedHash,
             success: nestedSuccess,
             returnData: nestedSuccess ? bytes("") : bytes(hex"abcd")
         });
@@ -186,7 +186,7 @@ contract ProtocolGroupFundingTest is BaseL2 {
         entries[0].expectedOutgoingCalls[0] = ExpectedOutgoingCrossChainCall({
             expectedOutgoingHash: _expectedOutgoingHash(outgoing, atFire),
             incomingCalls: new CrossChainCall[](0),
-            revertedOrStaticRollingHash: _hNestedBegin(atFire, outgoing),
+            rollingHash: _hNestedBegin(atFire, outgoing),
             success: false,
             returnData: hex"abcd"
         });

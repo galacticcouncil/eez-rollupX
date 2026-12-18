@@ -1,6 +1,6 @@
 //! Settlement projections must discard the complete failed ancestor frame.
 use alloy_primitives::{Address, B256, Bytes, I256, U256};
-use eez_protocol::abi::{EtherDeltaSol, RootUpdateSol};
+use eez_protocol::abi::{EtherBalanceSol, RootUpdateSol};
 use eez_protocol::entries::{
     NestedPairDirection, finalize_l1_entry_traces, project_inbound_value, verify_nested_group,
 };
@@ -49,7 +49,7 @@ fn assert_inbound_projection_matches_verified_effect(depth: usize) {
         rollupId: l2.0,
         currentRoot: B256::with_last_byte(1),
         newRoot: B256::with_last_byte(2),
-        etherDelta: EtherDeltaSol::ZERO,
+        newEtherBalance: EtherBalanceSol::ZERO,
     });
     finalize_l1_entry_traces(&mut source.batch, &source.entry_traces).unwrap();
     let l1_entry = &composition.source.batch.entries[0];

@@ -575,7 +575,7 @@ mod tests {
                     rollupId: 1,
                     currentRoot: current_root,
                     newRoot: B256::with_last_byte(n),
-                    etherDelta: Default::default(),
+                    newEtherBalance: Default::default(),
                 }],
                 proxyEntryHash: key,
                 destinationRollupId: 1,
@@ -763,7 +763,7 @@ mod tests {
                 rollupId: 1,
                 currentRoot: B256::ZERO,
                 newRoot: B256::with_last_byte(1),
-                etherDelta: Default::default(),
+                newEtherBalance: Default::default(),
             }],
             ..Default::default()
         };

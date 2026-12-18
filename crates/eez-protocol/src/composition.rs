@@ -1331,18 +1331,18 @@ mod tests {
 
         assert_eq!(
             source_hash,
-            b256!("280a4e30c195b4f4f21c66889b1a6acb0c0b30f18b5efd435348b39fc986d56b")
+            b256!("aea054a3deb45ab5d5a50188828cb0664b9402590ca2bf6d5ff986f476db2b8e")
         );
         assert_eq!(
             target_hashes,
             vec![
                 (
                     RollupId::MAINNET,
-                    b256!("e95d54a3cf3492d25a25cc3e77cb2c4ce30500977aed02c6fc1a44f5ac3854ca"),
+                    b256!("7c90bef11f87226555f9001ba13fda8e4fa23dfef9ff199ea96df88058fd0e9f"),
                 ),
                 (
                     RollupId(2),
-                    b256!("2654f44b271d094b00b828738700ce394509c62b0349bbf7ffae3045641e88ed"),
+                    b256!("f7584bb964812e8377cad3520602b96fae9ba093797bd117111c86a5eb51e396"),
                 ),
             ]
         );

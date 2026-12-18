@@ -1,0 +1,72 @@
+version: '3.8'
+services:
+  execution:
+    image: ghcr.io/paradigmxyz/reth@sha256:973f432f1c62557bab2f8d05c26f98f94b97fb98864f07bcb38d139d669511c5
+    entrypoint: [/bin/sh, /sync.sh, reth]
+    command:
+      - node
+      - --chain=sepolia
+      - --datadir=/data
+      - --full
+      # Drop only pre-deployment history. Keep headers and all new transaction data.
+      - --prune.bodies.before=12300000
+      - --prune.receipts.before=12300000
+      - --prune.transaction-lookup.before=12300000
+      - --authrpc.addr=0.0.0.0
+      - --authrpc.jwtsecret=/run/secrets/engine-jwt
+      - --http
+      - --http.addr=0.0.0.0
+      - --http.api=eth,net,web3
+      - --ipcdisable
+      - --log.file.max-files=0
+    volumes: [execution:/data]
+    secrets: &jwt
+      - source: jwt
+        target: engine-jwt
+    configs: &scripts
+      - source: guard
+        target: /sync.sh
+    logging: &logs
+      driver: json-file
+      options: {max-size: 20m, max-file: '3'}
+    stop_grace_period: 3m
+    deploy: &deployment
+      replicas: 1
+      placement:
+        constraints: ['node.id == __NODE_ID__']
+      update_config: {order: stop-first}
+      rollback_config: {order: stop-first}
+      restart_policy: {condition: on-failure, delay: 30s, max_attempts: 5, window: 10m}
+      resources:
+        limits: {cpus: '12', memory: 32G}
+        reservations: {cpus: '2', memory: 8G}
+  beacon:
+    image: sigp/lighthouse@sha256:53f9063d98c3d3a2d290207873f019ea2298cfc02f8cd58d87c33b04aab856d1
+    entrypoint: [/bin/sh, /sync.sh, lighthouse]
+    command:
+      - beacon_node
+      - --network=sepolia
+      - --datadir=/data
+      - --execution-endpoint=http://execution:8551
+      - --execution-jwt=/run/secrets/engine-jwt
+      - --checkpoint-sync-url=https://checkpoint-sync.sepolia.ethpandaops.io
+      - --semi-supernode
+      - --http
+      - --http-address=0.0.0.0
+    volumes: [beacon:/data]
+    secrets: *jwt
+    configs: *scripts
+    logging: *logs
+    stop_grace_period: 3m
+    deploy:
+      <<: *deployment
+      resources:
+        limits: {cpus: '6', memory: 12G}
+        reservations: {cpus: '1', memory: 4G}
+volumes:
+  execution: {external: true, name: eez-sepolia-11155111-execution}
+  beacon: {external: true, name: eez-sepolia-11155111-beacon}
+secrets:
+  jwt: {external: true, name: eez-sepolia-engine-jwt}
+configs:
+  guard: {external: true, name: eez-sepolia-sync-guard}

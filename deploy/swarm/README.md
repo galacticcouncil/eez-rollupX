@@ -13,6 +13,9 @@ They run the same [core services](#services-and-interfaces). Lark adds an HTTPS 
 [Governance](#l1-governance), [reserves](#operational-funding) and
 [recovery](#credentials-and-recovery) apply to both.
 
+For public Ethereum, see [Sepolia L1 sync](#sepolia-l1-sync). This prepares
+the execution and consensus databases independently of rollup deployment.
+
 ## Run, check and stop
 
 Start an installed localnet and check the services.
@@ -376,6 +379,37 @@ and inspect beacon peers. Repair only confirmed peer loss.
 Docker keeps three 20 MiB logs per runtime task. Use Swarmpit on Lark and
 `sudo docker service logs --tail 100 SERVICE` on localnet. Preserve chain and witness data.
 
+## Sepolia L1 sync
+
+The [sync stack](sepolia/sync.yml) runs Reth 2.11.0 and Lighthouse 8.3.3 on
+Sepolia (11155111). There is no validator, signer, funded wallet or L2 in this
+stack. It publishes no ports. Both clients use outbound peers.
+
+Select an active amd64 Linux manager in Swarmpit with persistent storage.
+Set `X_SWARMPIT_URL` to the direct HTTPS origin and `X_DATA_NODE` to its node ID.
+Keep the API token at `~/.config/x-swarmpit-token` (mode 600). Back up the
+private `~/.config/eez-sepolia/` operator directory (mode 700).
+
+```sh
+python3 scripts/sepolia-swarmpit.py render --node-id "$X_DATA_NODE" | docker stack config -c -
+python3 scripts/sepolia-swarmpit.py bootstrap --node-id "$X_DATA_NODE"
+python3 scripts/sepolia-swarmpit.py status
+python3 scripts/sepolia-swarmpit.py check
+```
+
+`status` lists task states. `check` runs a disposable job on the private overlay.
+Exit 20 means both clients have peers and are still syncing. Exit 0 requires
+a recent head, finality past the pruning boundary and a non-optimistic beacon.
+Inspect any other failure in Swarmpit before retrying.
+
+Reth prunes bodies, receipts and transaction lookups before block 12,300,000.
+The [disk guard](sepolia/sync.sh) stops clients below 256 GiB free. For a
+controlled stop, scale beacon then execution to zero in Swarmpit and wait for
+both tasks to exit. Restart in reverse order with the same volumes and JWT.
+Never mount the execution database in Composer while standalone Reth is running.
+If a write is inconclusive, compare `sync.json` with the live resources before
+retrying. Preserve both volumes.
+
 ## Source layout and compatibility
 
 | Path | Purpose |
@@ -387,6 +421,7 @@ Docker keeps three 20 MiB logs per runtime task. Use Swarmpit on Lark and
 | `common/funding.json` | Reserve targets, fee cap and subsidy budget |
 | `localnet/network.yml`, `lark/network.yml` | Identities, placement and enabled components |
 | `localnet/`, `lark/` | Docker/Swarmpit adapters, credentials and tests |
+| `sepolia/` | Private L1 sync stack and readiness probe |
 
 To check a template or run the Swarm tests, use the commands below.
 
@@ -396,6 +431,7 @@ sudo docker stack config -c /tmp/eez-relay.json
 python3 -m unittest discover -s deploy/swarm/common/tests -v
 python3 -m unittest discover -s deploy/swarm/localnet/tests -v
 python3 -m unittest discover -s deploy/swarm/lark/tests -v
+python3 -m unittest discover -s deploy/swarm/sepolia/tests -v
 node deploy/swarm/lark/tests/gateway.test.mjs
 ```
 

@@ -44,7 +44,7 @@ blocking frame is still running. `eth_estimateGas` keeps its own existing limits
 ## Reuse priced native validation (2026-10-21)
 
 Status: implementation authorized by the user; local correctness and repeated
-timing checks passed ([validation record](../audits/2026-10-21-quote-replay-reuse/README.md)).
+timing checks passed ([validation record](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-21-quote-replay-reuse/README.md)).
 Release CI and live deployment are outside that evidence. Baseline:
 RollupX `1ab1e2e3386a8832c7b18224e1eed82fa7c0b074`, pinned protocol
 `abcf9d8ffc4e0ccb5df271fc19efdf9a7fb57774`.
@@ -85,7 +85,7 @@ inferring production throughput from these measurements.
 
 Baseline: the first optimization at `09934699357fc8da2c5bf80c9554edff1d1df3bf`.
 Local unit, native fee/Safe, viewer and two-round timing checks passed; the
-[follow-up record](../audits/2026-10-21-quote-replay-reuse/settlement-reuse.md)
+[follow-up record](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-21-quote-replay-reuse/settlement-reuse.md)
 identifies exact executables, measurements and remaining CI/deployment limits.
 Keep source composition and native validation at every candidate fee, but reuse
 a successful L1 gas measurement within that envelope's pricing loop when all
@@ -118,7 +118,7 @@ actually ran. Run counts remain diagnostic, not an API guarantee.
 
 Baseline: `ec9a22a04bd590ae183c1de80df508dd542443a8`, including the two
 optimizations above. Local unit/native checks and 1,920 quote arithmetic checks
-passed; the [validation record](../audits/2026-10-21-quote-replay-reuse/immutable-preparation.md)
+passed; the [validation record](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-21-quote-replay-reuse/immutable-preparation.md)
 reports mixed latency results and regressions. This is a reduction in repeated
 preparation work, not an established general latency improvement.
 Within one envelope's estimator, load the registry, validate deployment code,
@@ -160,7 +160,7 @@ Acceptance requires nested and Safe quotes with automatic/supplied gas and both
 envelopes, owned-prefix and state-isolation regressions, the standard bidirectional
 wallet gas-estimation cases, and comparable baseline/candidate timings. This is
 internal preparation only: RPC, configuration, storage and rollback stay compatible.
-The [validation record](../audits/2026-10-21-quote-replay-reuse/automatic-gas.md)
+The [validation record](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-21-quote-replay-reuse/automatic-gas.md)
 reports 694 passing unit tests, 31 native cases and 3,920 independently reconciled
 quotes. Automatic quotes improved in both comparison rounds against both earlier
 revisions; supplied-gas results retain small per-round regressions. Release CI
@@ -206,7 +206,7 @@ unit or process success alone must not be described as either.
 
 ## Source balance diagnostics (accepted correction, 2026-10-18)
 
-The [rollback-and-call-again investigation](../audits/2026-10-18-revert-fee-quote-report/README.md)
+The [rollback-and-call-again investigation](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-18-revert-fee-quote-report/README.md)
 found that gas discovery and zero-tip execution succeeded, but selecting the
 settlement tip exceeded the sender's balance. The source simulator retained a
 typed balance condition for retry-aware callers; the quote path discarded it.
@@ -231,7 +231,7 @@ the additive error fields and mixed-version behavior.
 ### Affordable posting probes and partial failure exports (accepted, 2026-10-20)
 
 The operator authorized fixing both priced routes after the
-[mainnet investigation](../audits/2026-10-20-mainnet-quote-reservation/README.md)
+[mainnet investigation](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-20-mainnet-quote-reservation/README.md)
 found that their maximum-gas probes could exceed the poster's balance even when
 the actual settlement was affordable. Use final posting's existing
 balance-minus-blob-reservation calculation for the initial probe, retain native

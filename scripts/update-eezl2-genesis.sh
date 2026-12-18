@@ -7,7 +7,7 @@ PROTOCOL="$REPO/eez-core-protocol"
 GENERATOR="$REPO/scripts/solidity/GenerateEEZL2Genesis.s.sol"
 HISTORY_CONTRACT="$REPO/contracts/src/L2/L1BlockhashContract.sol"
 FEE_VAULT_CONTRACT="$REPO/contracts/src/L2/FeeVault.sol"
-FIXTURE_PROFILE="$REPO/testing/kurtosis/l2-genesis-profile.json"
+FIXTURE_PROFILE="$REPO/testing/network/l2-genesis-profile.json"
 EXPECTED_FOUNDRY_VERSION="1.7.1"
 USE_GAS_LEFT=false
 # EEZL2 is an upgradeable predeploy, laid out as the protocol's
@@ -45,7 +45,7 @@ usage:
 
 The default mode regenerates the committed genesis files (genesis.dev.json,
 the ETH-free production base genesis.json and the E2E fixture) from
-testing/kurtosis/l2-genesis-profile.json. --render creates a deployment-specific
+testing/network/l2-genesis-profile.json. --render creates a deployment-specific
 genesis without modifying committed files. Private keys are never accepted;
 the deployment uses the reserved native system address. The recovery address
 receives ether swept from proxies at construction; deployments use the L1

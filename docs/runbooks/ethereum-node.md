@@ -130,7 +130,7 @@ land before relying on a builder set.
 
 ### Why a post was excluded
 
-[`scripts/why-excluded.py`](../../scripts/why-excluded.py) reports successful and
+[`scripts/diagnostics/why-excluded.py`](../../scripts/diagnostics/why-excluded.py) reports successful and
 failed builder submissions, including posts dropped with `reason=excluded`.
 It combines Composer JSON logs, canonical block data, relay deliveries and
 builder bundle stats, then prints a per-builder summary. It uses only Python's
@@ -143,9 +143,9 @@ and rejects other networks, including Hoodi and Sepolia.
 source .env
 sudo -v
 sudo docker logs --since 2h eez-node-ethereum 2>&1 | \
-  python3 scripts/why-excluded.py --logs - --builders "$EEZ_L1_BUILDER_RPC_URL"
+  python3 scripts/diagnostics/why-excluded.py --logs - --builders "$EEZ_L1_BUILDER_RPC_URL"
 # Explicit targets provide block/relay context, without logged bundle hashes.
-python3 scripts/why-excluded.py 26131577 26131674 --builders "$EEZ_L1_BUILDER_RPC_URL"
+python3 scripts/diagnostics/why-excluded.py 26131577 26131674 --builders "$EEZ_L1_BUILDER_RPC_URL"
 ```
 
 Pass the builder list explicitly as above: sourcing a Compose `.env` does not

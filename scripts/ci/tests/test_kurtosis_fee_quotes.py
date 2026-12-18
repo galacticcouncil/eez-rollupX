@@ -274,7 +274,7 @@ send_front http://front 0xabcdef 0x1234
         self.assertEqual(len(requests), 120)
 
     def test_outbound_only_wave_does_not_read_an_inbound_nonce(self):
-        source = (REPO / "testing/kurtosis/scripts/cross-chain-wave.sh").read_text()
+        source = (REPO / "testing/network/scripts/cross-chain-wave.sh").read_text()
         start = source.index("    mk_and_send() {")
         end = source.index("\n    submit_pure_filler()", start)
         (self.root / "wave-function.sh").write_text(source[start:end])

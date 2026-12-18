@@ -93,7 +93,7 @@ complete RollupX payload sizes, not draft V0's metadata-only examples: previous
 
 The following historical results were obtained on the previous PR #34 base
 (`68fde5bb`) and protocol pin (`3c0cdf49`); they do not validate the September 24
-base update. See the [base-update record](../audits/2026-09-22-two-byte-da-v0/pr34-update.md)
+base update. See the [base-update record](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-22-two-byte-da-v0/pr34-update.md)
 for checks on the current baseline.
 
 The byte-string revision passed 43 codec tests, 832 component tests, workspace
@@ -106,7 +106,7 @@ The full 78-case process selection and release/Kurtosis matrix were not repeated
 Earlier evidence, including three startup flakes, applies only to the earlier
 integer-list revision.
 See the
-[validation record](../audits/2026-09-22-two-byte-da-v0/README.md) for the separate
+[validation record](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-22-two-byte-da-v0/README.md) for the separate
 revision results, retained failures and remaining checks. No deployment has been
 performed.
 

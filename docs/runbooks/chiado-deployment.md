@@ -7,7 +7,7 @@ Use [`docker-compose.chiado-node.yml`](../../docker-compose.chiado-node.yml):
 `eez-proof-signer` independently validates batches; Lighthouse drives L1 consensus
 and reconstructs blobs. `docker-compose.chiado.yml` is a different, Beacon-only
 profile. Entry points: [deploy](../../scripts/deploy.sh),
-[start](../../scripts/chiado-up.sh), [stop](../../scripts/teardown-chiado.sh).
+[start](../../scripts/chiado/chiado-up.sh), [stop](../../scripts/chiado/teardown-chiado.sh).
 
 | Verification record | Value |
 | --- | --- |
@@ -105,16 +105,16 @@ or local target-RPC URLs. The startup and teardown scripts support named stacks.
 
 | Workload helper | How it selects the deployment |
 | --- | --- |
-| [xchain-test.sh](../../scripts/xchain-test.sh) | Uses the default L1/L2 RPC and front ports even when `NODE_CONTAINER` is overridden. |
-| [run-chiado-mixed-validation.sh](../../scripts/run-chiado-mixed-validation.sh) and [run-chiado-fee-load.sh](../../scripts/run-chiado-fee-load.sh) | Use fixed default RPC/front ports and node/signer container names. Selecting another deployment directory alone still targets those endpoints. |
-| [devnet-test.sh](../../scripts/devnet-test.sh) | Defaults to the Chiado stack. For another stack, use its checkout and set `L1_RPC`, `L2_RPC`, `XCHAIN_L1` and `NODE_CONTAINER`. |
-| [run-chiado-staged-performance.sh](../../scripts/run-chiado-staged-performance.sh) | Reads RPCs, fronts and bindings from `DEVNET_ENV` (default `eez-core-protocol/chain.env`). Select the intended profile and matching `EEZ_STAGED_L2_CHAIN_ID`. |
+| [xchain-test.sh](../../scripts/chiado/xchain-test.sh) | Uses the default L1/L2 RPC and front ports even when `NODE_CONTAINER` is overridden. |
+| [run-chiado-mixed-validation.sh](../../scripts/chiado/run-chiado-mixed-validation.sh) and [run-chiado-fee-load.sh](../../scripts/chiado/run-chiado-fee-load.sh) | Use fixed default RPC/front ports and node/signer container names. Selecting another deployment directory alone still targets those endpoints. |
+| [devnet-test.sh](../../scripts/chiado/devnet-test.sh) | Defaults to the Chiado stack. For another stack, use its checkout and set `L1_RPC`, `L2_RPC`, `XCHAIN_L1` and `NODE_CONTAINER`. |
+| [run-chiado-staged-performance.sh](../../scripts/chiado/run-chiado-staged-performance.sh) | Reads RPCs, fronts and bindings from `DEVNET_ENV` (default `eez-core-protocol/chain.env`). Select the intended profile and matching `EEZ_STAGED_L2_CHAIN_ID`. |
 
 L2 HTTP, both fronts, and the L1 engine API bind all host interfaces. Restrict
 unintended access with the host firewall; host networking provides no Docker port
 isolation. Permit required P2P traffic and configure NAT where needed. Public
 HTTPS, explorers, and UI routing are separate; see the
-[gateway's Chiado notes](../../testing/public-gateway/README.md#chiado-deployment).
+[gateway's Chiado notes](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/testing/public-gateway/README.md#chiado-deployment).
 
 ### Keys, funding, and files
 
@@ -379,7 +379,7 @@ and funded poster. For an existing rollup, first follow [restart](#restart-and-s
 Startup can recreate services and begin spending poster funds.
 
 ```bash
-bash scripts/chiado-up.sh
+bash scripts/chiado/chiado-up.sh
 ```
 
 **Pass:** `chiado L2 is UP`, L2 height greater than 3, changed registry commitment,
@@ -394,23 +394,9 @@ the success banner.
 
 ### Optional explorers
 
-After the rollup is running, use the [explorer runbook](explorers.md) to add
-L2 Blockscout, Chiado Blobscan, or both. These use a separate Compose project
-and `.env.explorers`; they are not built, deployed, or tested by CI.
-
-Use the actual genesis selected by `FRESH_GENESIS` in `.env` for Blockscout.
-For Blobscan, use the desired first L1 block, normally
-`EEZ_REGISTRY_DEPLOY_BLOCK` from `deployments.env`, and endpoints retaining that
-history. Preparation reads the L2 chain ID and derives Blobscan's starting slot.
-Supply reachable node hostnames for the L2 RPC, L1 RPC, and Beacon API during
-preparation. Explorers use a bridge network and service names internally.
-Blockscout connects directly to port 18688, with `trace` enabled and access
-allowed from the explorer Docker network. The preset's Beacon listener is
-loopback-only; see the explorer runbook's endpoint requirements before using it.
-
-Explorer startup/shutdown is independent of the node stack. Preserve its env
-file, databases, and Blobscan origin volume. Explorer readiness and indexed
-L2 confirmations do not establish completed catch-up or canonical L1 settlement.
+For an existing standalone deployment, use the [archived explorer runbook](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/runbooks/explorers.md)
+with its matching Compose files. Preserve `.env.explorers`, the databases and
+the Blobscan origin volume. For localnet and Lark, use the [Swarm guide](../../deploy/swarm/README.md).
 
 ### Optional wallet bridge UI
 
@@ -444,9 +430,9 @@ canonical, semantic, blob and independent follower checks without restarting
 the node or signer.
 
 Run funded traffic only when the operation includes it. Inspect the
-[matrix driver](../../scripts/xchain-test.sh) before use: its funder must hold funds
+[matrix driver](../../scripts/chiado/xchain-test.sh) before use: its funder must hold funds
 on **both chains**, and it assumes public development accounts. The
-[staged performance runner](../../scripts/run-chiado-staged-performance.sh) locks
+[staged performance runner](../../scripts/chiado/run-chiado-staged-performance.sh) locks
 shared wallets; `--check` is readiness-only and normal runs use `--no-verify`.
 Add `--verify` to run per-job semantic assertions after the measured mining phase,
 under the same wallet lock. This does not itself run an independent follower.
@@ -457,10 +443,8 @@ was removed because saved endpoint URLs do not identify a replaced network.
 Recovering an older run requires a separate assessment of its original network,
 signed transaction identities and current source nonces before any resubmission.
 The lock is per protocol checkout: coordinate wallet use across worktrees/hosts
-and do not bypass it with a concurrent upstream runner. See
-[workload commands](../../README.md#exercise-it). Startup/throughput/receipts do
-not validate cross-chain semantics or independent follower replay; record those
-checks separately when required.
+and do not bypass it with a concurrent upstream runner. Verify cross-chain
+semantics and independent follower replay separately when required.
 
 ## Restart and stop
 
@@ -508,7 +492,7 @@ Rollback requires compatible endpoints and does not restore volatile queue state
 **Stop changes running services; preserves bind-mounted data:**
 
 ```bash
-bash scripts/teardown-chiado.sh
+bash scripts/chiado/teardown-chiado.sh
 ```
 
 **Pass:** the script confirms all three containers stopped. The signer's grace
@@ -843,7 +827,7 @@ sources and build the three images from the same checkout:
 git submodule update --init --recursive eez-core-protocol
 docker build -t eez-node:local .
 docker build -f Dockerfile.signer -t eez-proof-signer:local .
-docker build -f testing/kurtosis/Dockerfile.deploy \
+docker build -f deploy/Dockerfile.deploy \
   --build-arg EEZ_NODE_IMAGE=eez-node:local -t eez-deploy:local .
 ```
 

@@ -351,7 +351,7 @@ echo "==> packaging runtime images"
     --load -t "$node_image" --metadata-file "$output/node-build.json" .
 "${runtime_build[@]}" --target signer "${labels[@]}" \
     --load -t "$signer_image" --metadata-file "$output/signer-build.json" .
-"${build[@]}" -f testing/kurtosis/Dockerfile.deploy "${labels[@]}" \
+"${build[@]}" -f deploy/Dockerfile.deploy "${labels[@]}" \
     "${deploy_cache_from[@]}" "${deploy_cache_to[@]}" \
     --build-arg "EEZ_NODE_IMAGE=$node_image" --load -t "$deploy_image" \
     --metadata-file "$output/deploy-build.json" .

@@ -1,7 +1,7 @@
 # Posting lifecycle history
 
 Status: implemented and validated locally and on Chiado (2026-09-22).
-See the [deployment evidence](../audits/2026-09-22-posting-history/README.md).
+See the [deployment evidence](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-22-posting-history/README.md).
 
 ## Scope and invariants
 

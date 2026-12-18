@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Design status | Draft; implemented and deployed from feature branches on 2026-09-24, merge pending |
+| Design status | Retired. The standalone gateway recipe is [archived](../runbooks/README.md). |
 | Date | 2026-09-24 |
 | Source baseline | RollupX fork `c18fea0692b0bdb8659b7eee39c85b28db1ca05e`; isolated worktree, existing operator edits in the primary checkout preserved |
 | Protocol baseline | `3c0cdf4955941a5c23639346932b55b33babebbd` |
@@ -40,7 +40,7 @@ Validate Caddy with every optional path template in an isolated no-network conta
 
 ## Implementation evidence
 
-The [2026-09-24 deployment record](../audits/2026-09-24-gateway-single-domain-deployment/README.md)
+The [2026-09-24 deployment record](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-24-gateway-single-domain-deployment/README.md)
 records the builds, isolated checks, coordinated live cutover, image identities,
 and remaining verification limits. The proposal remains a draft until the
 branches are reviewed and merged.

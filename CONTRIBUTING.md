@@ -7,29 +7,15 @@ area. Review this fork and its pinned `eez-core-protocol` revision; upstream
 
 ## Issues and triage
 
-Search existing issues, then use the bug or task template and follow
-[Writing issues](docs/issue-guidelines.md) for structure, context, and updates.
-Templates set the type; maintainers correct it (Bug, Feature, or Task) during
-triage. Use labels only for additional context. Describe the problem,
-RollupX impact, and relevant evidence; completion criteria can wait in Backlog.
-The [PM repo](https://github.com/eez-association/eez-rollupx-pm) and shared board are
-private to the organization. External contributors open issues here; maintainers
-handle internal coordination. During triage, maintainers manually add issues we
-track to the board.
+GitHub Issues is disabled. Share feedback on the relevant
+[pull request](https://github.com/galacticcouncil/hydrationX/pulls) or send a
+task brief to the maintainers. Follow [Writing issues](docs/issue-guidelines.md)
+and include the affected revision, impact and evidence. Report vulnerabilities
+through [SECURITY.md](SECURITY.md).
 
-Maintainers follow the [shared workflow and Priority/Effort rules](https://github.com/eez-association/eez-rollupx-pm/blob/main/CONTRIBUTING.md#organize-work).
-Maintainers set the shared issue fields Priority after triage and Effort before
-Ready. The [Project](https://github.com/orgs/eez-association/projects/1) displays these
-same values; do not create duplicate Project fields. Ready also requires a
-human decision, an assignee, and completion criteria. Reporters may leave estimates
-unset; AI suggestions need a reason and human confirmation before setting values.
-
-Close completed work as completed. For research, record findings, remaining
-unknowns, and when to revisit; an inconclusive result can complete the agreed
-investigation. Close cancelled work as not planned with a reason. Board handling
-is maintainer-only: completed issues move to Done automatically (scheduled every
-15 minutes; runs may be delayed). Cancelled issues are excluded from Done; archive
-them. Keep blocked work at its current stage with `blocked` and a next action.
+During triage, link related work and record what would resolve the issue.
+When closing, summarize the result and verification, or explain why work stopped.
+For research, include the findings and remaining questions.
 
 ## Backports
 

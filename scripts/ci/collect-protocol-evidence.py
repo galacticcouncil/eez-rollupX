@@ -12,7 +12,7 @@ import time
 
 
 REPO = Path(__file__).resolve().parents[2]
-COLLECTOR = REPO / "testing/kurtosis/scripts/collect-protocol-e2e-evidence.sh"
+COLLECTOR = REPO / "testing/network/scripts/collect-protocol-e2e-evidence.sh"
 
 
 def positive(value):

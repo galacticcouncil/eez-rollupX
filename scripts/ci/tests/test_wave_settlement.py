@@ -93,7 +93,7 @@ class WaveSettlementTest(unittest.TestCase):
             wave.wait(self.snapshot.config, 1)
 
     def test_shell_builds_complete_checks_without_rounding_balances(self):
-        script = (REPO / "testing/kurtosis/scripts/cross-chain-wave.sh").read_text()
+        script = (REPO / "testing/network/scripts/cross-chain-wave.sh").read_text()
         start = script.index("    local checks='[]'")
         end = script.index("\n    refresh_node_log", start)
         with tempfile.TemporaryDirectory(prefix="eez-wave-json.") as temporary:
@@ -238,7 +238,7 @@ if (( do_out )); then OUT_HASHES+=("0x000000000000000000000000000000000000000000
             wave.validate(self.snapshot.config)
 
     def test_wave_runner_preserves_coverage_and_has_no_trailing_gap(self):
-        script = (REPO / "testing/kurtosis/scripts/cross-chain-wave.sh").read_text()
+        script = (REPO / "testing/network/scripts/cross-chain-wave.sh").read_text()
         self.assertIn('if (( w < WAVES )); then\n            sleep "$WAVE_GAP_SECS"', script)
         self.assertNotIn('sleep 15', script)
         self.assertIn('wait-wave-settlement.py', script)
@@ -301,7 +301,7 @@ class WaveProxySetupTest(unittest.TestCase):
     """Execute the shell helper, including its command-substitution call site."""
 
     def run_setup(self, scenario):
-        script = (REPO / "testing/kurtosis/scripts/lib.sh").read_text()
+        script = (REPO / "testing/network/scripts/lib.sh").read_text()
         start = script.index("create_l2_proxy() {")
         end = len(script)
         setup = r'''

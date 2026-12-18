@@ -71,7 +71,7 @@ explicit timestamp. No live deployment is part of this change.
 ### L1 source snapshot correction authorized on 2026-10-19
 
 Status: implementation and qualification in progress. The
-[reproduction](../audits/2026-10-19-composer-quote-nonce-gap/README.md)
+[reproduction](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-19-composer-quote-nonce-gap/README.md)
 shows an already-mined ordinary L1 predecessor incorrectly reported as a queue
 gap, and an omitted nonce quoted from obsolete state during settlement scanning.
 
@@ -95,7 +95,7 @@ retain the bug; new diagnostics are additive to the existing error category.
 ### Fee configuration cleanup authorized on 2026-10-17
 
 Status: implemented and locally validated; release-artifact CI qualification
-and deployment remain pending. The [validation record](../audits/2026-10-17-fee-configuration/README.md)
+and deployment remain pending. The [validation record](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-17-fee-configuration/README.md)
 records source identities, process evidence and exclusions. Replace the two
 fee-policy JSON objects and the historical L2 tariff switch with ordinary
 `EEZ_FEES_*` settings. Both directions have explicit, independent enable flags,
@@ -131,15 +131,15 @@ configuration until a separately qualified upgrade.
 
 Status: implemented in PR 91, qualified by all required CI lanes and deployed to
 the existing Chiado rollup. The
-[before/after regression](../audits/2026-10-16-pr91-merge-readiness/README.md#omitted-l1-nonce-correction)
+[before/after regression](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-16-pr91-merge-readiness/README.md#omitted-l1-nonce-correction)
 reproduces the failure and validates the correction. The
-[handover record](../audits/2026-10-16-pr91-nonce-chiado/README.md) binds the tested
+[handover record](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-16-pr91-nonce-chiado/README.md) binds the tested
 runtime to its deployed images and records a live omitted-nonce burst using
 unmodified PR 56, nested calls in both directions and semantic/blob checks. The
 previous API defaulted an omitted nonce to canonical source state. This rejected a second
 same-account L1 quote when the first source is already owned but unmined; the
 client did not submit a duplicate nonce. The explicit prepared-nonce change in
-the [PR 56 trial](../audits/2026-10-16-protocol-pr56/README.md) preserves the
+the [PR 56 trial](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-16-protocol-pr56/README.md) preserves the
 runner's intended transaction identity, but does not fix automatic selection.
 
 For L1 requests without a nonce, reuse the held pool's first available contiguous
@@ -162,8 +162,8 @@ require explicit prepared nonces for this burst profile.
 ### Posting-price feedback correction authorized on 2026-10-16
 
 Status: implemented, qualified and deployed after the
-[historical fee review](../audits/2026-10-16-hackmd-fee-review/README.md). The
-[qualification and handover audit](../audits/2026-10-16-posting-price-feedback/README.md)
+[historical fee review](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-16-hackmd-fee-review/README.md). The
+[qualification and handover audit](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-16-posting-price-feedback/README.md)
 records the exact runtime, regression/process checks, Kurtosis and live semantic
 evidence, first failures and remaining qualification limits.
 
@@ -728,7 +728,7 @@ Rollback to older Composer restores its excessive tariff and can reject newer
 lower-fee transactions; drain accepted work before handover.
 
 Implemented and deployed on 2026-10-15. The
-[measured settlement audit](../audits/2026-10-15-measured-l1-fee-quotes/README.md)
+[measured settlement audit](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-15-measured-l1-fee-quotes/README.md)
 records receipt comparisons, candidate Docker tests, independent replay and the
 Chiado handover. The repeated bridge's public quote fell from 0.0013997604 to
 0.0003768348 xDAI; the separate live nested-call canary collected 1.2000945 times
@@ -753,7 +753,7 @@ whole-post pricing or final dispatch checks.
 
 Requested on 2026-10-15: support legacy wallet transactions and expose the quote
 through the Composer JSON-RPC interface. Implemented and locally validated;
-see the [audit](../audits/2026-10-15-legacy-fee-quotes/README.md) for evidence and
+see the [audit](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-15-legacy-fee-quotes/README.md) for evidence and
 remaining live-wallet/deployment limits. No protocol or fee-collection rule
 changes are required.
 
@@ -913,7 +913,7 @@ does not assert the operator's deployed value.
 The [posting fee selector](../../crates/eez-l1/src/posting_fees.rs) already prices
 the poster's transaction with bounded target-chain fee history and separate
 execution/blob caps. Its priority setting is an **expense**, not the user's
-service-price setting. Preserve the [feedback-loop correction](../audits/2026-09-18-priority-fee-feedback-loop.md).
+service-price setting. Preserve the [feedback-loop correction](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-18-priority-fee-feedback-loop.md).
 
 [`CostReport::amounts`](../../crates/eez-composer/src/composer/costs.rs) separates
 poster and companion charges. Use `post_total_cost` for the current poster
@@ -2834,7 +2834,7 @@ and the post's builder incentive remain separate. Without that rebate the
 poster receives zero of the user tip. At 50% realized rebate this price is
 insufficient; using expected averages cannot enforce the quoted recovery.
 
-The [September fee incident](../audits/2026-09-18-priority-fee-feedback-loop.md)
+The [September fee incident](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-18-priority-fee-feedback-loop.md)
 also illustrates why a copied chain-wide tip is unsuitable: for its historical
 4,373,322-gas post, a 1–2 gwei poster tip alone costs roughly
 0.0044–0.0087 xDAI. That dated transaction does not calibrate today's workload,

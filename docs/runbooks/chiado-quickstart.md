@@ -85,7 +85,7 @@ and `datadir/genesis.profile.json`.
 ## 4. Start and check
 
 ```bash
-bash scripts/chiado-up.sh
+bash scripts/chiado/chiado-up.sh
 ```
 
 Success: `chiado L2 is UP` and a settlement transaction hash. The script starts
@@ -99,7 +99,7 @@ docker compose logs --tail=100 eez-node eez-proof-signer lighthouse
 Optional stop, retaining chain data:
 
 ```bash
-bash scripts/teardown-chiado.sh
+bash scripts/chiado/teardown-chiado.sh
 ```
 
 Default RPC ports: L2 `18688`, embedded L1 `18645`, inbound front `18999`, outbound front
@@ -107,7 +107,3 @@ Default RPC ports: L2 `18688`, embedded L1 `18645`, inbound front `18999`, outbo
 receipts, and image references/digests. Use the detailed runbook for
 [failures](chiado-deployment.md#troubleshooting) and
 [local development](chiado-deployment.md#local-source-development).
-
-Optional L2 Blockscout and Chiado Blobscan run separately after startup; see
-[explorers](chiado-deployment.md#optional-explorers) for the deployment inputs
-and setup procedure. They are excluded from CI.

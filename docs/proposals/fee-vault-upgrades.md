@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Design status | User accepted upgradeability, withdrawal accounting and two-step recipient changes on 2026-10-26, and confirmed deployment on a new network. Implemented and locally validated; [evidence and deployment limits](../audits/2026-10-26-fee-vault-upgrades/README.md). |
+| Design status | User accepted upgradeability, withdrawal accounting and two-step recipient changes on 2026-10-26, and confirmed deployment on a new network. Implemented and locally validated; [evidence and deployment limits](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-26-fee-vault-upgrades/README.md). |
 | Source baseline | `641e768f2e6605f7563c808a00937d374e98e8fb`, dependent on PR #102; isolated branch `codex/fee-vault-upgradeable` |
 | Protocol baseline | `84a5b5207880f192a6a5896cbfe0bac5249db47f`, unchanged |
 

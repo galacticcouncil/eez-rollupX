@@ -81,7 +81,7 @@ if [[ "${EEZ_SKIP_DEPLOY_BUILD:-0}" != "1" ]]; then
     echo "==> building $DEPLOY_IMAGE (foundry + contracts)"
     docker build \
         --build-arg "EEZ_NODE_IMAGE=$NODE_IMAGE" \
-        -f "$HERE/Dockerfile.deploy" \
+        -f "$REPO/deploy/Dockerfile.deploy" \
         -t "$DEPLOY_IMAGE" \
         "$REPO"
 else

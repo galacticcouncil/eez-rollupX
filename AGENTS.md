@@ -4,7 +4,8 @@ Run commands from the repository root unless stated otherwise. Review this fork
 and its pinned protocol revision; upstream `main` is not a substitute.
 
 For every issue or issue update, read [Writing issues](docs/issue-guidelines.md).
-Follow [CONTRIBUTING.md](CONTRIBUTING.md#issues-and-triage) for triage and board updates.
+Follow [CONTRIBUTING.md](CONTRIBUTING.md#issues-and-triage) for task briefs and pull request feedback.
+See the [documentation index](docs/README.md#design-and-evidence) for archived audits and research.
 For backport reviews or implementation, follow the
 [backport procedure](docs/runbooks/backport-review.md).
 
@@ -30,10 +31,12 @@ For backport reviews or implementation, follow the
   new enclave. Ordinary Chiado Docker Compose operations do not require this
   variable. Kurtosis scripts default to `eez-ci`, including destructive
   `testing/kurtosis/stop.sh`. Follow the
-  [Kurtosis guide](testing/kurtosis/README.md).
+  [Kurtosis guide](testing/kurtosis/README.md). The [shared network checks](testing/network/README.md)
+  also run against explicit Swarm endpoints. Both localnet validation modes spend
+  fixture funds and require authorization for live transactions.
 - Concurrent protocol Anvil suites need disjoint `BASE_PORT` ranges: the
   [runner](scripts/ci/run-protocol-anvil.sh) allocates two ports per scenario.
-- Respect the [staged Chiado runner](scripts/run-chiado-staged-performance.sh)'s
+- Respect the [staged Chiado runner](scripts/chiado/run-chiado-staged-performance.sh)'s
   wallet lock; do not bypass it with the upstream runner. The lock is per protocol
   checkout, so separate worktrees must still coordinate use of shared wallets.
   Its default `--no-verify` workload measures execution/throughput, not semantic
@@ -268,7 +271,7 @@ its Solidity implementation/tests and the applicable fork contract:
   development base `genesis.dev.json` (public test accounts; Kurtosis and Chiado
   test networks select it with `EEZ_GENESIS_BASE`),
   `crates/eez-node-e2e/tests/fixtures/genesis.json`, and
-  `testing/kurtosis/l2-genesis-profile.json`. It requires the initialized protocol,
+  `testing/network/l2-genesis-profile.json`. It requires the initialized protocol,
   Foundry 1.7.1, `jq`, Python, and this revision's `eez-genesis-state-root` on `PATH`
   or a local Cargo build; CI requires the verified helper and disallows that fallback.
   Deployment uses `--render` to create separate files, not rewrite these fixtures.

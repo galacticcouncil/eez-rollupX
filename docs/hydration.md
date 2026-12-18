@@ -19,7 +19,9 @@ the repository's [agent guidance](../AGENTS.md#hydration-documentation).
 
 | Document | Purpose and status |
 | --- | --- |
-| [Genesis and deployment](hydration/genesis.md) | Optional genesis section, role accounts, counter seed and fresh-network setup; deployment with this profile remains unexercised. |
+| [L2 architecture](hydration/l2-architecture.md) | Trace block production, cross-chain calls and settlement through the node, signer and contracts. |
+| [Genesis and deployment](hydration/genesis.md) | Optional genesis section, role accounts and initial counter state. |
+| [Localnet](hydration/localnet.md) | Hydration roles, funding, governance and checks on the full Swarm network. |
 | [Governance guide](hydration/governance.md) | See [where governance runs](hydration/governance.md#where-governance-runs) and follow a V0 to V1 release through the L1 executor, schedule and Rust reader. Covers enforcement limits, local rehearsals and optional ownership handoff. |
 | [Governance port design](hydration/governance-port.md) | Source/target revisions, port decisions, permission boundaries and remaining activation design. |
 
@@ -74,7 +76,7 @@ walkthrough, see the [L2 architecture and lifecycle](hydration/l2-architecture.m
 | HYD-08 | Test-only | Provide `CounterRelay` for process-test calls and `MockZiskVerifier` for adapter tests. Neither contract is a production authorization or proof system. | `contracts/src/CounterRelay.sol`; `contracts/src/zisk/MockZiskVerifier.sol` |
 | HYD-09 | Supporting tooling and operations | Include the Hydration process-test binary in native artifact inventories; document the optional genesis section and seed in the [genesis guide](hydration/genesis.md) and the [local Swarm profile](hydration/localnet.md), with links to counter and cross-chain validation procedures. Lark has [guarded manual-image bootstrap](../deploy/swarm/README.md#activate-the-lark-rollup) for fresh private roles/genesis. Runtime images at `6b788a9e` passed live counter settlement and L2/explorer readiness; the public HTTPS gateway is configured and checked. Full cross-chain/recovery validation remains pending. | `scripts/ci/native-tests.py`; `scripts/ci/tests/test_native_artifacts.py`; `docs/runbooks/chiado-deployment.md`; `deploy/swarm/localnet/scripts/l2-deploy.sh`; `deploy/swarm/lark/rollup.py`; `deploy/swarm/lark/rollup_lifecycle.py`; `deploy/swarm/lark/access.py`; `deploy/swarm/lark/scripts/deploy-rollup.sh` |
 | HYD-10 | L1 authorization PoC on localnet and Lark | Governance and TC queue public calls on L1. The TC can fast-track governance, and either role can veto. The [Swarm handoff](../deploy/swarm/README.md#l1-governance) transfers both manager and manager ProxyAdmin to the executor. OpenGov authentication and native voting remain absent. | `contracts/src/governance/`; governance deployment/rehearsal scripts and tests; [Governance guide](hydration/governance.md) |
-| HYD-11 | Isolated reader/model; no production consumers | Read finalized L1 schedule snapshots and rehearse selection, pause/recovery and permit checks. Optional deployment tooling derives the slot interval from rendered genesis and validates the local release policy before handoff; no evm2 runtime switch, signer RPC or height-aware proof enforcement is installed. | `crates/hydration-governance/`; `scripts/deploy-runtime-governance.sh`; `scripts/ci/tests/test_governance_deploy.py`; [Port design](hydration/governance-port.md) |
+| HYD-11 | Isolated reader/model; no production consumers | Read finalized L1 schedule snapshots and rehearse selection, pause/recovery and permit checks. Optional deployment tooling derives the slot interval from rendered genesis and validates the local release policy before handoff; no evm2 runtime switch, signer RPC or height-aware proof enforcement is installed. | `crates/hydration-governance/`; `scripts/governance/deploy-runtime-governance.sh`; `scripts/ci/tests/test_governance_deploy.py`; [Port design](hydration/governance-port.md) |
 
 ## Consensus and execution invariants
 
@@ -183,8 +185,8 @@ These paths are subsequent work, not part of the 48-path introduction snapshot:
   `examples/genesis_identity.rs` (all relative to `crates/hydration-governance/`).
 - Swarm installation and V0 release identity: `deploy/swarm/common/governance.py`,
   `deploy/swarm/localnet/local_governance.py`, `deploy/swarm/lark/lark_governance.py`
-  and `scripts/prepare-swarm-governance.sh`. See the [V0 manifest](hydration/governance.md#how-localnet-and-lark-identify-v0).
-- Operator helper and coverage: `scripts/deploy-runtime-governance.sh` and
+  and `scripts/governance/prepare-swarm-governance.sh`. See the [V0 manifest](hydration/governance.md#how-localnet-and-lark-identify-v0).
+- Operator helper and coverage: `scripts/governance/deploy-runtime-governance.sh` and
   `scripts/ci/tests/test_governance_deploy.py`.
 - Workspace registration: `Cargo.toml`, `Cargo.lock`; documentation and pointers:
   `AGENTS.md`, `contracts/README.md`, `docs/runbooks/README.md`,

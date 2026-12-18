@@ -22,14 +22,14 @@ class ChiadoMixedValidationTest(unittest.TestCase):
                            STRESS_FOLLOWER_CONTAINER='fixture', STRESS_FOLLOWER_IMAGE='fixture',
                            STRESS_SENDER_ADDRESS='fixture', STRESS_L2_CHAIN_ID='906969',
                            PYTHONOPTIMIZE=optimize)
-                result = subprocess.run(['bash', 'scripts/run-chiado-mixed-validation.sh'],
+                result = subprocess.run(['bash', 'scripts/chiado/run-chiado-mixed-validation.sh'],
                                         cwd=REPO, env=env, capture_output=True, text=True, timeout=5)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('does not cover wave deposits', result.stderr)
                 self.assertFalse(output.exists())
 
     def test_ordinary_sender_uses_the_active_queue_check(self):
-        tree = ast.parse((REPO / 'scripts/chiado-ordinary-stress.py').read_text())
+        tree = ast.parse((REPO / 'scripts/chiado/chiado-ordinary-stress.py').read_text())
         calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
                  and isinstance(node.func, ast.Name) and node.func.id == 'check_queue']
         self.assertEqual(len(calls), 1)
@@ -43,7 +43,7 @@ class ChiadoMixedValidationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / 'evidence'
             env.update(STRESS_DEPLOYMENT_ROOT=temporary, EEZ_MIXED_OUTPUT_DIR=str(output))
-            result = subprocess.run(['bash', 'scripts/run-chiado-mixed-validation.sh'],
+            result = subprocess.run(['bash', 'scripts/chiado/run-chiado-mixed-validation.sh'],
                                     cwd=REPO, env=env, capture_output=True, text=True, timeout=5)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('Explicit test actor funding is required', result.stderr)
@@ -53,7 +53,7 @@ class ChiadoMixedValidationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / 'live-mixed.exit').write_text('1\n')
-            result = subprocess.run([sys.executable, 'scripts/verify-chiado-mixed-load.py',
+            result = subprocess.run([sys.executable, 'scripts/chiado/verify-chiado-mixed-load.py',
                                      '--evidence', str(root), '--waves', '30'], cwd=REPO,
                                     capture_output=True, text=True, timeout=5)
             self.assertNotEqual(result.returncode, 0)
@@ -65,7 +65,7 @@ class ChiadoMixedValidationTest(unittest.TestCase):
             root = Path(temporary)
             (root / 'live-mixed.exit').write_text('0\n')
             (root / 'live-waves.log').write_text('')
-            result = subprocess.run([sys.executable, 'scripts/verify-chiado-mixed-load.py',
+            result = subprocess.run([sys.executable, 'scripts/chiado/verify-chiado-mixed-load.py',
                                      '--evidence', str(root), '--waves', '30'], cwd=REPO,
                                     capture_output=True, text=True, timeout=5)
             self.assertNotEqual(result.returncode, 0)

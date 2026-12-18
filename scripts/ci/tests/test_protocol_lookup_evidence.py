@@ -11,7 +11,7 @@ import unittest
 
 
 REPO = Path(__file__).resolve().parents[3]
-SCRIPTS = REPO / "testing/kurtosis/scripts"
+SCRIPTS = REPO / "testing/network/scripts"
 CAPTURED_LOGS = Path(__file__).resolve().parent / "fixtures/protocol-lookup"
 ZERO = "0x" + "0" * 64
 KEY, ROOT, L1_HASH, USER, POST = ["0x" + char * 64 for char in "12345"]
@@ -270,7 +270,7 @@ class ProtocolLookupEvidenceTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix="eez-lookup-test.")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.scripts = self.root / "testing/kurtosis/scripts"
+        self.scripts = self.root / "testing/network/scripts"
         self.scripts.mkdir(parents=True)
         for name in ("verify-l1-lookup.sh", "lookup-entry.jq", "lookup-trace.jq",
                      "verify-lookup-root.sh", "verify-static-counter-l2.sh"):

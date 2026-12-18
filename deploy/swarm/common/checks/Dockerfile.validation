@@ -30,8 +30,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends bc openssl gawk
     && git config --global --add safe.directory /repo \
     && git config --global --add safe.directory /repo/eez-core-protocol
 COPY --from=tools /out/ /usr/local/bin/
-COPY testing/kurtosis/ports.sh ./testing/kurtosis/ports.sh
-COPY testing/kurtosis/scripts ./testing/kurtosis/scripts
+COPY testing/network/scripts ./testing/network/scripts
 COPY scripts/ci ./scripts/ci
 ENV EEZ_CAUSAL_VERIFIER_BIN=/usr/local/bin/e2e-causal-verify
 ENV EEZ_BLOB_VERIFIER_BIN=/usr/local/bin/verify_blob_evidence

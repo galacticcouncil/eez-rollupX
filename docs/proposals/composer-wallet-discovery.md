@@ -114,7 +114,7 @@ ownership remains in memory; this change adds no durable recovery guarantees.
 - Update repository clients, test helpers and operational instructions.
 
 The initial discovery implementation used pure unit and mock HTTP tests. The
-[2026-10-15 compatibility audit](../audits/2026-10-15-wallet-rpc-compatibility/README.md)
+[2026-10-15 compatibility audit](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-15-wallet-rpc-compatibility/README.md)
 records the live read-only reproduction, updated selector regressions, client
 checks and isolated wallet process tests. It does not claim a live upgrade or
 real extension validation.

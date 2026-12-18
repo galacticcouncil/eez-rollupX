@@ -1,5 +1,4 @@
 testing/kurtosis/blobscan/*.patch -whitespace
-deploy/explorers/*.patch -whitespace
 crates/vendor/reth/** linguist-vendored
 crates/vendor/reth/shutdown.patch -whitespace
 crates/vendor/reth/rpc-shared-guard.patch -whitespace

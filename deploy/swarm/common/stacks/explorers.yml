@@ -401,7 +401,7 @@ template:
     postgres_init_v1:
       file: ../explorers/postgres-init.sh
     browser_v1:
-      file: ../../../explorers/blockscout-browser.sh
+      file: ../explorers/blockscout-browser.sh
     gateway_v2:
       file: ../explorers/nginx.conf.template
   volumes:

@@ -193,10 +193,10 @@ class CollectorTest(SelectionFixture, unittest.TestCase):
     def test_real_collector_passes_only_selected_complete_receipts_and_rejects_orphans(self):
         with tempfile.TemporaryDirectory(prefix="eez-selected-evidence.") as temporary:
             root = Path(temporary)
-            scripts = root / "testing/kurtosis/scripts"
+            scripts = root / "testing/network/scripts"
             scripts.mkdir(parents=True)
             collector = scripts / "collect-protocol-e2e-evidence.sh"
-            shutil.copy2(REPO / "testing/kurtosis/scripts" / collector.name, collector)
+            shutil.copy2(REPO / "testing/network/scripts" / collector.name, collector)
             ci = root / "scripts/ci"
             ci.mkdir(parents=True)
             shutil.copy2(SCRIPT, ci)

@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-SOURCE = Path(__file__).resolve().parents[2] / 'summarize-chiado-fee-load.py'
+SOURCE = Path(__file__).resolve().parents[2] / 'chiado/summarize-chiado-fee-load.py'
 SPEC = importlib.util.spec_from_file_location('fee_load_summary', SOURCE)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)

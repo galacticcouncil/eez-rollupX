@@ -65,7 +65,7 @@ export STRESS_L2_CHAIN_ID=REPLACE_WITH_CHAIN_ID
 export STRESS_DELAY_MS=250
 export STRESS_MAX_FEE_WEI=50000000
 export EEZ_TEST_FUND_AMOUNT_ETH=0.006
-bash scripts/run-chiado-mixed-validation.sh
+bash scripts/chiado/run-chiado-mixed-validation.sh
 ```
 
 Thirty inbound deposits total **0.00465** and outbound withdrawals total

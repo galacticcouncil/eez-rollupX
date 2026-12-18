@@ -6,7 +6,7 @@
 | Date | 2026-09-22 |
 | Source baseline | rollupX `339bfd578eb9352f0dfbdd604740bb6a1a347e12` (deployed PR #34 merge) |
 | Protocol baseline | `3c0cdf4955941a5c23639346932b55b33babebbd` |
-| Evidence | [Contract reproduction](../audits/2026-09-22-mixed-outbound-static/README.md) |
+| Evidence | [Contract reproduction](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-09-22-mixed-outbound-static/README.md) |
 
 ## Problem and scope
 

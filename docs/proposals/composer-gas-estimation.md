@@ -172,7 +172,7 @@ Persistent unavailability stays a blocking error with a retry message. Upgrade
 Composer to expose these optional hints before relying on automatic client
 retries. Older clients ignore the additive data; newer clients surface older
 unstructured errors without guessing retryability from their message text.
-The [compatibility audit](../audits/2026-10-15-wallet-rpc-compatibility/README.md)
+The [compatibility audit](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-15-wallet-rpc-compatibility/README.md)
 records baseline failures, live read-only sampling and validation of this change.
 
 Reuse the protocol builders used by

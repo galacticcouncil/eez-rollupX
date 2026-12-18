@@ -309,7 +309,7 @@ Use a fresh deployment with new reader pins. Existing executors and pending
 calls stay on their original version. There is no automatic migration or
 rollback of ownership. Chain history and the Rust pins format are unchanged.
 
-The [deployment wrapper](../../scripts/deploy-runtime-governance.sh) defaults
+The [deployment wrapper](../../scripts/governance/deploy-runtime-governance.sh) defaults
 to simulation. It validates the L1 chain, registry, rollup and local reader
 policy. The [genesis helper](../../crates/hydration-governance/examples/genesis_identity.rs)
 derives the L2 identity and interval from the rendered genesis using the node's
@@ -346,7 +346,7 @@ the JSON and source control.
 
 ```sh
 # Set EEZ_L1_RPC_URL and CURRENT_OWNER in this shell. Simulate first.
-bash scripts/deploy-runtime-governance.sh datadir/governance.json \
+bash scripts/governance/deploy-runtime-governance.sh datadir/governance.json \
   datadir/genesis.json datadir/governance-pins.json --account dev-admin --sender "$CURRENT_OWNER"
 ```
 

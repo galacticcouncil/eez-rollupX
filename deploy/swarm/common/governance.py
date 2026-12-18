@@ -60,7 +60,7 @@ def genesis_release(manifest):
 
 
 def artifacts():
-    require(IDENTITY.is_file() and SAFE_PACKAGE.is_file(), 'run scripts/prepare-swarm-governance.sh first')
+    require(IDENTITY.is_file() and SAFE_PACKAGE.is_file(), 'run scripts/governance/prepare-swarm-governance.sh first')
     require(sha(SAFE_PACKAGE.read_bytes()) == SAFE_SHA256, 'unexpected Safe release archive')
     result = {}
     with tarfile.open(SAFE_PACKAGE) as archive:

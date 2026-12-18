@@ -57,8 +57,8 @@ export EEZ_LOAD_OUTPUT=/absolute/path/to/new-private-evidence-directory
 umask 077
 mkdir -m 700 "$EEZ_LOAD_OUTPUT"
 forge build --root eez-core-protocol
-bash scripts/run-chiado-fee-load.sh > "$EEZ_LOAD_OUTPUT/run.log" 2>&1
-python3 scripts/summarize-chiado-fee-load.py "$EEZ_LOAD_OUTPUT"
+bash scripts/chiado/run-chiado-fee-load.sh > "$EEZ_LOAD_OUTPUT/run.log" 2>&1
+python3 scripts/chiado/summarize-chiado-fee-load.py "$EEZ_LOAD_OUTPUT"
 ```
 
 `mkdir` must fail if the selected output directory already exists. A failed
@@ -104,7 +104,7 @@ export L2_RPC=http://127.0.0.1:18688
 export BEACON_URL=http://127.0.0.1:6152
 export ROLLUP_ID=1
 export BLOB_VERIFIER=/absolute/path/to/verified/verify_blob_evidence
-bash testing/kurtosis/scripts/verify-semantic-settlement-blob.sh \
+bash testing/network/scripts/verify-semantic-settlement-blob.sh \
   "$POST_HASH" L2 "$VERIFIED_JSON" "$SIDECARS_JSON" "${SOURCE_HASHES[@]}"
 ```
 

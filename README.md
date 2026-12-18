@@ -3,8 +3,8 @@
 hydrationX is Hydration’s fork of [EEZ RollupX](https://github.com/eez-association/eez-rollupX).
 It supports bidirectional L1/L2 calls and derives from
 [eez-rollup0](https://github.com/eez-association/eez-rollup0).
-Core contracts are pinned in `eez-core-protocol`;
-[Hydration customizations](docs/hydration.md) are tracked separately.
+The repository pins the Core contracts in `eez-core-protocol`. See the
+[documentation index](docs/README.md) and [Hydration customizations](docs/hydration.md).
 
 **[L2 architecture](docs/hydration/l2-architecture.md)** — how the L2 works,
 connects to L1, handles transactions, publishes blobs and verifies attestations,
@@ -61,7 +61,7 @@ Unsettled request queues are in memory and may need resubmission after restart.
 To erase and recreate the complete network:
 
 ```sh
-bash scripts/prepare-swarm-governance.sh
+bash scripts/governance/prepare-swarm-governance.sh
 sudo bash scripts/localnet.sh reset        # preview
 sudo bash scripts/localnet.sh reset --yes  # destroy localnet state and provision
 ```
@@ -69,14 +69,14 @@ sudo bash scripts/localnet.sh reset --yes  # destroy localnet state and provisio
 See the [Swarm guide](deploy/swarm/README.md) for first-time image selections,
 explorer access, five-year funding reserves, logs and recovery.
 
-## Other deployments
+## Lark and integration testing
 
 | Use | Guide |
 | --- | --- |
-| Disposable Kurtosis protocol network | [Kurtosis guide](testing/kurtosis/README.md) |
-| Public Chiado L2 | [Chiado quick start](docs/runbooks/chiado-quickstart.md) |
-| Join an existing Chiado rollup | [Existing-rollup procedure](docs/runbooks/chiado-existing-rollup.md) |
-| Lark staging | [Lark bootstrap and operations](deploy/swarm/README.md#lark-bootstrap) |
+| Lark staging | [Swarm bootstrap and operations](deploy/swarm/README.md#lark-bootstrap) |
+| Cross-chain tests on localnet | [Smoke and extended runs](deploy/swarm/README.md#cross-chain-validation) |
+| Disposable protocol network and release CI | [Kurtosis guide](testing/kurtosis/README.md) |
+| Chiado and Ethereum procedures | [Operator runbooks](docs/runbooks/README.md) |
 | Deployment source layout | [Deployment index](deploy/README.md) |
 
 ## How it works
@@ -122,22 +122,10 @@ Set `EEZ_L2_DATADIR` to persist the correlation index. First startup backfills L
 history; without a datadir, observations last only for that process. See the
 [settlement lookup example](docs/runbooks/chiado-deployment.md#settlement-diagnostic).
 
-## Exercise it
-
-Use the [local Swarm validation guide](deploy/swarm/README.md#cross-chain-validation) for
-cross-chain/blob checks, or the [Kurtosis workloads](testing/kurtosis/README.md)
-for disposable networks. [scripts/xchain-test.sh](scripts/xchain-test.sh) is the
-existing mixed cross-chain driver.
-
-For staged Chiado workloads, use
-[scripts/run-chiado-staged-performance.sh](scripts/run-chiado-staged-performance.sh)
-and the [performance procedure](docs/runbooks/chiado-deployment.md#optional-workloads).
-Its default `--no-verify` workload measures throughput/receipts; use `--verify`
-for semantic assertions.
-
 ## Development
 
 Use Rust **1.96.0**, Foundry **1.7.1** and locked Cargo dependencies. Source builds
 need LLVM 23, Polly, Clang 23 and `m4`; follow
 [build and validation instructions](AGENTS.md#build-and-validate).
+See the [script guide](scripts/README.md) for network-specific test drivers.
 See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [LICENSE](LICENSE).

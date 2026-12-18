@@ -1,17 +1,16 @@
 # Writing issues
 
-Use this guide for every RollupX issue and update, including research and PM work.
-Use the owning repo's templates and CONTRIBUTING.md for triage and board rules.
+Use this format for task briefs and pull request feedback. See the [triage guide](../CONTRIBUTING.md#issues-and-triage) for where to send them.
 
 ## Minimum content
 
 - **What and why:** the problem, outcome, or research question, and its relevance
-  to RollupX. Give the issue a specific title.
+  to hydrationX. Give the issue a specific title.
 - **Context and evidence:** enough to act without this chat. Link relevant issues,
   PRs, specifications, and decisions. For code claims, identify the revision and
   reproduction or source evidence. State important scope limits and unknowns.
 - **Done when:** observable completion criteria, or the evidence needed to answer
-  a research question. Optional in Backlog; required before Ready.
+  a research question.
 
 Use the template's headings; context can sit within them. Do not add empty
 sections. An early idea needs only a clear question or outcome and why it matters.
@@ -33,8 +32,6 @@ decisions, exact revisions, and limitations in the issue or a linked repo docume
 do not rely on chat history or machine-local files.
 
 When closing, summarize the outcome and verification, including remaining limits.
-Follow the owning repo's CONTRIBUTING.md for research, cancellation, and board
-status handling.
 
 ## Write for humans
 

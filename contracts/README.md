@@ -1,77 +1,31 @@
-## RollupX application examples
+# Integration contracts
+
+The pinned [Core protocol](../eez-core-protocol/) supplies the rollup manager
+and registry. This directory contains the contracts that integrate them with
+the node, plus deployment scripts and test workloads.
+
+| Area | Start here |
+| --- | --- |
+| L1 settlement | [ECDSA attestation verification](src/ECDSAProofSystem.sol) and [rollup registration](script/RegisterRollup.s.sol) |
+| L1 governance | [Governance contracts](src/governance/) and [authorization and upgrade limits](../docs/hydration/governance.md) |
+| L2 predeploys | [Fee vault](src/L2/FeeVault.sol) and [L1 block history](src/L2/L1BlockhashContract.sol) |
+| ZisK integration | [Verifier interface and proof system](src/zisk/). The mock verifier is for testing only. |
+| Cross-chain tests | [Counter](src/Counter.sol), [setter wrapper](src/SetterWrapper.sol) and [Foundry tests](test/) |
 
 Read the network's delayed L1 history directly through `getL1BlockHash(number)`
 at `0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee0077`. A zero result means the block is
 outside the retained history range. See the [history API and polling rules](L1_HISTORY_SPEC.md#application-polling)
 for sequential consumption, strict error handling and compatibility.
 
-## Foundry
+## Build and test
 
-Hydration's opt-in governance contracts, local rehearsals and permission boundaries
-are documented in the [governance guide](../docs/hydration/governance.md). They do not enable runtime upgrades
-in normal node/signer startup.
+From the repository root with Foundry 1.7.1 and the pinned submodule initialized, run
 
-**Foundry is a blazing fast, portable and modular toolkit for Ethereum application development written in Rust.**
-
-Foundry consists of:
-
-- **Forge**: Ethereum testing framework (like Truffle, Hardhat and DappTools).
-- **Cast**: Swiss army knife for interacting with EVM smart contracts, sending transactions and getting chain data.
-- **Anvil**: Local Ethereum node, akin to Ganache, Hardhat Network.
-- **Chisel**: Fast, utilitarian, and verbose solidity REPL.
-
-## Documentation
-
-https://book.getfoundry.sh/
-
-## Usage
-
-### Build
-
-```shell
-$ forge build
+```sh
+forge build --root contracts
+forge test --root contracts
 ```
 
-### Test
-
-```shell
-$ forge test
-```
-
-### Format
-
-```shell
-$ forge fmt
-```
-
-### Gas Snapshots
-
-```shell
-$ forge snapshot
-```
-
-### Anvil
-
-```shell
-$ anvil
-```
-
-### Deploy
-
-```shell
-$ forge script script/Counter.s.sol:CounterScript --rpc-url <your_rpc_url> --private-key <your_private_key>
-```
-
-### Cast
-
-```shell
-$ cast <subcommand>
-```
-
-### Help
-
-```shell
-$ forge --help
-$ anvil --help
-$ cast --help
-```
+Keep the [compiler settings and remappings](foundry.toml) aligned with Core.
+Source paths can affect bytecode metadata, deployment addresses and genesis.
+Use the [deployment guides](../deploy/README.md) for network-specific setup.

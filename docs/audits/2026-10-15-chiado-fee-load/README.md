@@ -165,7 +165,7 @@ flags normal; that observation and the later sample are retained in
 | --- | --- | --- |
 | Results, identities, policy, stage metrics and limits | [results.json](results.json) | Committed, sanitized |
 | Settlement tail and final health | [burst-tail-events.json](burst-tail-events.json), [final-health.json](final-health.json) | Committed, sanitized |
-| Reusable primary driver and metric checks | [driver](../../../scripts/chiado-fee-load.mjs), [wrapper](../../../scripts/run-chiado-fee-load.sh), [summarizer](../../../scripts/summarize-chiado-fee-load.py), [unit tests](../../../scripts/ci/tests/test_fee_load_summary.py) | Committed; pinned topology/runtime guards |
+| Reusable primary driver and metric checks | [driver](../../../scripts/chiado/chiado-fee-load.mjs), [wrapper](../../../scripts/chiado/run-chiado-fee-load.sh), [summarizer](../../../scripts/chiado/summarize-chiado-fee-load.py), [unit tests](../../../scripts/ci/tests/test_fee_load_summary.py) | Committed; pinned topology/runtime guards |
 | Exact expanded workload adaptation | [prepare-expanded.mjs](prepare-expanded.mjs), [expanded-driver.patch](expanded-driver.patch) | Committed reproduction inputs; preparation spends/reuses test funds |
 | Hashes and sizes of raw public metadata/log artifacts | [artifact-manifest.json](artifact-manifest.json) | Committed manifest; underlying files local-only |
 | Quotes, admissions, signed envelopes, canonical receipts/events, setup failures, blob evidence and logs | Operator checkout `artifacts/chiado-fee-load-20261015/`, follow-up `expanded/` | Local-only, not available from a fresh checkout; no remote retention guarantee |

@@ -79,7 +79,7 @@ Run Composer/node unit tests, fee SDK tests, serial fee quote process tests with
 nested calls in both directions, formatting and Clippy. The dashboard repository
 owns browser validation of import, navigation, errors, truncation and malformed
 data. The original implementation's checks and limitations are recorded in the
-[validation record](../audits/2026-10-20-quote-call-tracing/README.md).
-The [posting-reservation follow-up](../audits/2026-10-20-mainnet-quote-reservation/README.md)
+[validation record](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-20-quote-call-tracing/README.md).
+The [posting-reservation follow-up](https://github.com/galacticcouncil/hydrationX/blob/f1e78a00666fb0ac3200a66bbb96972b41f8b7e6/docs/audits/2026-10-20-mainnet-quote-reservation/README.md)
 records the partial-error-trace regression and its validation separately.
 This design document alone is not validation evidence.

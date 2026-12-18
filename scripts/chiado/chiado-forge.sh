@@ -11,7 +11,7 @@ forge() (
           ${args[1]:-} == script/e2e/scenarios/shared/Verify.s.sol:VerifyL1BatchCalldata ]]; then
         for ((i = 2; i + 2 < ${#args[@]}; i++)); do
             if [[ ${args[i]} == --sig &&
-                  ${args[i+1]} == 'run(bytes,address,bytes,bytes,bytes,bool)' &&
+                  ${args[i+1]} == 'run(bytes,address,bytes,bytes,bytes,bytes32[],bool)' &&
                   ${#args[i+2]} -ge 120000 ]]; then
                 # Foundry permits reading its artifact directory. The file holds
                 # the exact public calldata; expected tables stay unchanged.
@@ -21,7 +21,7 @@ forge() (
                 trap 'rm -f -- "$input_file"' EXIT
                 printf '%s' "${args[i+2]}" > "$input_file" || exit
                 args[1]="$EEZ_CHIADO_CONTRACTS_ROOT/script/VerifyL1BatchFromFile.s.sol:VerifyL1BatchFromFile"
-                args[i+1]='runFromFile(string,address,bytes,bytes,bytes,bool)'
+                args[i+1]='runFromFile(string,address,bytes,bytes,bytes,bytes32[],bool)'
                 args[i+2]="$input_file"
                 command forge "${args[@]}" --root "$EEZ_CHIADO_CONTRACTS_ROOT"
                 exit $?

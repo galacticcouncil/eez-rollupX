@@ -96,18 +96,33 @@ class ProtocolNetworkRunnerTest(unittest.TestCase):
         shutil.copy2(UPSTREAM / "run/network/parallel.sh", self.upstream / "parallel.sh")
         lib = self.protocol / "script/e2e/lib"
         lib.mkdir()
-        for name in ("orchestrator.sh", "network-config.sh"):
+        for name in ("orchestrator.sh", "network-config.sh", "rollup-id.sh"):
             shutil.copy2(UPSTREAM / "lib" / name, lib / name)
         with (lib / "orchestrator.sh").open("a") as file:
             file.write(FUNDING)
         (lib / "network-scenario.sh").write_text('exec python3 "$WORKER" "$@"\n')
         # Offline boundary: the real network-config.sh asks the L1 front's
         # eez_composerInfo for the deployment; answer with the fixture's.
-        (lib / "composer-info.sh").write_text('printf "ROLLUPS=registry\\nMANAGER_L2=manager\\n"\n')
+        (lib / "composer-info.sh").write_text('printf "ROLLUPS=registry\\nMANAGER_L2=manager\\nEEZ_ROLLUP_MANAGER=0x0000000000000000000000000000000000000001\\n"\n')
         worker = self.root / "worker.py"
         worker.write_text(WORKER)
         self.tools = self.root / "bin"
         self.tools.mkdir()
+        self.tool("cast", '''#!/bin/sh
+case "$1" in
+    wallet) echo source;;
+    block) echo '{"number":"0x1","hash":"safe-hash"}';;
+    to-dec) echo 1;;
+    call)
+        if [ "$3" = 'ROLLUP_ID()(uint64)' ]; then
+            echo 1
+            exit 0
+        fi
+        printf '0x0000000000000000000000000000000000000001\\nsafe-hash\\n0\\n';;
+    balance) echo 10000000000000000000;;
+    *) exit 1;;
+esac
+''')
         self.tool("forge", '#!/bin/sh\necho \'{"event":"build"}\' >> "$TRACE"\n')
         # Speed up only the upstream scheduler's idle poll, not worker execution.
         self.tool("sleep", '#!/bin/sh\nexec /bin/sleep 0.01\n')
@@ -386,16 +401,6 @@ case "$1 $2" in
         if [ "${OMIT_DEPLOYED_GENESIS:-0}" != 1 ]; then
             echo '{"source":"deployment-fixture"}' > "$5/l2-genesis.json"
         fi;;
-    *) exit 1;;
-esac
-''')
-        self.tool("cast", '''#!/bin/sh
-case "$1" in
-    wallet) echo source;;
-    block) echo '{"number":"0x1","hash":"safe-hash"}';;
-    to-dec) echo 1;;
-    call) printf 'registry\\nsafe-hash\\n0\\n';;
-    balance) echo 10000000000000000000;;
     *) exit 1;;
 esac
 ''')

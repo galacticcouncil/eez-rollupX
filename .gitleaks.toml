@@ -166,6 +166,37 @@ paths = ['''^crates/eez-proof-signer/tests/fixtures/native-osaka-lookup/identity
 regexTarget = "secret"
 regexes = ['''^(0x)?9633449b3ab10ae43da3f5616fb927a680ae793dd9e073a92e094e98b194757c$''']
 
+[[allowlists]]
+description = "Version-11 Bidirectional fixture verification key"
+condition = "AND"
+paths = [
+  '''^crates/eez-proof-signer/tests/fixtures/native-offline-bidirectional/identity\.json$''',
+  '''^crates/eez-l1/examples/verify_blob_evidence/fixtures/prefix-history(-import)?\.json$''',
+]
+regexTarget = "secret"
+regexes = ['''^(0x)?3009c17eb6278e730c85438e753ed25f5d415ec28f1aeb6c5c32b99393d52386$''']
+
+[[allowlists]]
+description = "Version-11 History-observation fixture verification key"
+condition = "AND"
+paths = ['''^crates/eez-proof-signer/tests/fixtures/native-history-observations/identity\.json$''']
+regexTarget = "secret"
+regexes = ['''^(0x)?472f2876456b0ad8c569ca254d54388c76c9f8814f56356264c8072a44850f28$''']
+
+[[allowlists]]
+description = "Version-11 Osaka changing-static fixture verification key"
+condition = "AND"
+paths = ['''^crates/eez-proof-signer/tests/fixtures/native-osaka-changing-static/identity\.json$''']
+regexTarget = "secret"
+regexes = ['''^(0x)?25e608cc21dec015b2cf92a07a3c3f6476a2c8abe37128e37cef0d57462890b5$''']
+
+[[allowlists]]
+description = "Version-11 Osaka lookup fixture verification key"
+condition = "AND"
+paths = ['''^crates/eez-proof-signer/tests/fixtures/native-osaka-lookup/identity\.json$''']
+regexTarget = "secret"
+regexes = ['''^(0x)?3cabfd7fadc9a1f2736cdd06e84595fe5610391e4a06a2f1a21e5c3f4a525e16$''']
+
 # RFC 6455 section 1.3 public handshake nonce, copied verbatim by Reth v2.11.
 # https://www.rfc-editor.org/rfc/rfc6455.html#section-1.3
 [[allowlists]]

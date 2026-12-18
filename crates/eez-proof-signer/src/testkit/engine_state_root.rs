@@ -613,7 +613,8 @@ fn scenarios(retain_prior_storage: bool, followup: bool) -> Vec<(String, Fixture
     for balance in [0u64, 1] {
         cases.push((
             format!("create-over-prior-storage-balance{balance}-diagnostic"),
-            Fixture::with_capture_scenario(
+            Fixture::with_genesis(
+                "reth27",
                 true,
                 None,
                 CaptureScenario {

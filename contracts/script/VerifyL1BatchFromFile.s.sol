@@ -13,6 +13,7 @@ contract VerifyL1BatchFromFile is Script {
         bytes calldata expectedTable,
         bytes calldata expectedSteps,
         bytes calldata expectedStaticTable,
+        bytes32[] calldata eventlessKeys,
         bool allowPartial
     )
         external
@@ -24,6 +25,7 @@ contract VerifyL1BatchFromFile is Script {
                 expectedTable,
                 expectedSteps,
                 expectedStaticTable,
+                eventlessKeys,
                 allowPartial
             );
     }

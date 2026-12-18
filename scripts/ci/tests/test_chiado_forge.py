@@ -12,7 +12,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 BRIDGE = ROOT / "scripts/chiado/chiado-forge.sh"
 TARGET = "script/e2e/scenarios/shared/Verify.s.sol:VerifyL1BatchCalldata"
-SIGNATURE = "run(bytes,address,bytes,bytes,bytes,bool)"
+SIGNATURE = "run(bytes,address,bytes,bytes,bytes,bytes32[],bool)"
 
 
 class ChiadoForgeTest(unittest.TestCase):
@@ -47,7 +47,7 @@ sys.exit(int(os.environ.get('FORGE_EXIT','0')))
         env = dict(self.env, FORGE_EXIT=str(code))
         # Source the real bridge, then scope its temporary files to this fixture.
         script = 'source "$1"; export EEZ_CHIADO_CONTRACTS_ROOT="$2"; shift 2; '
-        script += 'payload=$(<"$INPUT"); forge "$@" "$payload" registry expected steps 0x false'
+        script += 'payload=$(<"$INPUT"); forge "$@" "$payload" registry expected steps 0x "[]" false'
         result = subprocess.run(['bash', '-euo', 'pipefail', '-c', script, 'test',
                                  str(BRIDGE), str(self.contracts), *args], env=env,
                                 capture_output=True, text=True)
@@ -63,8 +63,8 @@ sys.exit(int(os.environ.get('FORGE_EXIT','0')))
         self.assertEqual(record['sha256'], hashlib.sha256(self.payload).hexdigest())
         self.assertEqual(record['mode'], 0o600)
         self.assertFalse(Path(record['input_path']).exists())
-        self.assertEqual(record['args'][-8:],
-                         [record['input_path'], 'registry', 'expected', 'steps', '0x', 'false',
+        self.assertEqual(record['args'][-9:],
+                         [record['input_path'], 'registry', 'expected', 'steps', '0x', '[]', 'false',
                           '--root', str(self.contracts)])
 
     def test_verifier_failure_is_preserved_and_file_is_removed(self):
@@ -77,7 +77,7 @@ sys.exit(int(os.environ.get('FORGE_EXIT','0')))
         args = ['script', TARGET, '--sig', SIGNATURE]
         result, record = self.invoke(args)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(record['args'], args + ['0x1234', 'registry', 'expected', 'steps', '0x', 'false'])
+        self.assertEqual(record['args'], args + ['0x1234', 'registry', 'expected', 'steps', '0x', '[]', 'false'])
 
 
 if __name__ == '__main__':

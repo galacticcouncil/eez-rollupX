@@ -100,10 +100,14 @@ def capabilities(host):
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory); request = root/'request'; headers = root/'headers'
         request.write_bytes(bytes(5))
-        process = subprocess.Popen(['curl','-fsS','--http2-prior-knowledge','--max-time','10',
+        tls = Path(os.environ['EEZ_PROVER_TLS_DIR']) / (host + ':50061')
+        # curl treats a colon in --cert as the start of a password. Keep the
+        # host:port directory in cwd and pass only the PEM filenames.
+        process = subprocess.Popen(['curl','-q','-fsS','--http2','--max-time','10',
+            '--cacert','ca.pem','--cert','cert.pem','--key','key.pem',
             '-H','Content-Type: application/grpc','-H','TE: trailers','--dump-header',str(headers),
-            '--data-binary','@'+str(request),'http://'+host+':50061/prove.v2.Prover/Capabilities'],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            '--data-binary','@'+str(request),'https://'+host+':50061/prove.v2.Prover/Capabilities'],
+            cwd=tls, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         try:
             body = process.stdout.read(4097)
             if len(body) > 4096: raise ValueError('capability response exceeds 4 KiB')

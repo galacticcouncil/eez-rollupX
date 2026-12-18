@@ -81,6 +81,8 @@ def enable(env, timeout):
             docker('config', 'create', '--label', 'com.docker.stack.namespace=eez-localnet-hydrationx-quorum', config, '-', input=json.dumps(value))
             args += ['--config', 'source=' + config + ',target=/input.json']
             for key, value in environment(LOCAL/'network.yml').items(): args += ['--env', key + '=' + value]
+            if script.name == 'quorum-capabilities.sh':
+                args += ['--secret', 'source=eez-localnet-hydrationx-tls-probe,target=prover-tls']
             if check: args += ['--env', 'EEZ_QUORUM_CHECK_ONLY=1']
             docker('service', 'create', '--detach=true', '--name', name,
                    '--label', 'com.docker.stack.namespace=eez-localnet-hydrationx-quorum',

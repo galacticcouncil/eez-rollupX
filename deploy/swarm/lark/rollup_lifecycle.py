@@ -16,6 +16,7 @@ from images import verify as verify_images, verify_node
 from public_rpc import bind as bind_public, rpc as public_rpc, send_recorded, snapshot as public_snapshot
 from access import ACCESS, prepare as prepare_access, preflight as access_preflight, verify as verify_access
 from attestation_lifecycle import AttestationLifecycle
+import prover_tls
 from attestation import signer_stack
 
 EXPLORERS = PREFIX+'-explorers'
@@ -307,6 +308,7 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
         credential_names={'deployer-env','node-env','signer-env',
             'explorer-postgres-password','explorer-l1-password','explorer-hydrationx-password',
             'explorer-l1-web-secret','explorer-hydrationx-web-secret'}
+        credential_names.update(prover_tls.NAMES)
         for role in ACCOUNTS:
             stem='rollup-'+role.replace('_','-')
             credential_names.update((stem+'.json',stem+'-mnemonic'))
@@ -365,6 +367,14 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
             if not path.exists():private_write(path,secrets.token_hex(64 if name.endswith('web-secret') else 32))
             require(bool(re.fullmatch(r'[0-9a-f]{128}' if name.endswith('web-secret') else r'[0-9a-f]{64}',self.private_file(name))),
                     'invalid explorer credential file')
+        if 'tls_hashes' not in self.rollup:
+            require('bundle' not in self.rollup, 'existing deployment needs coordinated prover TLS migration')
+            for name, content in prover_tls.issue().items():
+                private_write(self.state.directory/name, content)
+            self.rollup['tls_hashes'] = {name: digest(self.private_file(name)) for name in prover_tls.NAMES}
+            self.state.save()
+        require(self.rollup['tls_hashes'] == {name: digest(self.private_file(name)) for name in prover_tls.NAMES},
+                'prover TLS bundle changed')
         values={'schema':1,'node_id':self.data['node_id'],'receipt':self.data['receipt'],
                 'images':self.rollup['images'],'accounts':self.rollup['accounts'],
                 'l2_prefunds':{address:str(10**24) for address in self.rollup['accounts'].values()}}
@@ -393,6 +403,9 @@ class RollupLifecycle(AttestationLifecycle, PbsLifecycle):
                 config=self.config(str(path))
                 job['configs'].append({'source':role,'target':target})
                 spec['configs'][role]={'external':True,'name':config}
+            if Path(filename).name == 'quorum-capabilities.sh':
+                spec.setdefault('secrets', {})['tls_probe'] = {'external': True, 'name': L2+'-tls-probe'}
+                job.setdefault('secrets', []).append({'source': 'tls_probe', 'target': 'prover-tls'})
             scripts=(Path(filename).name,) if filename.startswith('../common/checks/') else ()
             needs=requirements(scripts)
             if scripts:

@@ -9,6 +9,9 @@ The commands below are for operators. Run them from the repository root.
 | Lark | 686868 / 696969 | [Bootstrap 25 services](#lark-bootstrap) | [Operate](#lark-operation) · [Public endpoints](#lark-public-endpoints) · [Wallets](#shared-ethereum-test-wallets) |
 
 Both networks need Python 3, PyYAML, Docker Swarm and a persistent amd64 node.
+Fresh setups use OpenSSL on the operator host to issue [signer certificates](../../docs/runbooks/attestation-quorum.md).
+Use matching node, signer and deploy images. Existing plaintext stacks need a
+coordinated switch to mutual TLS before using these binaries.
 They run the same [core services](#services-and-interfaces). Lark adds an HTTPS gateway.
 [Governance](#l1-governance), [reserves](#operational-funding) and
 [recovery](#credentials-and-recovery) apply to both.

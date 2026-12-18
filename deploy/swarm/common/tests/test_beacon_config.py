@@ -41,7 +41,7 @@ class BeaconConfigTest(unittest.TestCase):
             self.assertEqual(l2['networks']['l1']['name'], f'eez-{network}-l1_l1')
             env = l2['services']['composer']['environment']
             self.assertEqual(env['EEZ_L1_BEACON_URL'], 'http://l1-beacon:5052')
-            self.assertEqual(env['EEZ_PROVER_URL'], 'http://signer-1:50061')
+            self.assertEqual(env['EEZ_PROVER_URL'], 'https://signer-1:50061')
 
     def test_fresh_profiles_mount_shared_launchers_and_enable_udp_discovery(self):
         for network in ('localnet','lark'):

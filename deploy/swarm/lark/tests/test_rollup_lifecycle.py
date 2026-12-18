@@ -182,8 +182,11 @@ class RollupLifecycleTest(unittest.TestCase):
             self.assertTrue(all('--private-key' not in args for args in self.cast_calls))
             self.assertTrue((state.directory/'state-before-rollup.json').exists())
             for file in state.directory.iterdir():
-                if file.name != 'rollup-images.json' and file.name.startswith(('rollup-','deployer-env','node-env','signer-env','explorer-')):
+                if file.name != 'rollup-images.json' and file.name.startswith(('rollup-','deployer-env','node-env','signer-env','explorer-','tls-')):
                     self.assertEqual(file.stat().st_mode & 0o777,0o600)
+            for name in roll.prover_tls.NAMES:
+                self.assertIn(life.L2+'-'+name, state.data['resources']['secrets'])
+                self.assertNotIn((state.directory/name).read_text(), json.dumps(state.data))
             private_keys=[json.loads((state.directory/('rollup-'+role.replace('_','-')+'.json')).read_text())['private_key']
                           for role in roll.ACCOUNTS]
             for path,body in api.writes[start:]:
@@ -259,7 +262,7 @@ class RollupLifecycleTest(unittest.TestCase):
                 check.assert_called_once()
             env = api.stackfiles[life.L2]['services']['composer']['environment']
             self.assertEqual([url.split('=')[0] for url in env['EEZ_PROVERS'].split(',')],
-                             [f'http://signer-{i}:50061' for i in (1, 2, 3)])
+                             [f'https://signer-{i}:50061' for i in (1, 2, 3)])
             for replicas in (0, 1):
                 operator.all_scale(replicas)
                 self.assertEqual([s['replicas'] for s in api.items['services'] if s['stack']==life.SIGNERS], [replicas]*3)

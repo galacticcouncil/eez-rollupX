@@ -86,5 +86,8 @@ class QuorumTest(unittest.TestCase):
                 service = spec['services']['signer-' + str(index)]
                 self.assertEqual(service['image'], base['services']['signer-1']['image'])
                 self.assertEqual(service['deploy'], base['services']['signer-1']['deploy'])
-                self.assertEqual(service['secrets'], [{'source': 'signer_' + str(index), 'target': 'signer-env'}])
+                self.assertEqual(service['secrets'], [{'source': 'signer_' + str(index), 'target': 'signer-env'},
+                    {'source': f'tls_signer_{index}', 'target': 'prover-tls'}])
+                self.assertEqual(spec['secrets'][f'tls_signer_{index}']['name'],
+                                 f'eez-{network}-hydrationx-tls-signer-{index}')
                 self.assertEqual(len(service['configs']), 1)

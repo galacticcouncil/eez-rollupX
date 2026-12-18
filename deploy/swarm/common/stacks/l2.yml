@@ -35,7 +35,7 @@ template:
         EEZ_MAX_SPECULATIVE_DEPTH: '0'
         EEZ_MAX_USER_TXS_PER_BUNDLE: '50'
         EEZ_L1_BLOB_SIDECAR_ENCODING: eip7594
-        EEZ_PROVER_URL: http://signer-1:50061
+        EEZ_PROVER_URL: https://signer-1:50061
         EEZ_WITNESS_DB_PATH: /data/witnesses
         EEZ_L2_DATADIR: /data/l2
         EEZ_L2_HTTP_PORT: '18688'

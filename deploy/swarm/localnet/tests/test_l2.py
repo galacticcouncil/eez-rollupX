@@ -32,7 +32,8 @@ class L2Test(unittest.TestCase):
         # Shipping binaries select the private-Ethereum engine with this enum value.
         # A network/resource rename must not change the accepted runtime selector.
         self.assertEqual(stack["services"]["composer"]["environment"]["EEZ_L1_CHAIN"], "devnet")
-        self.assertNotIn("secrets", signers["services"]["signer-1"])
+        self.assertEqual(signers["services"]["signer-1"]["secrets"],
+                         [{"source": "tls_signer_1", "target": "prover-tls"}])
         self.assertEqual(stack["volumes"]["node"]["name"], "eez-localnet-hydrationx-424242-node")
         self.assertEqual(stack["volumes"]["beacon"]["name"], "eez-localnet-hydrationx-424242-beacon")
 

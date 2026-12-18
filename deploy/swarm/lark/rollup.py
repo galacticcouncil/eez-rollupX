@@ -145,6 +145,7 @@ def prepare(value):
             'source_revision': subprocess.check_output(['git', '-C', str(REPO), 'rev-parse', 'HEAD'], text=True).strip(),
             'images': value['images'], 'accounts': accounts, 'genesis_base': base,
             'configs': configs, 'stacks': stacks,
-            'required_volumes': external_names('volumes'), 'required_secrets': external_names('secrets'),
+            'required_volumes': external_names('volumes'), 'required_secrets': sorted(external_names('secrets') + [
+                L2+'-tls-probe', L2+'-tls-signer-2', L2+'-tls-signer-3']),
             'qualification': {'images_verified': False, 'broadcast_submitted': False,
                               'runtime_deployed': False, 'public_access_configured': False}}

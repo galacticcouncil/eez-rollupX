@@ -159,6 +159,7 @@ class ResetTest(unittest.TestCase):
             raise AssertionError(f"Destruction continued after a running container: {args}")
         with patch.object(reset, "start_builder") as start_builder, \
              patch.object(reset, "docker", fake_docker), \
+             patch.object(reset.prover_tls, "issue", return_value={}), \
              patch.object(reset.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "", "running")) as command:
             with self.assertRaisesRegex(RuntimeError, "Container still holds"):
                 reset.reset({}, [], [], [], ["live-container"], 1)
@@ -234,7 +235,7 @@ class ResetTest(unittest.TestCase):
         deployments = [args for args, _ in calls if args[:2] == ("stack", "deploy")]
         self.assertTrue(any(json.loads(kwargs["input"]).get("services",{}).get("composer",{}).get("environment",{}).get("EEZ_FEES_L1_TO_L2_ENABLED")=="true" for args,kwargs in calls if args[:2]==("stack","deploy")))
         created = [(args, kw) for args, kw in calls if args[:2] == ("secret", "create")]
-        self.assertEqual({args[2] for args, _ in created}, set(reset.SECRETS))
+        self.assertEqual({args[2] for args, _ in created}, set(reset.SECRETS + reset.TLS_SECRETS))
         self.assertTrue(all(args[-1] == "-" and "input" in kw for args, kw in created))
 
     def test_failed_preparation_never_starts_clients_or_broadcasts(self):

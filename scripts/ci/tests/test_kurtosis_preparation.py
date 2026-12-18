@@ -61,6 +61,7 @@ class KurtosisPreparationTest(unittest.TestCase):
         shared = self.root / 'testing/network/scripts'
         shared.mkdir(parents=True)
         (shared / 'verify-cross-chain-waves.sh').write_text('touch "$FIXTURE/waves-done"\n')
+        (scripts / 'verify-fault-recovery.sh').write_text('test -f "$FIXTURE/scenarios-started"\n')
         (shared / 'run-protocol-e2e.sh').write_text('''set -e
 test -f "$FIXTURE/build-done"
 test -f "$FIXTURE/integration-done"
@@ -129,7 +130,7 @@ echo eez.prover_client.attested
         rows = [json.loads(row) for row in (self.root / 'results/timings.jsonl').read_text().splitlines()]
         self.assertEqual({row['phase'] for row in rows}, {
             'network-start', 'settlement-readiness', 'waves-and-state-chaining',
-            'network-checks', 'protocol-build', 'integration-build', 'protocol-suite'})
+            'network-checks', 'protocol-build', 'integration-build', 'protocol-suite', 'fault-recovery'})
         self.assertTrue(all(row['exit_code'] == 0 for row in rows))
 
     def test_build_failure_never_starts_network_or_scenarios(self):

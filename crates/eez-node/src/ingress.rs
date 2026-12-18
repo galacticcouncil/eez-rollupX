@@ -74,6 +74,7 @@ pub enum Admission {
 /// stock chain). With them, an outbound (L2-source) Hydration protocol
 /// transaction is rejected before any lookup: a Sync block places held
 /// transactions after a native load, outside the protocol prefix.
+#[cfg(test)]
 pub async fn gate_and_hold(
     envelope: &TxEnvelope,
     raw_tx: &Bytes,
@@ -82,6 +83,29 @@ pub async fn gate_and_hold(
     expected_source_chain_id: u64,
     validation_provider: &RootProvider,
     hydration_roles: Option<hydration_node::ProtocolRoles>,
+) -> Admission {
+    gate_and_hold_with_pool(
+        envelope,
+        raw_tx,
+        direction,
+        held_pool,
+        expected_source_chain_id,
+        validation_provider,
+        hydration_roles,
+        &|_, _| false,
+    )
+    .await
+}
+
+async fn gate_and_hold_with_pool(
+    envelope: &TxEnvelope,
+    raw_tx: &Bytes,
+    direction: Direction,
+    held_pool: &HeldPool,
+    expected_source_chain_id: u64,
+    validation_provider: &RootProvider,
+    hydration_roles: Option<hydration_node::ProtocolRoles>,
+    ordinary_nonce: &(dyn Fn(Address, u64) -> bool + Send + Sync),
 ) -> Admission {
     if let Err(msg) = validate_front_envelope(envelope, direction, expected_source_chain_id) {
         return Admission::Rejected(msg);
@@ -157,7 +181,7 @@ pub async fn gate_and_hold(
         nonce,
         direction,
     };
-    // Pending state prevents collisions with source-chain mempool transactions.
+    // The pending nonce includes contiguous source-chain mempool transactions.
     let on_chain = match validation_provider
         .get_transaction_count(sender)
         .pending()
@@ -171,6 +195,10 @@ pub async fn gate_and_hold(
             ));
         }
     };
+    // A gap can hide an already-pooled ordinary transaction from the pending count.
+    if direction == Direction::Outbound && ordinary_nonce(sender, nonce) {
+        return Admission::Rejected("source nonce already occupied in the ordinary L2 pool".into());
+    }
     if let Err(err) = held_pool.push_contiguous(tx, on_chain) {
         return Admission::Rejected(match err {
             AdmissionError::ReconciliationPending => format!(
@@ -320,9 +348,12 @@ fn upfront_cost(envelope: &TxEnvelope) -> Result<U256, String> {
 pub const STARTING_UP_MSG: &str =
     "eez node is starting up; cross-chain submissions are not accepted yet";
 
+pub(crate) type PooledNonce = Arc<dyn Fn(Address, u64) -> bool + Send + Sync>;
+
 /// Shared, cheaply-clonable per-connection context.
 #[derive(Clone)]
 struct Ctx {
+    ordinary_nonce: PooledNonce,
     /// False until the deriver has reconciled with L1. Submissions are refused
     /// until then rather than queued into a pool nothing is draining yet.
     ready: Arc<std::sync::atomic::AtomicBool>,
@@ -407,6 +438,7 @@ pub(crate) async fn run_cross_chain_front(
         None,
         fee_quotes,
         None,
+        Arc::new(|_, _| false),
     )
     .await
 }
@@ -436,6 +468,7 @@ pub(crate) async fn run_cross_chain_front_with_estimator(
     estimator: Option<EstimationService>,
     fee_quotes: Option<Arc<crate::fee_quotes::FeeQuotes>>,
     hydration_roles: Option<hydration_node::ProtocolRoles>,
+    ordinary_nonce: PooledNonce,
 ) -> eyre::Result<()> {
     let bind = match std::env::var("EEZ_XCHAIN_BIND_ADDR") {
         Ok(value) => front_bind_address(Some(&value))?,
@@ -463,6 +496,7 @@ pub(crate) async fn run_cross_chain_front_with_estimator(
         "cross-chain front listening (classify sendRawTransaction; hold cross-chain, forward ordinary)",
     );
     let ctx = Ctx {
+        ordinary_nonce,
         ready,
         client,
         upstream_rpc_url,
@@ -991,7 +1025,7 @@ async fn intercept_send_raw(
             }).to_string()));
         }
     }
-    let resp_body = match gate_and_hold(
+    let resp_body = match gate_and_hold_with_pool(
         &envelope,
         &raw,
         ctx.direction,
@@ -999,6 +1033,7 @@ async fn intercept_send_raw(
         ctx.expected_source_chain_id,
         &ctx.validation_provider,
         ctx.hydration_roles,
+        ctx.ordinary_nonce.as_ref(),
     )
     .await
     {
@@ -1241,6 +1276,7 @@ mod tests {
         push_admission_lookups(&asserter, 1_000_000, 0);
         let pool = Arc::new(HeldPool::new(Default::default()));
         let ctx = Ctx {
+            ordinary_nonce: Arc::new(|_, _| false),
             ready: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             client: reqwest::Client::new(),
             upstream_rpc_url: url,
@@ -1609,6 +1645,7 @@ mod tests {
                 estimator: None,
                 fee_quotes: None,
                 hydration_roles: roles,
+                ordinary_nonce: Arc::new(|_, _| false),
             };
 
             let response = intercept_send_raw(&ctx, &raw.to_string(), &json!({"id":1}))
@@ -2461,6 +2498,42 @@ mod tests {
 
         assert!(matches!(
             gate_and_hold(&next, &next_raw, Direction::Inbound, &pool, 1, &provider,).await,
+            Admission::Held(_)
+        ));
+    }
+
+    // A nonce already used by an ordinary transaction in the source chain's
+    // mempool cannot be reserved by the held pool: admission reads the
+    // pending nonce, so both pools never own the same `(sender, nonce)`.
+    #[tokio::test]
+    async fn gate_rejects_a_nonce_already_pending_in_the_source_mempool() {
+        let signer = PrivateKeySigner::from_bytes(&B256::with_last_byte(1)).unwrap();
+        let (occupied, occupied_raw) = signed_transfer(&signer, 0, 1, 100);
+        let (next, next_raw) = signed_transfer(&signer, 1, 2, 100);
+        let pool = HeldPool::new(Default::default());
+        let asserter = Asserter::new();
+        let provider = ProviderBuilder::default().connect_mocked_client(asserter.clone());
+        // The latest nonce is 0, but the mempool already holds nonce 0.
+        push_admission_lookups(&asserter, 10_000_000, 1);
+        push_admission_lookups(&asserter, 10_000_000, 1);
+
+        let Admission::Rejected(message) = gate_and_hold(
+            &occupied,
+            &occupied_raw,
+            Direction::Outbound,
+            &pool,
+            1,
+            &provider,
+        )
+        .await
+        else {
+            panic!("a mempool-occupied nonce must not be held");
+        };
+        assert!(message.contains("invalid nonce 0"), "{message}");
+        assert!(message.contains("source-chain nonce 1"), "{message}");
+        assert!(pool.is_empty());
+        assert!(matches!(
+            gate_and_hold(&next, &next_raw, Direction::Outbound, &pool, 1, &provider).await,
             Admission::Held(_)
         ));
     }

@@ -48,9 +48,11 @@ components:
       NODE_IMAGE: ${EEZ_LARK_NODE_IMAGE:?Select a digest-pinned node image}
       NODE_ENV_FILE: /run/secrets/node-env
       NODE_CONFIGS:
-      - source: start_v3
+      - source: start_v4
         target: /l2-start.sh
       NODE_SECRETS:
+      - source: tls_composer
+        target: prover-tls
       - source: engine_jwt
         target: engine-jwt
       - source: node_env
@@ -58,17 +60,25 @@ components:
       SIGNER_IMAGE: ${EEZ_LARK_SIGNER_IMAGE:?Select a digest-pinned signer image}
       SIGNER_ENV_FILE: /run/secrets/signer-env
       SIGNER_CONFIGS:
-      - source: start_v3
+      - source: start_v4
         target: /l2-start.sh
       SIGNER_SECRETS:
+      - source: tls_signer_1
+        target: prover-tls
       - source: signer_env
         target: signer-env
       L2_CONFIGS:
-        start_v3:
+        start_v4:
           file: ../rollup/start.sh
         beacon_start_v1:
           file: ../rollup/beacon-start.sh
       L2_SECRETS:
+        tls_composer:
+          external: true
+          name: eez-lark-hydrationx-tls-composer
+        tls_signer_1:
+          external: true
+          name: eez-lark-hydrationx-tls-signer-1
         engine_jwt:
           external: true
           name: eez-lark-engine-jwt

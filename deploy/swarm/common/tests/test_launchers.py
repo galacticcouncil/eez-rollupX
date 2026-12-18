@@ -1,16 +1,55 @@
 """Shared launcher behavior with controlled processes; no live services."""
+import base64
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
+import sys
+import tarfile
 import tempfile
 import unittest
 
 COMPONENTS=Path(__file__).resolve().parents[1]
 
 
+sys.path.insert(0, str(COMPONENTS))
+import prover_tls
+
+
 class LauncherTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tls = prover_tls.issue()
+
+    def test_clients_match_only_their_own_signer_and_grants(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, encoded in self.tls.items():
+                with tarfile.open(fileobj=io.BytesIO(base64.b64decode(encoded))) as archive:
+                    archive.extractall(root / name, filter='data')
+            authorities = set()
+            for index in (1, 2, 3):
+                host = f'signer-{index}'
+                server = root / ('tls-' + host)
+                ca = server / 'ca.pem'
+                authorities.add(ca.read_bytes())
+                subprocess.run(['openssl', 'verify', '-CAfile', ca, '-purpose', 'sslserver',
+                                '-verify_hostname', host, server / 'cert.pem'], check=True, capture_output=True)
+                grants = set()
+                for client in ('tls-composer', 'tls-probe'):
+                    folder = root / client / (host + ':50061')
+                    self.assertEqual((folder / 'ca.pem').read_bytes(), ca.read_bytes())
+                    cert = folder / 'cert.pem'
+                    subprocess.run(['openssl', 'verify', '-CAfile', ca, '-purpose', 'sslclient', cert],
+                                   check=True, capture_output=True)
+                    der = subprocess.check_output(['openssl', 'x509', '-in', cert, '-outform', 'DER'])
+                    grants.add(hashlib.sha256(der).hexdigest())
+                self.assertEqual(len(grants), 2)
+                self.assertEqual(set((server / 'allowed-clients.sha256').read_text().splitlines()), grants)
+            self.assertEqual(len(authorities), 3)
+
     def run_rollup(self, role, role_file=None, extra=(), quorum=False, index=None, corrupt=False, api=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -23,7 +62,7 @@ class LauncherTest(unittest.TestCase):
                 hashlib.sha256(bindings.read_bytes()).hexdigest() + f'  {bindings}\n')
             if quorum:
                 folder = out/'quorum'; folder.mkdir()
-                files = {'node.env': 'EEZ_PROVERS=http://member-two:50061=attester=system\n',
+                files = {'node.env': 'EEZ_PROVERS=https://member-two:50061=attester=system\n',
                          'member-2.env': 'EEZ_PROOF_SYSTEM=system-two\nEEZ_ATTESTER_ADDRESS=attester-two\n',
                          'member-3.env': 'EEZ_PROOF_SYSTEM=system-three\nEEZ_ATTESTER_ADDRESS=attester-three\n'}
                 for name, content in files.items(): (folder/name).write_text(content)
@@ -39,7 +78,9 @@ class LauncherTest(unittest.TestCase):
                 binary.write_text('''#!/usr/bin/env python3
 import json,os,sys
 from pathlib import Path
+tls=Path(os.environ.get('EEZ_PROVER_TLS_DIR') or os.environ['EEZ_PROOF_SIGNER_TLS_DIR'])
 Path(os.environ['RESULT']).write_text(json.dumps({
+ 'tls':sorted(str(p.relative_to(tls)) for p in tls.rglob('*') if p.is_file()),
  'binary':Path(sys.argv[0]).name, 'args':sys.argv[1:],
  'setting':os.environ.get('TEST_SETTING'),
  'role_marker':os.environ.get('ROLE_MARKER'), 'provers':os.environ.get('EEZ_PROVERS'),
@@ -48,6 +89,10 @@ Path(os.environ['RESULT']).write_text(json.dumps({
                 binary.chmod(0o755)
             script = (COMPONENTS / 'rollup/start.sh').read_text()
             script = script.replace('/out/', str(out) + '/').replace('/pbs/', str(pbs) + '/')
+            secret = root / 'secret'
+            secret.write_text(self.tls['tls-composer' if role == 'node' else f'tls-signer-{index or 1}']
+                              if index in (None, 1, 2, 3) else '')
+            script = script.replace('/run/secrets/prover-tls',str(secret)).replace('/dev/shm/',str(root)+'/')
             arguments = [role]
             if role_file is not None:
                 if role_file in ('valid','relative'):
@@ -76,10 +121,13 @@ Path(os.environ['RESULT']).write_text(json.dumps({
     def test_quorum_bindings_reach_the_correct_role_and_bad_or_partial_bindings_cannot_launch(self):
         result, executed = self.run_rollup('node', quorum=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(executed['provers'], 'http://member-two:50061=attester=system')
+        self.assertEqual(executed['tls'],[f'signer-{i}:50061/{file}' for i in (1,2,3)
+                                           for file in ('ca.pem','cert.pem','key.pem')])
+        self.assertEqual(executed['provers'], 'https://member-two:50061=attester=system')
         for index, suffix in ((2, 'two'), (3, 'three')):
             result, executed = self.run_rollup('signer', quorum=True, index=index)
             self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(executed['tls'], ['allowed-clients.sha256','ca.pem','cert.pem','key.pem'])
             self.assertEqual(executed['system'], 'system-' + suffix)
             self.assertEqual(executed['attester'], 'attester-' + suffix)
         for kwargs in ({'index':2}, {'index':4, 'quorum':True}, {'index':2, 'quorum':True, 'corrupt':True}):

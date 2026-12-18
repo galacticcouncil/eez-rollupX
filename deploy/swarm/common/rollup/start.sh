@@ -30,13 +30,21 @@ fi
 # Keep process environment -> deployment bindings -> role file precedence.
 if [ "$#" -eq 2 ]; then . "$role_env"; fi
 set +a
+# Each task receives only its own bundle. Unpack it in private tmpfs storage.
+umask 077
+tls=$(mktemp -d /dev/shm/prover-tls.XXXXXX)
+base64 -d < /run/secrets/prover-tls > "$tls/bundle.tar"
+tar -xf "$tls/bundle.tar" -C "$tls"
+rm "$tls/bundle.tar"
 case "$1" in
     signer)
+        export EEZ_PROOF_SIGNER_TLS_DIR="$tls"
         exec eez-proof-signer --listen-addr=0.0.0.0:50061 \
             --chain-config=/out/l2-genesis.json \
             --l1-chain-config=/out/l1-genesis.json --max-request-blocks=1024
         ;;
     node)
+        export EEZ_PROVER_TLS_DIR="$tls"
         export EEZ_L1_TRUSTED_PEERS="$(cat /pbs/execution-peer.txt)"
         # Enabling debug also registers witness generation on both Composer fronts.
         api="${EEZ_L2_HTTP_API-eth,net,web3,trace}"

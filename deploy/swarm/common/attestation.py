@@ -81,7 +81,7 @@ def roster(members):
     for index, member in enumerate(members, 1):
         address(member['attester']); address(member['proof_system']); word(member['vkey'])
         service = f'signer-{index}'
-        entries.append(f"http://{service}:50061={member['attester']}={member['proof_system']}")
+        entries.append(f"https://{service}:50061={member['attester']}={member['proof_system']}")
     return ','.join(entries)
 
 
@@ -96,6 +96,10 @@ def signer_stack(base, secrets):
         service['configs'] = [mount for mount in service['configs'] if mount['target'] == '/l2-start.sh']
         service['environment'] = {**service.get('environment', {}), 'EEZ_SIGNER_INDEX': str(index)}
         service['secrets'] = [{'source': 'signer_' + str(index), 'target': 'signer-env'}]
+        tls = f'tls_signer_{index}'
+        service['secrets'].append({'source': tls, 'target': 'prover-tls'})
+        prefix = spec['secrets']['tls_signer_1']['name'].removesuffix('-1')
+        spec['secrets'][tls] = {'external': True, 'name': f'{prefix}-{index}'}
         spec['services'][f'signer-{index}'] = service
         spec.setdefault('secrets', {})[f'signer_{index}'] = {'external': True, 'name': secrets[index]}
     return spec

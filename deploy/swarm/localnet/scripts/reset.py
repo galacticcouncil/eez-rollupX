@@ -19,6 +19,7 @@ LOCAL = Path(__file__).resolve().parents[1]
 REPO = LOCAL.parents[2]
 sys.path.insert(0,str(LOCAL.parent/"common"))
 from stack_config import render as render_compose,merge
+import prover_tls
 from runtime_lifecycle import job_complete
 sys.path.insert(0,str(LOCAL))
 from runtime import operation_lock
@@ -46,6 +47,8 @@ SECRETS = (
     "eez-localnet-explorer-l1-password", "eez-localnet-explorer-hydrationx-password",
     "eez-localnet-explorer-l1-web-secret", "eez-localnet-explorer-hydrationx-web-secret",
 )
+TLS_PREFIX = 'eez-localnet-hydrationx-'
+TLS_SECRETS = tuple(TLS_PREFIX + name for name in prover_tls.NAMES)
 QUORUM_SECRETS = ('eez-localnet-hydrationx-quorum-signer-2', 'eez-localnet-hydrationx-quorum-signer-3')
 IMAGE_INPUTS = {
     "EEZ_LOCALNET_NODE_IMAGE": "eez-localnet-hydrationx_composer",
@@ -66,7 +69,7 @@ LEGACY_STACKS = ("eez-localnet", "eez-localnet-l2", "eez-localnet-l2-deploy",
                  "eez-localnet-l2-canary", "eez-localnet-signers", "eez-localnet-quorum")
 RESET_STACKS = STACKS + LEGACY_STACKS
 RESET_VOLUMES = VOLUMES + tuple(v.replace("-hydrationx-", "-") for v in VOLUMES if "-hydrationx-" in v)
-RESET_SECRETS = SECRETS + QUORUM_SECRETS + (
+RESET_SECRETS = SECRETS + TLS_SECRETS + QUORUM_SECRETS + (
     "eez-localnet-explorer-l2-password", "eez-localnet-explorer-l2-web-secret",
     "eez-localnet-quorum-signer-2", "eez-localnet-quorum-signer-3",
 )
@@ -237,6 +240,7 @@ def check(action, env, seconds):
 
 
 def reset(env, owned, networks, configs, containers, seconds):
+    tls = prover_tls.issue()
     # Scale every selected task to zero, including standalone checks, before deletion.
     names = [s["Spec"]["Name"] for s in owned]
     if names:
@@ -272,6 +276,8 @@ def reset(env, owned, networks, configs, containers, seconds):
     for name in RESET_SECRETS:
         if name in existing_secrets:
             docker("secret", "rm", name)
+    for name, value in tls.items():
+        docker("secret", "create", TLS_PREFIX + name, "-", input=value)
     for name in SECRETS:
         value = "00" + secrets.token_hex(31) if name.endswith("signing-key") else secrets.token_hex(32)
         if name.endswith("web-secret"):
@@ -357,7 +363,7 @@ def resume(env, services, seconds):
             raise RuntimeError("Unexpected stack ownership: "+name)
     required={"eez-localnet-l1_"+role for role in ("execution","beacon","validator")}
     if not required.issubset(existing):raise RuntimeError("Resume requires the installed L1; use reset for a fresh network.")
-    if not set(SECRETS).issubset({secret["Spec"]["Name"] for secret in objects("secret")}):
+    if not set(SECRETS + TLS_SECRETS).issubset({secret["Spec"]["Name"] for secret in objects("secret")}):
         raise RuntimeError("Missing localnet secrets; recover existing credentials before resuming.")
     if not set(VOLUMES).issubset(set(docker("volume","ls","-q").split())):
         raise RuntimeError("Missing localnet volumes; recover existing state before resuming.")

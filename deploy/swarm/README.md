@@ -416,9 +416,40 @@ If a write is inconclusive, compare `sync.json` with the live resources before
 retrying. Preserve both volumes.
 
 Before deploying L2, qualify a [version 11](../../crates/eez-control-rpc/VALIDATION_IDENTITY.md)
-Composer and signer set and verify the builder accepts Sepolia blob bundles.
+Composer and signer set. Confirm a Sepolia builder accepts and includes
+timestamp-pinned `eth_sendBundle` requests with EIP-7594 blob sidecars.
+Composer uses this path even when a batch contains only the settlement transaction.
+Keep standalone Reth running until the builder is ready.
 Version 9 rejects headers from block 11,856,337 onward. See the
 [Ethereum node requirements](../../docs/runbooks/ethereum-node.md).
+
+### Sepolia contract preparation
+
+The [preparation script](sepolia/contracts.py) deploys the EEZ implementation
+and three ECDSA verifiers. It leaves the registry proxy, manager, genesis and
+rollup registration for after sync. These four contracts alone cannot settle.
+
+Use Foundry 1.7.1 with the pinned Core submodule initialized. Under
+`~/.config/eez-sepolia/`, use separate private mnemonic files named
+`mnemonic` (funded deployer) and `poster-mnemonic`. Keep files at mode 600.
+Set `DEPLOYER` to the deployer's public address. The first command creates
+three private attester mnemonics and estimates gas. Back up the directory
+before the second command, which spends Sepolia ETH.
+
+```sh
+python3 deploy/swarm/sepolia/contracts.py --deployer "$DEPLOYER"
+python3 deploy/swarm/sepolia/contracts.py --deployer "$DEPLOYER" --broadcast
+```
+
+Keep the deployer idle during deployment. Resume with the same files and
+revision. Each signed transaction is saved before submission. The script
+verifies its receipt, runtime and immutable address at the inclusion block.
+If an RPC is behind, repeat the first command to check without sending.
+
+Core v0.1.0 needs a new registry implementation. Keep the previous journal
+and use the address recorded in `contract-registry-implementation-v0.1.0.json`
+for the new proxy. Existing verifiers can be reused after the script checks
+their creation bytes, receipts, code and signer addresses.
 
 ## Source layout and compatibility
 
